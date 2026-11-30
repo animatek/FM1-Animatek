@@ -47,8 +47,10 @@
  *                   the presets of the cursor's half (1..16 or 17..32: the one loaded lit, the saved ones dim) and load
  *                   at once; ENV twice deletes the one selected, SAVE opens the SAVE screen on it, HOME closes it (it closes by itself after 6 s untouched)
  *   MIDI in         stopped: notes play the voice; running: notes transpose. Clock, start, stop and
- *                   continue drive the sequencer. CC 74 cutoff, 71 reso, 75 env mod, 76 decay,
- *                   77 accent, 78 tune, 79 wave
+ *                   continue drive the sequencer. CC 74 cutoff, 75 reso, 76 env mod, 77 decay,
+ *                   78 accent, 79 tune, 80 wave (the numbers K1..K4 send on the VCF page)
+ *   MIDI out (USB)  on OPTIONS' channel: the sequencer's notes, the clock, and with OPTIONS > KNOB CC OUT, K1..K4 on
+ *                   the main page as CC 74..77 (the value of the parameter the knob moves there, 0..127, as it changes)
  *
  * Threads: the voice and the sequencer live in the audio interrupt. The main loop posts the keys,
  * the knobs and the buttons to a queue the render drains at the start of each block; MIDI in is
@@ -64,49 +66,45 @@
 #undef C_BLACK
 #define C_BLACK RGB(0x16, 0x18, 0x1C)          /* the panels' slate */
 #define AK_AMBER RGB(0xFD, 0x9A, 0x00)          /* the Animatek amber: what waits (NEXT), OVERWRITE */
-/* the colour (OPTIONS > COLOR): Animatek's blues, or one of fm1-base's themes (X0X's: GREEN, AMBER, CYAN, RED, MONO)
- * with the acid editor's colours drawn from its hue */
-typedef struct {
+/* the colour (OPTIONS > COLOR): the Animatek palette of the UZZ modules for VCV Rack (UZZ-VCV-RACK src/ui/Palette.hpp,
+ * 27/11), in its order. As on the modules (CommonWidgets.hpp tintBlue / displayBlue), each blue of the screens becomes
+ * the colour at the same depth: the logo's blue is the colour, a darker blue a darker one, the displays' light blue
+ * the colour a third of the way to white. The greys stay */
+static const struct {
     const char *name;
-    uint16_t line, dim, gray, sec, hi;         /* fm1-base's five steps (gfx.c pal[]) */
-    uint16_t logo, tie, accent, slide;         /* the logo's colour (bars, cursor, notes), and the editor's */
-} theme_t;
-#define FM1_NEUTRALS RGB(34, 34, 40), RGB(74, 74, 82), RGB(150, 150, 158)
-static const theme_t THEMES[] = {
-    {"ANIMATEK", RGB(0x2C, 0x2C, 0x2C), RGB(0x5A, 0x5A, 0x5A), RGB(0x9A, 0xA2, 0xB5), RGB(0x7F, 0x9C, 0xC4),
-     RGB(0x5D, 0xB7, 0xFF), RGB(0x2C, 0x7F, 0xFF), RGB(0x1E, 0x4E, 0x9C), RGB(0xCF, 0xE6, 0xFF), RGB(0x00, 0xC2, 0xFF)},
-    {"GREEN", FM1_NEUTRALS, RGB(60, 154, 90), RGB(150, 255, 175), RGB(80, 220, 120), RGB(42, 110, 64),
-     RGB(224, 255, 232), RGB(150, 255, 175)},
-    {"AMBER", FM1_NEUTRALS, RGB(176, 112, 48), RGB(255, 184, 70), RGB(232, 136, 30), RGB(122, 74, 20),
-     RGB(255, 240, 208), RGB(255, 184, 70)},
-    {"CYAN", FM1_NEUTRALS, RGB(94, 156, 184), RGB(150, 225, 255), RGB(60, 180, 235), RGB(30, 94, 124),
-     RGB(224, 246, 255), RGB(150, 225, 255)},
-    {"RED", FM1_NEUTRALS, RGB(176, 90, 80), RGB(255, 132, 112), RGB(232, 76, 60), RGB(122, 42, 32),
-     RGB(255, 224, 218), RGB(255, 132, 112)},
-    {"MONO", FM1_NEUTRALS, RGB(150, 150, 160), RGB(236, 236, 240), RGB(196, 196, 202), RGB(90, 90, 96),
-     RGB(255, 255, 255), RGB(236, 236, 240)},
-};
-#define NTHEMES (int)(sizeof THEMES / sizeof THEMES[0])
+    uint8_t r, g, b;
+} PALETTE[] = {{"BLUE", 0x2C, 0x7F, 0xFF},   {"ORANGE", 0xFD, 0x9A, 0x00}, {"GREEN", 0x24, 0xB9, 0x79},
+               {"PURPLE", 0xC0, 0x84, 0xFC}, {"CYAN", 0x22, 0xD3, 0xEE},   {"ROSE", 0xFB, 0x71, 0x85}};
+#define NTHEMES (int)(sizeof PALETTE / sizeof PALETTE[0])
 static uint16_t c_logo, c_tie, c_accent, c_slide, c_octave;
-#define C_LOGO c_logo                          /* bars, the page selected, the cursor */
+#define C_LOGO c_logo                          /* the dials, bars, the page selected, the cursor */
 #define AK_NOTE c_logo                         /* the acid editor's colours */
 #define AK_TIE c_tie
 #define AK_ACCENT c_accent
 #define AK_SLIDE c_slide
 #define AK_OCTAVE c_octave
+static uint16_t theme_depth(int i, uint32_t depth)   /* the colour at a blue's depth (its blue channel, 0..255) */
+{
+    return RGB(PALETTE[i].r * depth / 255u, PALETTE[i].g * depth / 255u, PALETTE[i].b * depth / 255u);
+}
+static uint16_t theme_lift(int i, uint32_t n, uint32_t d)   /* the colour n/d of the way to white */
+{
+    return RGB(PALETTE[i].r + (255u - PALETTE[i].r) * n / d, PALETTE[i].g + (255u - PALETTE[i].g) * n / d,
+               PALETTE[i].b + (255u - PALETTE[i].b) * n / d);
+}
 static void theme_apply(int i)                 /* over fm1-base's palette (gfx.c pal[]: C_LINE, C_DIM, C_GRAY, C_AMB, C_HI) */
 {
-    const theme_t *t = &THEMES[i >= 0 && i < NTHEMES ? i : 0];
-    pal[0] = t->line;                          /* rules, empty bars */
-    pal[1] = t->dim;                           /* inactive */
-    pal[2] = t->gray;                          /* labels */
-    pal[3] = t->sec;                           /* secondary */
-    pal[4] = t->hi;                            /* values */
-    c_logo = t->logo;
-    c_tie = t->tie;
-    c_accent = t->accent;
-    c_slide = t->slide;
-    c_octave = t->sec;
+    i = i >= 0 && i < NTHEMES ? i : 0;
+    pal[0] = RGB(0x2C, 0x2C, 0x2C);            /* rules, empty bars, the dials' track (grey) */
+    pal[1] = RGB(0x5A, 0x5A, 0x5A);            /* inactive (grey) */
+    pal[2] = RGB(0x9A, 0xA2, 0xB5);            /* labels: the panels' separator grey */
+    pal[3] = theme_depth(i, 0xC4);             /* secondary: was 7F9CC4 */
+    pal[4] = theme_lift(i, 1, 3);              /* values: the displays' colour */
+    c_logo = theme_depth(i, 0xFF);             /* the colour itself */
+    c_tie = theme_depth(i, 0x9C);              /* a tie: was 1E4E9C */
+    c_accent = theme_lift(i, 3, 4);            /* an accent: pale (was CFE6FF) */
+    c_slide = theme_lift(i, 1, 3);             /* a slide: lighter than a note */
+    c_octave = pal[3];
 }
 
 #define SET_MAGIC 0x41543634u                  /* "AT64" (64 steps): another magic loads the defaults */
@@ -153,8 +151,10 @@ static int8_t cur_preset = -1;                 /* the one loaded (or saved) last
 
 /* the OPTIONS menu (OCT- + HOME): the unit's own choices, apart from the settings so no preset carries them (OBJ_OPTIONS,
  * saved as the menu closes). Each an index into its choices */
-#define OPT_MAGIC 0x4F505432u                  /* "OPT2": CLK OFFSET added (an older record: the defaults) */
-enum { OP_COLOR, OP_MIDI_IN, OP_MIDI_OUT, OP_SEQ_OUT, OP_CLOCK_OUT, OP_CLK_OFS, OP_FINE, OP_N = OP_FINE + AT_NOPTS };
+#define OPT_MAGIC 0x4F505433u                  /* "OPT3": KNOB CC OUT added (an OPT2 record moves over; older: the defaults) */
+#define OPT2_MAGIC 0x4F505432u                 /* "OPT2": CLK OFFSET added, before KNOB CC OUT */
+enum { OP_COLOR, OP_MIDI_IN, OP_MIDI_OUT, OP_SEQ_OUT, OP_CLOCK_OUT, OP_CLK_OFS, OP_KNOB_CC, OP_FINE,
+       OP_N = OP_FINE + AT_NOPTS };
 #define CLK_OFS_MAX 40                         /* OPTIONS > CLK OFFSET: -40 .. +40 ms, stored + 40 */
 typedef struct {
     uint32_t magic;
@@ -171,17 +171,25 @@ static void options_defaults(void)
     opt.v[OP_SEQ_OUT] = 1;                     /* the sequencer's notes out */
     opt.v[OP_CLOCK_OUT] = 0;
     opt.v[OP_CLK_OFS] = CLK_OFS_MAX - 16;      /* -16 ms: a Digitakt on the TRS jack, by ear in fm1-dock (14/11) */
+    opt.v[OP_KNOB_CC] = 0;                     /* K1..K4 as CC 74..77 out: off until asked for */
     for (i = 0; i < AT_NOPTS; i++)
         opt.v[OP_FINE + i] = AT_OPT_DEFAULT[i];
 }
 static int opt_count(int i)                    /* how many choices item i has */
 {
-    static const uint8_t N[OP_FINE] = {0, 17, 16, 2, 2, 2 * CLK_OFS_MAX + 1};
+    static const uint8_t N[OP_FINE] = {0, 17, 16, 2, 2, 2 * CLK_OFS_MAX + 1, 2};
     return i == OP_COLOR ? NTHEMES : i < OP_FINE ? N[i] : AT_OPT_N[i - OP_FINE];
 }
 static void options_load(void)
 {
-    int i, ok = plat_store_load(OBJ_OPTIONS, &opt, sizeof opt) == (int)sizeof opt && opt.magic == OPT_MAGIC;
+    int i, n = plat_store_load(OBJ_OPTIONS, &opt, sizeof opt), ok = n == (int)sizeof opt && opt.magic == OPT_MAGIC;
+    if (n > 0 && opt.magic == OPT2_MAGIC) {    /* an OPT2 record: KNOB CC OUT goes in before the fine tuning, the rest stays */
+        for (i = OP_N - 1; i > OP_KNOB_CC; i--)
+            opt.v[i] = opt.v[i - 1];
+        opt.v[OP_KNOB_CC] = 0;
+        opt.magic = OPT_MAGIC;
+        ok = 1;
+    }
     for (i = 0; ok && i < OP_N; i++)
         ok = opt.v[i] < opt_count(i);
     if (!ok)
@@ -197,6 +205,13 @@ static void midi_note_out(int note, uint32_t vel)   /* a note to USB on the OPTI
         plat_midi_send(0x08u | (0x80u | ch) << 8 | (uint32_t)note << 16, TO_USB);
 }
 static void midi_rt_out(uint32_t st) { plat_midi_send(0x0Fu | st << 8, TO_USB); }   /* clock, start, stop */
+#ifdef PLAT_HOST
+static uint32_t knob_cc_count;                 /* (the simulator's tests: how many the knobs sent) */
+#endif
+static void midi_cc_out(uint32_t cc, uint32_t v)   /* a control change to USB on the OPTIONS channel; main loop */
+{
+    plat_midi_send(0x0Bu | (0xB0u | midi_out_ch()) << 8 | (cc & 127u) << 16 | (v & 127u) << 24, TO_USB);
+}
 
 /* random acid names: two words, at most 14 characters */
 static const char *const NAME_A[] = {"ACID", "RUBBER", "TOXIC", "HYPER", "SQUELCH", "LASER", "MELTED", "ELECTRIC",
@@ -700,8 +715,9 @@ static void seq_edit(int step, int op, int val)
 
 static void midi_in(void)                      /* render: the packets that came in */
 {
-    static const uint8_t CC_PARAM[7][2] = {{74, AT_CUTOFF}, {71, AT_RESONANCE}, {75, AT_ENVMOD}, {76, AT_DECAY},
-                                           {77, AT_ACCENT}, {78, AT_TUNING}, {79, AT_WAVE}};
+    /* the same numbers as K1..K4 send on the VCF page (74..77), then accent, tune and wave */
+    static const uint8_t CC_PARAM[7][2] = {{74, AT_CUTOFF}, {75, AT_RESONANCE}, {76, AT_ENVMOD}, {77, AT_DECAY},
+                                           {78, AT_ACCENT}, {79, AT_TUNING}, {80, AT_WAVE}};
     uint32_t pkt, i;
     int port;
     while (plat_midi_in(&pkt, &port)) {
@@ -1450,9 +1466,9 @@ static void edit_move(int32_t d)
 }
 /* ------------------------------------------------------------ OPTIONS --- */
 static const char *const OPT_LABEL[OP_N] = {"COLOR", "MIDI IN CH", "MIDI OUT CH", "SEQ NOTES OUT", "CLOCK OUT",
-    "CLK OFFSET", "PULSE WIDTH", "SQUARE DROOP", "SAW RESET", "SAW DROOP", "FILTER DRIVE", "SLIDE TIME", "AUTO LEGATO",
+    "CLK OFFSET", "KNOB CC OUT", "PULSE WIDTH", "SQUARE DROOP", "SAW RESET", "SAW DROOP", "FILTER DRIVE", "SLIDE TIME", "AUTO LEGATO",
     "OTA SATURATION", "OUT SATURATION", "ANALOG DRIFT", "UNIT"};
-static const char *const OPT_SECTION[OP_N] = {"DISPLAY", "MIDI", 0, 0, 0, 0, "FINE TUNING", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+static const char *const OPT_SECTION[OP_N] = {"DISPLAY", "MIDI", 0, 0, 0, 0, 0, "FINE TUNING", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 static void opt_value_text(int i, char *t)
 {
     static const char *const FINE[AT_NOPTS][5] = {
@@ -1463,7 +1479,7 @@ static void opt_value_text(int i, char *t)
     int v = opt.v[i];
     t[0] = 0;
     if (i == OP_COLOR)
-        text_cat(t, THEMES[v].name);
+        text_cat(t, PALETTE[v].name);
     else if (i == OP_MIDI_IN && v == 0)
         text_cat(t, "ALL");
     else if (i == OP_MIDI_IN || i == OP_MIDI_OUT)
@@ -1730,10 +1746,22 @@ static void input(void)
             set.page = (uint8_t)((set.page + (e > 0 ? 1u : NPAGES - 1u)) % NPAGES);
             set_dirty = 1;
             ui.redraw = 1;
-        } else if (k >= EN_K1 && k <= EN_K4) {
-            int kn = PAGE_KNOB[set.page][k - EN_K1];
-            if (kn != K_NONE)
+        } else if (k >= EN_K1 && k <= EN_K4) {   /* the page's knob, and its CC out: K1..K4 = CC 74..77 */
+            static int16_t cc_sent[4] = {-1, -1, -1, -1};
+            int i = k - EN_K1, kn = PAGE_KNOB[set.page][i];
+            if (kn != K_NONE) {
+                int32_t v;
                 knob_turn(kn, e);
+                v = (int32_t)(knob_value(kn) * 127.0f + 0.5f);
+                v = v < 0 ? 0 : v > 127 ? 127 : v;
+                if (opt.v[OP_KNOB_CC] && v != cc_sent[i]) {   /* (OPTIONS > KNOB CC OUT) */
+                    cc_sent[i] = (int16_t)v;
+                    midi_cc_out(74u + (uint32_t)i, (uint32_t)v);
+#ifdef PLAT_HOST
+                    knob_cc_count++;
+#endif
+                }
+            }
         }
     }
     if (ui.regrow_at && plat_ms() >= ui.regrow_at) {
@@ -1793,34 +1821,47 @@ static int32_t view_base(void)
     return s / 16 * 16;
 }
 
-/* the page navigator at the foot: five tabs at a time around the page, the page boxed, arrows where there are more */
+/* the page navigator at the foot: no lines, the tabs around the page with dots between them, the page in the theme's
+ * colour, the others grey, and the page's number on the right ("2/8") */
 static const char *const PAGE_TAB[NPAGES] = {"VCF", "VOICE", "PATT", "SEQ", "DELAY", "CHOR", "DRIVE", "REVRB"};
 static void draw_nav(int32_t y)
 {
-    int32_t first = (int32_t)set.page - 2, k;
-    const int32_t TABS = 5, W = 44, X0 = 10, H = 20;
-    if (first > NPAGES - TABS)
-        first = NPAGES - TABS;
-    if (first < 0)
-        first = 0;
-    cv_rect(0, y, 240, 1, C_LOGO);               /* the frame */
-    cv_rect(0, y + H + 1, 240, 1, C_LOGO);
-    cv_rect(0, y, 1, H + 2, C_LOGO);
-    cv_rect(239, y, 1, H + 2, C_LOGO);
-    for (k = 0; k < TABS; k++) {
-        int32_t i = first + k, x = X0 + k * W, tw = text_w(&FONT_XS, PAGE_TAB[i]);
-        if (i == set.page) {
-            cv_rect(x, y + 3, W - 4, H - 4, C_LOGO);
-            cv_text(x + (W - 4 - tw) / 2, y + 4, &FONT_XS, PAGE_TAB[i], C_WHITE);
-        } else
-            cv_text(x + (W - 4 - tw) / 2, y + 4, &FONT_XS, PAGE_TAB[i], C_HI);
+    const int32_t X0 = 10, GAP = 13, ty = y + 4;   /* GAP: a tab's end to the next one's start, its dot in the middle */
+    int32_t first, last, k, x, room, nw;
+    char num[8], d[4];
+    num[0] = 0;
+    int_text((int32_t)set.page + 1, d);
+    text_cat(num, d);
+    text_cat(num, "/");
+    int_text(NPAGES, d);
+    text_cat(num, d);
+    nw = text_w(&FONT_XS, num);
+    room = 240 - X0 - nw - 16;                  /* the tabs' width, the number's kept clear */
+    first = last = set.page;                    /* as many tabs as fit, from the page outwards (the next one first) */
+    for (;;) {
+        int32_t w = 0, grown = 0;
+        for (k = first; k <= last; k++)
+            w += text_w(&FONT_XS, PAGE_TAB[k]) + (k > first ? GAP : 0);
+        if (last + 1 < NPAGES && w + GAP + text_w(&FONT_XS, PAGE_TAB[last + 1]) <= room) {
+            last++;
+            w += GAP + text_w(&FONT_XS, PAGE_TAB[last]);
+            grown = 1;
+        }
+        if (first > 0 && w + GAP + text_w(&FONT_XS, PAGE_TAB[first - 1]) <= room) {
+            first--;
+            grown = 1;
+        }
+        if (!grown)
+            break;
     }
-    for (k = 0; k < 4; k++) {                    /* the arrows: small triangles */
-        if (first > 0)
-            cv_rect(6 - k, y + 7 + k, 1, 8 - 2 * k, C_LOGO);
-        if (first + TABS < NPAGES)
-            cv_rect(233 + k, y + 7 + k, 1, 8 - 2 * k, C_LOGO);
+    for (k = first, x = X0; k <= last; k++) {
+        if (k > first) {
+            cv_rect(x + GAP / 2 - 1, ty + 7, 2, 2, C_DIM);   /* the dot between two tabs */
+            x += GAP;
+        }
+        x = cv_text(x, ty, &FONT_XS, PAGE_TAB[k], k == set.page ? C_LOGO : C_GRAY);
     }
+    cv_text(240 - X0 - nw, ty, &FONT_XS, num, C_GRAY);
 }
 
 /* the step editor: a piano roll of one octave (the pitch class, root included), the octave in the UP and
@@ -2742,7 +2783,7 @@ static void draw_intro(uint32_t ms)
         cv_text((240 - w) / 2, 28, &FONT_L, APP_NAME, mix565(gc, C_WHITE, k));
         w = text_w(&FONT_B, "ANIMATEK");
         cv_text((240 - w) / 2 + 1, 71, &FONT_B, "ANIMATEK", mix565(gc, RGB(0x10, 0x10, 0x14), k));
-        cv_text((240 - w) / 2, 70, &FONT_B, "ANIMATEK", mix565(gc, AK_AMBER, k));
+        cv_text((240 - w) / 2, 70, &FONT_B, "ANIMATEK", mix565(gc, C_LOGO, k));
     }
     cv_blit(0, ANIM_Y + ANIM_H);
 }
@@ -2806,7 +2847,7 @@ static void draw_lower(void)
         if (kn == K_NONE)
             continue;
         dial_label(cx, 4, PAGE_NAME[set.page][i], C_GRAY, &FONT_XS, 58);
-        draw_dial((float)cx, 46.0f, 24.0f, knob_value(kn), i < 2 ? AK_AMBER : C_LOGO);
+        draw_dial((float)cx, 46.0f, 24.0f, knob_value(kn), C_LOGO);
         knob_text(kn, t);
         dial_label(cx, 76, t, C_HI, &FONT_B, 58);
     }
@@ -3408,6 +3449,12 @@ int app_expect(const char *what, int *got)
         *got = at_osc_index(set.param[AT_WAVE]);
     else if (!strcmp(what, "cutoff"))
         *got = (int)(set.param[AT_CUTOFF] * 100.0f + 0.5f);
+    else if (!strcmp(what, "knobcc"))         /* the knob CCs sent (K1..K4 as CC 74..77) */
+        *got = (int)knob_cc_count;
+    else if (!strcmp(what, "reso"))
+        *got = (int)(set.param[AT_RESONANCE] * 100.0f + 0.5f);
+    else if (!strcmp(what, "envmod"))
+        *got = (int)(set.param[AT_ENVMOD] * 100.0f + 0.5f);
     else if (!strcmp(what, "running"))
         *got = sq.running;
     else if (!strcmp(what, "step"))

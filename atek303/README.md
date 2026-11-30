@@ -4,7 +4,7 @@ La voz del **ATEK303** de VCV Rack (`../../VCV-Rack/ATEK303`) como firmware del 
 sobre **fm1-base**. Primer paso del plan (ver `../docs/05-ideas-animatek.md`): aprender la
 plataforma con un motor que ya es nuestro. Licencia GPL-3.0-or-later, como el ATEK303.
 
-## Estado (2026-11-30): pantalla nueva (sin publicar)
+## Estado (2026-11-30): lo que trae la 1.5
 
 - **Diales**: la página principal enseña K1–K4 en fila, como los mandos bajo la pantalla, cada uno con su arco de
   270° (ámbar K1–K2, azul K3–K4), la aguja y el valor debajo. Fuera la tira de pasos y la nota de la cabecera.
@@ -17,8 +17,15 @@ plataforma con un motor que ya es nuestro. Licencia GPL-3.0-or-later, como el AT
 - **Ligero**: la escena a 10 fotogramas por segundo, con formas sin suavizado (6 ms el fotograma en el emulador);
   sonando, la cabecera solo se redibuja al cambiar el preset, PLAY o NEXT, y girar un mando redibuja solo los diales
   (7,5 ms). La primera versión, que lo redibujaba todo en cada semicorchea, acababa colapsando en el FM-1.
-- Probado en el FM-1 real el 30/11 (M-Flasher, copia doble de la flash antes de cada instalación); diez pruebas del
-  simulador.
+- **Colores de los módulos UZZ**: OPTIONS > COLOR son los seis de la paleta de Animatek de VCV (BLUE, ORANGE, GREEN,
+  PURPLE, CYAN, ROSE), cada azul de la pantalla pasado al color a la misma profundidad, como en los módulos. Los diales
+  van con el tema; el ámbar queda solo para los avisos (NEXT, OVERWRITE).
+- **Menú de páginas sin líneas**: las pestañas separadas por puntos, la página en el color del tema y «2/8» a la derecha.
+- **MIDI**: el mapa de CC de entrada es el de salida (74 cutoff, 75 reso, 76 env mod, 77 decay, 78 accent, 79 tune,
+  80 wave; el 71 ya no hace nada). **OPTIONS > KNOB CC OUT** (apagado de serie): K1–K4 salen por USB como CC 74–77 con
+  el valor del parámetro que mueven en su página. Las OPTIONS de la 1.4 se conservan (pasan del formato OPT2 al OPT3).
+- Probado en el FM-1 real el 30/11 (M-Flasher, copia doble de la flash antes de cada instalación); once pruebas del
+  simulador (`cc.txt` nueva).
 
 ## Estado (2026-11-20): lo que trae la 1.4
 

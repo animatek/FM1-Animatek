@@ -1,0 +1,46 @@
+# The CC map of 30/11: in = out (K1..K4 on the VCF page send 74..77), then accent, tune and wave on 78..80
+# app/build/host/atek303_host app/tests/cc.txt app/build/host
+wait 4000
+midi B0 4A 00
+wait 30
+expect cutoff 0
+midi B0 4B 7F
+wait 30
+expect reso 100
+midi B0 4C 00
+wait 30
+expect envmod 0
+# 71 is not reso any more
+midi B0 47 00
+wait 30
+expect reso 100
+# wave on 80 (0 = SAW)
+midi B0 50 00
+wait 30
+expect wave 0
+# KNOB CC OUT off (the default): K1 sends nothing
+out
+turn K1 5
+wait 50
+expect knobcc 0
+# OPTIONS > KNOB CC OUT (item 6) on: K1 on the VCF page sends CC 74 with the cutoff it moves
+press OCT-
+wait 100
+tap HOME
+wait 60
+release OCT-
+wait 30
+expect opts 1
+turn SELECT 6
+wait 30
+expect optcur 6
+turn K1 1
+wait 30
+expect optval 1
+tap HOME
+wait 60
+expect opts 0
+turn K1 5
+wait 50
+expect knobcc 5
+out
