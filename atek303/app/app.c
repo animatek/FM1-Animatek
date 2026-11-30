@@ -1251,6 +1251,7 @@ static void say_as(const char *a, const char *b, uint32_t flags)
 void app_say(const char *a, const char *b) { say_as(a, b, ANN_NOW); }
 static void app_warn(const char *a, const char *b) { say_as(a, b, ANN_NOW | ANN_KEEP); }
 
+static uint8_t redraw_head, redraw_low;        /* the main page's header alone (the note, PLAY), its dials alone */
 static void knob_turn(int k, int32_t det)
 {
     int32_t v;
@@ -1306,7 +1307,10 @@ static void knob_turn(int k, int32_t det)
         post(EV_FX, (uint32_t)p, (uint32_t)(y * 1000.0f + 0.5f));
     }
     set_dirty = 1;
-    ui.redraw = 1;
+    if (ui.opts || ui.save || ui.list || ui.edit)
+        ui.redraw = 1;
+    else
+        redraw_low = 1;                        /* the main page: the dials alone */
 }
 
 static void octave_step(int32_t d)
@@ -1781,44 +1785,12 @@ static void note_name(int32_t note, char *b)
     text_cat(b, o);
 }
 
-/* the pattern strip: a cell a step, as the SEQ module's LEDs (green note, blue tie, amber slide,
- * now in the acid editor's colours of the VCV modules: blue note, dark blue tie, pale accent, cyan slide), the step
- * under way framed white */
 /* the 16 steps on view (a page of the 64, as the ATEK303 SEQ's 1:4 .. 4:4): running, the one that plays; the
  * editor's, the cursor's; stopped, the first */
 static int32_t view_base(void)
 {
     int32_t s = ui.edit ? ui.cursor : sq.running ? sq.step : 0;
     return s / 16 * 16;
-}
-static void draw_pages(int32_t x, int32_t y)   /* the four pages: the one on view lit, the ones beyond the steps dark */
-{
-    int32_t k, len = seq_len(), on = view_base() / 16;
-    for (k = 0; k < 4; k++)
-        cv_rect(x + k * 15, y, 12, 7, k == on ? C_LOGO : k * 16 < len ? C_GRAY : C_LINE);
-}
-static void draw_pattern(int32_t y)
-{
-    int32_t n, len = seq_len(), cur = sq.step, base = view_base();
-    const acid_grid_t *g = &sq.grid;
-    for (n = 0; n < 16; n++) {
-        int32_t x = 1 + n * 15, i = base + n;
-        uint16_t c = C_LINE;
-        if (i < len && g->gate[i]) {
-            if (g->tie[i])
-                c = AK_TIE;
-            else if (g->accent[i])
-                c = AK_ACCENT;
-            else if (g->slide[i])
-                c = AK_SLIDE;
-            else
-                c = AK_NOTE;
-        } else if (i >= len)
-            c = C_BLACK;
-        if (sq.running && i == cur)
-            cv_rect(x - 1, y - 1, 15, 22, C_WHITE);
-        cv_rect(x, y, 13, 20, c);
-    }
 }
 
 /* the page navigator at the foot: five tabs at a time around the page, the page boxed, arrows where there are more */
@@ -2082,12 +2054,705 @@ static int32_t draw_battery(int b)
     return 206;
 }
 
-static void draw(void)
+/* ------------------------------------------------------------------ dials --- */
+/* a pixel of colour c over what is on the canvas, a (0..255) of it */
+static void px_blend(int32_t x, int32_t y, uint16_t c, uint32_t a)
+{
+    uint16_t *p;
+    uint32_t bg, r, g, b;
+    y += cv_oy;
+    if (a == 0u || (uint32_t)x >= cv_w || y < cv_y0 || y >= cv_y1)
+        return;
+    p = &cv_px[(uint32_t)y * cv_w + (uint32_t)x];
+    if (a >= 255u) {
+        *p = swap16(c);
+        return;
+    }
+    bg = swap16(*p);
+    r = ((c >> 11) * a + (bg >> 11) * (255u - a)) / 255u;
+    g = (((c >> 5) & 63u) * a + ((bg >> 5) & 63u) * (255u - a)) / 255u;
+    b = ((c & 31u) * a + (bg & 31u) * (255u - a)) / 255u;
+    *p = swap16((uint16_t)(r << 11 | g << 5 | b));
+}
+static float clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
+static float fast_atan2(float y, float x)      /* |error| < 0.002 rad: enough for a pixel */
+{
+    float ax = x < 0.0f ? -x : x, ay = y < 0.0f ? -y : y, mx = ax > ay ? ax : ay, a, s, r;
+    if (mx == 0.0f)
+        return 0.0f;
+    a = (ax < ay ? ax : ay) / mx;
+    s = a * a;
+    r = ((-0.0464964749f * s + 0.15931422f) * s - 0.327622764f) * s * a + a;
+    if (ay > ax)
+        r = 1.57079637f - r;
+    if (x < 0.0f)
+        r = 3.14159274f - r;
+    return y < 0.0f ? -r : r;
+}
+/* a dial as on a hardware panel: a 270-degree track with the value lit in col, the cap and its pointer.
+ * (cx, cy) the centre, R the track's outer radius; anti-aliased pixel by pixel */
+#define DIAL_SWEEP 4.71238898f                 /* 270 degrees, the gap at the bottom */
+static void draw_dial(float cx, float cy, float R, float v, uint16_t col)
+{
+    const float RIN = R - 4.0f, RB = R - 8.0f, HALF = DIAL_SWEEP * 0.5f;
+    const uint16_t CAP = RGB(0x2A, 0x2E, 0x36), RIM = RGB(0x3C, 0x42, 0x4C), PTR = RGB(0xF2, 0xF4, 0xF8);
+    float tv = clamp01(v) * DIAL_SWEEP, pa = tv - HALF;
+    float ux = fm_sinf(pa), uy = -fm_cosf(pa), p0 = RB * 0.30f, p1 = RB - 2.0f;
+    int32_t x, y, y0 = (int32_t)(cy - R - 1.0f), y1 = (int32_t)(cy + R + 2.0f);
+    /* row by row: the work a pixel only on the edges and the track; the cap's inside filled in one run */
+    for (y = y0; y < y1; y++) {
+        float dy = (float)y + 0.5f - cy, dy2 = dy * dy, ho2 = (R + 1.0f) * (R + 1.0f) - dy2, ho, hi, hc;
+        int32_t xo0, xo1, xi0, xi1;
+        if (ho2 <= 0.0f)
+            continue;
+        ho = fm_sqrtf(ho2);
+        xo0 = (int32_t)(cx - ho);
+        xo1 = (int32_t)(cx + ho) + 1;
+        hi = (RIN - 1.0f) * (RIN - 1.0f) - dy2 > 0.0f ? fm_sqrtf((RIN - 1.0f) * (RIN - 1.0f) - dy2) : -1.0f;
+        xi0 = hi >= 0.0f ? (int32_t)(cx - hi) + 1 : xo1;   /* inside the track: none of it on this row */
+        xi1 = hi >= 0.0f ? (int32_t)(cx + hi) : xo1;
+        for (x = xo0; x < xo1; x++) {          /* the track: its two runs on this row */
+            float dx, d, cov, o;
+            if (x == xi0 && xi1 > xi0) {
+                x = xi1 - 1;
+                continue;
+            }
+            dx = (float)x + 0.5f - cx;
+            d = fm_sqrtf(dx * dx + dy2);
+            cov = clamp01(d - (RIN - 0.5f));
+            o = clamp01(R + 0.5f - d);
+            cov = cov < o ? cov : o;
+            if (cov > 0.0f) {
+                float a = fast_atan2(dx, -dy), t = a + HALF, ends = clamp01((HALF - (a < 0.0f ? -a : a)) * d + 0.5f),
+                      lit = clamp01((tv - t) * d + 0.5f);
+                cov *= ends;
+                if (cov > 0.0f) {
+                    px_blend(x, y, C_LINE, (uint32_t)(cov * 255.0f));
+                    px_blend(x, y, col, (uint32_t)(cov * lit * 255.0f));
+                }
+            }
+        }
+        if (RB + 1.0f > (dy < 0.0f ? -dy : dy)) {   /* the cap: its edge pixels blended, the rest one run */
+            int32_t c0, c1;
+            hc = fm_sqrtf((RB + 1.0f) * (RB + 1.0f) - dy2);
+            c0 = (int32_t)(cx - hc);
+            c1 = (int32_t)(cx + hc) + 1;
+            hi = (RB - 1.5f) * (RB - 1.5f) - dy2 > 0.0f ? fm_sqrtf((RB - 1.5f) * (RB - 1.5f) - dy2) : -1.0f;
+            for (x = c0; x < c1; x++) {
+                float dx, d;
+                if (hi >= 0.0f && x == (int32_t)(cx - hi) + 1) {
+                    int32_t e = (int32_t)(cx + hi);
+                    cv_rect(x, y, e - x, 1, CAP);
+                    x = e - 1;
+                    continue;
+                }
+                dx = (float)x + 0.5f - cx;
+                d = fm_sqrtf(dx * dx + dy2);
+                px_blend(x, y, RIM, (uint32_t)(clamp01(RB + 0.5f - d) * 255.0f));
+                px_blend(x, y, CAP, (uint32_t)(clamp01(RB - 0.5f - d) * 255.0f));
+            }
+        }
+    }
+    {                                          /* the pointer: anti-aliased, over its own small box */
+        float ax = cx + ux * p0, ay = cy + uy * p0, bx = cx + ux * p1, by = cy + uy * p1;
+        int32_t xa = (int32_t)((ax < bx ? ax : bx) - 2.0f), xb = (int32_t)((ax > bx ? ax : bx) + 2.0f),
+                ya = (int32_t)((ay < by ? ay : by) - 2.0f), yb = (int32_t)((ay > by ? ay : by) + 2.0f);
+        for (y = ya; y <= yb; y++)
+            for (x = xa; x <= xb; x++) {
+                float dx = (float)x + 0.5f - cx, dy = (float)y + 0.5f - cy, t = dx * ux + dy * uy, ex, ey;
+                t = t < p0 ? p0 : t > p1 ? p1 : t;
+                ex = dx - t * ux;
+                ey = dy - t * uy;
+                px_blend(x, y, PTR, (uint32_t)(clamp01(1.8f - fm_sqrtf(ex * ex + ey * ey)) * 255.0f));
+            }
+    }
+}
+/* the value under a dial: the body face if it fits the column, the small one if not */
+static void dial_label(int32_t cx, int32_t y, const char *s, uint16_t c, const felucca_font_t *f, int32_t wmax)
+{
+    int32_t w = text_w(f, s);
+    if (w > wmax && f != &FONT_XS) {
+        f = &FONT_XS;
+        w = text_w(f, s);
+    }
+    cv_text(cx - w / 2, y, f, s, c);
+}
+
+/* ------------------------------------------------------------- the ride --- */
+/* the band over the dials: a ride in the mountains for the acid days (our own drawing, after the idea of Bicycle Day,
+ * 1943). The road scrolls and the rider pedals at the sequencer's tempo (half a turn of the cranks a beat); stopped,
+ * all stands. Drawn whole each frame into a 240 x ANIM_H canvas */
+#define ANIM_Y 32
+#define ANIM_H 80
+#define ANIM_MS 100u                           /* 10 frames a second while it moves */
+static float anim_beats;                       /* the ride so far, in beats */
+static float fracf(float v) { return v - (float)(int32_t)v - (v < 0.0f && v != (float)(int32_t)v ? -1.0f : 0.0f); }
+static uint16_t mix565(uint16_t a, uint16_t b, float t)   /* a .. b, t 0..1 */
+{
+    uint32_t k = (uint32_t)(clamp01(t) * 255.0f);
+    uint32_t r = ((a >> 11) * (255u - k) + (b >> 11) * k) / 255u, g = (((a >> 5) & 63u) * (255u - k) + ((b >> 5) & 63u) * k) / 255u,
+             bl = ((a & 31u) * (255u - k) + (b & 31u) * k) / 255u;
+    return (uint16_t)(r << 11 | g << 5 | bl);
+}
+/* the ride's shapes, cheap: whole pixels in horizontal runs, a square root a row at most (no blending): the FM-1 draws
+ * the band 15 times a second with the sound running */
+static int32_t rd_round(float v) { return (int32_t)(v < 0.0f ? v - 0.5f : v + 0.5f); }
+static void rd_disc(float cx, float cy, float r, uint16_t c)   /* filled */
+{
+    int32_t y, y0 = rd_round(cy - r), y1 = rd_round(cy + r);
+    if (r < 1.0f) {
+        cv_pset(rd_round(cx - 0.5f), rd_round(cy - 0.5f), c);
+        return;
+    }
+    for (y = y0; y < y1; y++) {
+        float dy = (float)y + 0.5f - cy, h2 = r * r - dy * dy, hw;
+        int32_t xa, xb;
+        if (h2 <= 0.0f)
+            continue;
+        hw = fm_sqrtf(h2);
+        xa = rd_round(cx - hw);
+        xb = rd_round(cx + hw);
+        cv_rect(xa, y, xb - xa, 1, c);
+    }
+}
+static void rd_ring(float cx, float cy, float r, float w, uint16_t c)   /* a ring w wide around radius r */
+{
+    float ro = r + w * 0.5f, ri = r - w * 0.5f;
+    int32_t y, y0 = rd_round(cy - ro), y1 = rd_round(cy + ro);
+    for (y = y0; y < y1; y++) {
+        float dy = (float)y + 0.5f - cy, o2 = ro * ro - dy * dy, i2 = ri * ri - dy * dy, ho, hi;
+        if (o2 <= 0.0f)
+            continue;
+        ho = fm_sqrtf(o2);
+        if (i2 <= 0.0f) {                      /* the top and bottom: one run */
+            cv_rect(rd_round(cx - ho), y, rd_round(cx + ho) - rd_round(cx - ho), 1, c);
+            continue;
+        }
+        hi = fm_sqrtf(i2);
+        cv_rect(rd_round(cx - ho), y, rd_round(cx - hi) - rd_round(cx - ho), 1, c);
+        cv_rect(rd_round(cx + hi), y, rd_round(cx + ho) - rd_round(cx + hi), 1, c);
+    }
+}
+static void rd_stroke(float x0, float y0, float x1, float y1, float w, uint16_t c)   /* a line w wide */
+{
+    int32_t ax = rd_round(x0), ay = rd_round(y0), bx = rd_round(x1), by = rd_round(y1), t = rd_round(w), o;
+    int32_t dx = bx > ax ? bx - ax : ax - bx, dy = by > ay ? ay - by : by - ay, sx = ax < bx ? 1 : -1, sy = ay < by ? 1 : -1,
+            err = dx + dy, guard = 600;
+    if (t < 1)
+        t = 1;
+    o = t / 2;
+    while (guard--) {                          /* Bresenham, a t x t square a step */
+        int32_t e2 = 2 * err;
+        if (t == 1)
+            cv_pset(ax, ay, c);
+        else
+            cv_rect(ax - o, ay - o, t, t, c);
+        if (ax == bx && ay == by)
+            break;
+        if (e2 >= dy) {
+            err += dy;
+            ax += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            ay += sy;
+        }
+    }
+}
+/* the biomes, one after another as the ride goes on: mountains, desert, beach, city. Each layer takes its biome from
+ * its own world position (BIOME_LEN px of the far layer, longer for the nearer ones in step with their speed), so a
+ * seam crosses the screen as one edge in depth; a biome lasts about 16 bars */
+enum { BI_MOUNTAIN, BI_TAIGA, BI_TUNDRA, BI_FOREST, BI_PRAIRIE, BI_MEDIT, BI_DESERT, BI_SAVANNA, BI_JUNGLE, BI_RIVER,
+       BI_BEACH, BI_CITY, NBIOMES };
+#define BIOME_LEN 400.0f                       /* the far layer's world px a biome */
+#define BIOME_ROUND ((float)NBIOMES * BIOME_LEN / (0.2f * 32.0f))   /* beats: one round of the biomes */
+#define RIDE_CYCLE (4.0f * BIOME_ROUND)        /* where the ride wraps */
+static uint32_t rd_hash(int32_t n)
+{
+    uint32_t h = (uint32_t)n * 2654435761u;
+    h ^= h >> 15;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12;
+    return h;
+}
+static int biome_at(float u, float len)
+{
+    float f = u / len;
+    int32_t i = (int32_t)f - (f < 0.0f ? 1 : 0);
+    return (int)(((i % NBIOMES) + NBIOMES) % NBIOMES);
+}
+/* a leg from the hip to the foot on its pedal: the knee where two links of l meet, ahead of the rider */
+static void rd_leg_thin(float hx, float hy, float fx, float fy, float l, float w, uint16_t c)
+{
+    float dx = fx - hx, dy = fy - hy, d = fm_sqrtf(dx * dx + dy * dy), a, kx, ky;
+    if (d > 2.0f * l - 0.01f)
+        d = 2.0f * l - 0.01f;
+    a = fm_sqrtf(l * l - d * d * 0.25f) / (d > 0.0f ? d : 1.0f);
+    kx = hx + dx * 0.5f + dy * a;              /* the perpendicular that points forward (+x) */
+    ky = hy + dy * 0.5f - dx * a;
+    if (kx < hx + dx * 0.5f) {
+        kx = hx + dx * 0.5f - dy * a;
+        ky = hy + dy * 0.5f + dx * a;
+    }
+    rd_stroke(hx, hy, kx, ky, w, c);
+    rd_stroke(kx, ky, fx, fy, w, c);
+}
+static float rd_hill(float u, float p1, float p2)  /* jagged peaks: two triangle waves, 0..1 */
+{
+    float a = fracf(u / p1), b = fracf(u / p2);
+    a = a < 0.5f ? a * 2.0f : 2.0f - a * 2.0f;
+    b = b < 0.5f ? b * 2.0f : 2.0f - b * 2.0f;
+    return a * 0.65f + b * 0.35f;
+}
+static uint16_t ride_sl, ride_sr;           /* the sky's two colours in the last frame drawn */
+static void draw_ride_at(int32_t at_y, float bike_x, int with_oct)
+{
+    /* the sky of each biome, left and right, and whether it is night (moon and stars) */
+    static const uint16_t SKY_L[NBIOMES] = {RGB(0x1C, 0x3A, 0xA8), RGB(0x4A, 0x78, 0xA8), RGB(0x0C, 0x18, 0x38), RGB(0x6A, 0xA8, 0xD8),
+                                            RGB(0x58, 0xB0, 0xF0), RGB(0x2E, 0x8C, 0xE0), RGB(0xE8, 0x7A, 0x34), RGB(0xF0, 0x6A, 0x28),
+                                            RGB(0x3A, 0x9A, 0xA0), RGB(0x6C, 0xC0, 0xF0), RGB(0x34, 0xA8, 0xE6), RGB(0x24, 0x0E, 0x48)},
+                          SKY_R[NBIOMES] = {RGB(0xC8, 0x24, 0x3A), RGB(0xB8, 0xD0, 0xE0), RGB(0x1E, 0x40, 0x60), RGB(0xF0, 0xC0, 0x80),
+                                            RGB(0xC8, 0xE8, 0xFF), RGB(0xFF, 0xE6, 0xA0), RGB(0xFF, 0xD2, 0x6E), RGB(0xFF, 0xC0, 0x40),
+                                            RGB(0xB4, 0xE0, 0xA0), RGB(0xD8, 0xF0, 0xFF), RGB(0xA4, 0xE4, 0xFF), RGB(0xC8, 0x2A, 0x8C)};
+    static const uint8_t NIGHT[NBIOMES] = {1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    const uint16_t YEL = RGB(0xFF, 0xD8, 0x2A), SNOW = RGB(0xF0, 0xF4, 0xFF), ROAD = RGB(0x26, 0x28, 0x2E),
+                   INK = RGB(0x10, 0x10, 0x14),
+                   BIKE = RGB(0x10, 0x10, 0x14);
+    const float GY = 70.0f;
+    float s = anim_beats * 32.0f, crank = anim_beats * 3.14159274f;
+    float sf = s * 0.2f, sn = s * 0.5f, lenn = BIOME_LEN * 2.5f;   /* the far and near layers' scroll; near's biome length */
+    int32_t x, y, k, sky_b;
+    uint16_t sl, sr;
+    char t[16];
+    cv_begin(240, ANIM_H, C_BLACK);
+    {                                          /* the sky: the biome at the centre, blended into it as it arrives */
+        float f = (120.0f + sf) / BIOME_LEN, fr = fracf(f), bl = clamp01(fr / 0.15f);
+        int b = biome_at(120.0f + sf, BIOME_LEN), pb = (b + NBIOMES - 1) % NBIOMES;
+        sl = mix565(SKY_L[pb], SKY_L[b], bl);
+        sr = mix565(SKY_R[pb], SKY_R[b], bl);
+        ride_sl = sl;                          /* (for the intro's sky above the band) */
+        ride_sr = sr;
+        sky_b = bl < 0.5f ? pb : b;
+    }
+    for (x = 0; x < 240; x++)
+        cv_rect(x, 0, 1, ANIM_H, mix565(sl, sr, ((float)x - 95.0f) / 50.0f));
+    if (NIGHT[sky_b]) {
+        for (k = 0; k < 7; k++) {              /* stars that blink, the moon */
+            static const uint8_t SX[7] = {48, 70, 12, 88, 60, 34, 100}, SY[7] = {8, 20, 30, 10, 34, 24, 28};
+            if (fracf(anim_beats * 0.25f + (float)k * 0.37f) < 0.8f)
+                rd_disc((float)SX[k], (float)SY[k], 0.9f, SNOW);
+        }
+        rd_disc(22.0f, 15.0f, 9.0f, YEL);
+        rd_disc(26.5f, 12.5f, 8.0f, sl);
+    }
+    if (sky_b == BI_TUNDRA)                    /* the northern lights: a green curtain rippling */
+        for (x = 40; x < 190; x++) {
+            float c = 12.0f + 5.0f * fm_sinf((float)x * 0.05f + anim_beats * 0.4f) + 2.0f * fm_sinf((float)x * 0.13f - anim_beats * 0.7f),
+                  e = clamp01(((float)x - 40.0f) / 30.0f) * clamp01((190.0f - (float)x) / 30.0f);
+            for (y = 0; y < 16; y++)
+                px_blend(x, (int32_t)c + y, y < 4 ? RGB(0x9A, 0xFF, 0xC8) : RGB(0x3C, 0xE0, 0x8A),
+                         (uint32_t)(e * (1.0f - (float)y / 16.0f) * 170.0f));
+        }
+    for (k = 0; k < 10; k++) {                 /* the sun: an acid smiley, its rays turning */
+        float a = (float)k * 0.62831853f + anim_beats * 0.2f;
+        rd_stroke(212.0f + 12.0f * fm_cosf(a), 17.0f + 12.0f * fm_sinf(a), 212.0f + 16.0f * fm_cosf(a), 17.0f + 16.0f * fm_sinf(a), 1.6f, YEL);
+    }
+    rd_disc(212.0f, 17.0f, 9.5f, YEL);
+    rd_disc(209.0f, 14.5f, 1.2f, INK);
+    rd_disc(215.0f, 14.5f, 1.2f, INK);
+    for (k = 0; k <= 8; k++) {
+        float a = 0.45f + (float)k * 0.28f;
+        rd_disc(212.0f + 5.5f * fm_cosf(a), 17.0f + 5.5f * fm_sinf(a), 0.8f, INK);
+    }
+    for (x = 0; x < 240; x++) {                /* the far layer (a fifth of the road's speed) */
+        float u = (float)x + sf;
+        int32_t top, ux = (int32_t)u, cell;
+        uint32_t h;
+        switch (biome_at(u, BIOME_LEN)) {
+        case BI_MOUNTAIN:                      /* peaks, snow on their tops */
+            top = (int32_t)(54.0f - 40.0f * rd_hill(u, 97.0f, 41.0f));
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0x3A, 0x8C, 0x52));
+            if (top < 30)
+                cv_rect(x, top, 1, (30 - top) / 2 + 2, SNOW);
+            break;
+        case BI_TAIGA:                         /* a ridge of firs: teeth on a long swell */
+            top = (int32_t)(40.0f + 6.0f * fm_sinf(u * 0.02f) + 9.0f * rd_hill(u, 9.0f, 13.0f));
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0x1E, 0x4A, 0x3E));
+            break;
+        case BI_TUNDRA:                        /* low snowfields */
+            top = (int32_t)(50.0f + 3.0f * fm_sinf(u * 0.03f) + 2.0f * fm_sinf(u * 0.07f));
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0xB8, 0xC8, 0xDC));
+            break;
+        case BI_FOREST: {                      /* autumn crowns, a colour each */
+            static const uint16_t AUT[4] = {RGB(0xE0, 0x6A, 0x1E), RGB(0xC8, 0x34, 0x22), RGB(0xF0, 0xB0, 0x2A), RGB(0x9A, 0x5A, 0x1E)};
+            float f;
+            cell = ux / 11 - (u < 0.0f ? 1 : 0);
+            h = rd_hash(cell);
+            f = fracf(u / 11.0f) - 0.5f;
+            top = 38 + (int32_t)(h % 7u) + (int32_t)(28.0f * f * f);
+            cv_rect(x, top, 1, ANIM_H - top, AUT[h >> 8 & 3u]);
+            break;
+        }
+        case BI_PRAIRIE:                       /* rolling grass to the horizon */
+            top = (int32_t)(50.0f + 4.0f * fm_sinf(u * 0.02f));
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0x8C, 0xC0, 0x60));
+            break;
+        case BI_MEDIT:                         /* olive hills, a white village here and there */
+            top = (int32_t)(52.0f - 14.0f * rd_hill(u, 151.0f, 67.0f));
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0x7A, 0x96, 0x4E));
+            cell = ux / 30 - (u < 0.0f ? 1 : 0);
+            h = rd_hash(cell * 5 + 1);
+            if ((h & 3u) == 0u) {
+                int32_t cx = ux - cell * 30;
+                if (cx >= 10 && cx < 18) {
+                    cv_rect(x, top - 6, 1, 6, RGB(0xF4, 0xF0, 0xE6));
+                    cv_rect(x, top - 8, 1, 2, RGB(0xC0, 0x5A, 0x34));
+                }
+            }
+            break;
+        case BI_DESERT: {                      /* mesas: flat tops, a darker band under them */
+            float hh = rd_hill(u, 131.0f, 57.0f);
+            top = (int32_t)(56.0f - 26.0f * (hh > 0.6f ? 1.0f : hh / 0.6f));
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0xB8, 0x5C, 0x3A));
+            cv_rect(x, top + 5, 1, 3, RGB(0x94, 0x44, 0x2C));
+            break;
+        }
+        case BI_SAVANNA:                       /* a far plain, a lone hill */
+            top = (int32_t)(52.0f - 8.0f * clamp01(1.0f - fracf(u / 190.0f) * 4.0f) * fm_sinf(fracf(u / 190.0f) * 12.566f));
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0xA8, 0x88, 0x48));
+            break;
+        case BI_JUNGLE: {                      /* a high wall of canopy */
+            float f;
+            cell = ux / 13 - (u < 0.0f ? 1 : 0);
+            h = rd_hash(cell);
+            f = fracf(u / 13.0f) - 0.5f;
+            top = 26 + (int32_t)(h % 10u) + (int32_t)(32.0f * f * f);
+            cv_rect(x, top, 1, ANIM_H - top, (h & 256u) ? RGB(0x1E, 0x6A, 0x3A) : RGB(0x16, 0x56, 0x30));
+            break;
+        }
+        case BI_RIVER:                         /* the far bank's woods */
+            top = (int32_t)(46.0f + 2.0f * fm_sinf(u * 0.05f) + 3.0f * rd_hill(u, 7.0f, 11.0f));
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0x3A, 0x8A, 0x4A));
+            break;
+        case BI_BEACH:                         /* the sea to the horizon, glints drifting */
+            top = 46;
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0x1E, 0x6E, 0xC8));
+            for (y = top + 3; y < 60; y += 4)
+                if ((rd_hash(ux / 6 * 31 + y + (int32_t)(anim_beats * 2.0f)) & 7u) == 0u)
+                    cv_pset(x, y, RGB(0xC8, 0xEC, 0xFF));
+            break;
+        default: {                             /* the city: towers by the cell, lit windows */
+            int32_t cx;
+            cell = ux / 14 - (u < 0.0f ? 1 : 0);
+            cx = ux - cell * 14;
+            h = rd_hash(cell);
+            top = 16 + (int32_t)(h % 30u);
+            if (cx < 12) {
+                cv_rect(x, top, 1, ANIM_H - top, RGB(0x2A, 0x1C, 0x46));
+                if ((cx & 3) == 2)
+                    for (y = top + 3; y < 62; y += 4)
+                        if ((rd_hash(cell * 97 + y) & 3u) == 0u)
+                            cv_rect(x, y, 1, 2, (h & 16u) ? RGB(0xFF, 0xD8, 0x6A) : RGB(0x5D, 0xE8, 0xFF));
+            }
+            break;
+        }
+        }
+    }
+    for (x = 0; x < 240; x++) {                /* the near layer (half the road's speed) */
+        float u = (float)x + sn;
+        int32_t top, ux = (int32_t)u;
+        uint32_t h = rd_hash(ux);
+        switch (biome_at(u, lenn)) {
+        case BI_MOUNTAIN:                      /* green hills, dotted like a sheet of blotter */
+            top = (int32_t)(56.0f + 4.0f * fm_sinf(u * 0.045f) + 2.5f * fm_sinf(u * 0.11f));
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0x2E, 0xB0, 0x4E));
+            if (((ux % 8) + 8) % 8 == 0)
+                for (y = top + 3; y < (int32_t)GY; y += 6)
+                    cv_pset(x, y, RGB(0x24, 0x90, 0x40));
+            break;
+        case BI_TAIGA:                         /* snow on the ground */
+        case BI_TUNDRA:
+            top = (int32_t)(60.0f + 2.0f * fm_sinf(u * 0.04f));
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0xEC, 0xF2, 0xFA));
+            if ((h & 15u) == 0u)               /* moss and stones showing */
+                cv_rect(x, top + 3 + (int32_t)(h >> 8 & 3u), 2, 1, RGB(0x8A, 0x98, 0x88));
+            break;
+        case BI_FOREST:                        /* leaf litter */
+            top = (int32_t)(60.0f + 1.5f * fm_sinf(u * 0.06f));
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0x6A, 0x5A, 0x2E));
+            if ((h & 3u) == 0u)
+                cv_pset(x, top + 2 + (int32_t)(h >> 4 & 7u), (h & 64u) ? RGB(0xE0, 0x6A, 0x1E) : RGB(0xF0, 0xB0, 0x2A));
+            break;
+        case BI_PRAIRIE:                       /* tall grass, a few flowers */
+            top = 60;
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0x6C, 0xB0, 0x40));
+            cv_rect(x, top - 1 - (int32_t)(h & 3u), 1, 1 + (int32_t)(h & 3u), RGB(0x6C, 0xB0, 0x40));
+            if ((h & 31u) == 0u)
+                cv_pset(x, top - 3, (h & 32u) ? RGB(0xFF, 0xE0, 0x40) : RGB(0xF0, 0x50, 0x60));
+            break;
+        case BI_MEDIT:                         /* dry ochre ground, scrub */
+            top = 61;
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0xC8, 0xA8, 0x6C));
+            if ((h & 7u) == 0u)
+                cv_rect(x, top - 2, 1, 3, RGB(0x6A, 0x7A, 0x3E));
+            break;
+        case BI_DESERT:                        /* dunes */
+            top = (int32_t)(58.0f + 4.0f * fm_sinf(u * 0.03f) + 1.5f * fm_sinf(u * 0.09f));
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0xE8, 0xB8, 0x72));
+            cv_rect(x, top, 1, 1, RGB(0xF6, 0xD6, 0x9A));
+            break;
+        case BI_SAVANNA:                       /* golden grass */
+            top = 60;
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0xD8, 0xA8, 0x48));
+            cv_rect(x, top - 1 - (int32_t)(h & 3u), 1, 1 + (int32_t)(h & 3u), RGB(0xC8, 0x94, 0x38));
+            break;
+        case BI_JUNGLE:                        /* the undergrowth, leaves catching the light */
+            top = (int32_t)(57.0f + 2.0f * fm_sinf(u * 0.08f));
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0x2A, 0x84, 0x36));
+            if ((h & 7u) == 0u)
+                cv_rect(x, top + 2 + (int32_t)(h >> 5 & 7u), 2, 1, RGB(0x5A, 0xC0, 0x4E));
+            break;
+        case BI_RIVER:                         /* the water by the road, ripples drifting; a grass verge */
+            cv_rect(x, 58, 1, 10, RGB(0x3C, 0x8C, 0xD0));
+            if ((rd_hash(ux / 5 * 13 + (int32_t)(anim_beats * 2.0f)) & 7u) == 0u)
+                cv_rect(x, 60 + (int32_t)(h & 3u) * 2, 1, 1, RGB(0xC8, 0xEC, 0xFF));
+            cv_rect(x, 68, 1, 2, RGB(0x4A, 0xA0, 0x40));
+            break;
+        case BI_BEACH:                         /* the sand and the foam's edge */
+            top = (int32_t)(61.0f + 1.5f * fm_sinf(u * 0.05f + anim_beats));
+            cv_rect(x, top - 1, 1, 1, SNOW);
+            cv_rect(x, top, 1, ANIM_H - top, RGB(0xF0, 0xDC, 0xA0));
+            break;
+        default:                               /* the pavement */
+            cv_rect(x, 62, 1, ANIM_H - 62, RGB(0x3A, 0x3C, 0x48));
+            if ((ux & 15) == 0)
+                cv_rect(x, 62, 1, ANIM_H - 62, RGB(0x2A, 0x2C, 0x36));
+            break;
+        }
+    }
+    {                                          /* the near layer's things, a cell of 64 px */
+        int32_t c0 = (int32_t)(sn / 64.0f) - 1, c;
+        const uint16_t TRUNK = RGB(0x7A, 0x50, 0x2E);
+        for (c = c0; c <= c0 + 5; c++) {
+            uint32_t h = rd_hash(c * 7 + 3);
+            float ox = (float)c * 64.0f + (float)(h % 40u), px = ox - sn, sw = 1.5f * fm_sinf(anim_beats * 1.5707963f);
+            if ((h & 0x300u) == 0u)
+                continue;                      /* a quarter of the cells empty */
+            switch (biome_at(ox, lenn)) {
+            case BI_TAIGA:                     /* a fir, snow on its tiers */
+                rd_stroke(px, 64.0f, px, 58.0f, 2.0f, TRUNK);
+                for (k = 0; k < 3; k++) {
+                    float ty = 34.0f + (float)k * 7.0f, hw = 4.0f + (float)k * 2.5f;
+                    int32_t yy;
+                    for (yy = 0; yy < 10; yy++)
+                        cv_rect((int32_t)(px - hw * (float)yy / 10.0f), (int32_t)ty + yy, (int32_t)(2.0f * hw * (float)yy / 10.0f) + 1, 1,
+                                yy < 2 ? SNOW : RGB(0x1E, 0x5A, 0x3E));
+                }
+                break;
+            case BI_TUNDRA:                    /* a boulder with a cap of snow */
+                rd_disc(px, 61.0f, 4.0f, RGB(0x6A, 0x70, 0x7A));
+                rd_disc(px - 0.5f, 58.5f, 2.5f, SNOW);
+                break;
+            case BI_FOREST: {                  /* a broadleaf in autumn */
+                static const uint16_t AUT[3] = {RGB(0xE0, 0x6A, 0x1E), RGB(0xC8, 0x34, 0x22), RGB(0xF0, 0xB0, 0x2A)};
+                rd_stroke(px, 63.0f, px, 46.0f, 2.6f, TRUNK);
+                rd_disc(px, 42.0f, 8.0f, AUT[h % 3u]);
+                rd_disc(px - 5.0f, 46.0f, 5.0f, AUT[(h + 1u) % 3u]);
+                rd_disc(px + 5.0f, 45.0f, 5.5f, AUT[h % 3u]);
+                break;
+            }
+            case BI_PRAIRIE:                   /* a windmill of the old farms, its sails turning to the beat */
+                if ((h & 0xC00u) == 0u) {
+                    float a = anim_beats * 1.5707963f;
+                    rd_stroke(px, 63.0f, px, 40.0f, 2.0f, RGB(0x8A, 0x8C, 0x94));
+                    for (k = 0; k < 4; k++, a += 1.5707963f)
+                        rd_stroke(px, 40.0f, px + 9.0f * fm_cosf(a), 40.0f + 9.0f * fm_sinf(a), 1.4f, RGB(0xD8, 0xDA, 0xE0));
+                }
+                break;
+            case BI_MEDIT:                     /* a cypress, or an olive tree */
+                if (h & 0x400u) {
+                    rd_stroke(px, 62.0f, px, 36.0f, 5.0f, RGB(0x24, 0x4E, 0x2A));
+                } else {
+                    rd_stroke(px, 63.0f, px + 1.0f, 52.0f, 2.2f, TRUNK);
+                    rd_disc(px, 49.0f, 5.5f, RGB(0x8A, 0xA0, 0x6A));
+                    rd_disc(px + 4.0f, 51.0f, 4.0f, RGB(0x7A, 0x90, 0x5A));
+                }
+                break;
+            case BI_DESERT:                    /* a cactus */
+                rd_stroke(px, 64.0f, px, 46.0f, 4.0f, RGB(0x2E, 0x8A, 0x3C));
+                rd_stroke(px - 5.0f, 52.0f, px - 5.0f, 47.0f, 3.0f, RGB(0x2E, 0x8A, 0x3C));
+                rd_stroke(px - 5.0f, 54.0f, px, 54.0f, 3.0f, RGB(0x2E, 0x8A, 0x3C));
+                rd_stroke(px + 5.0f, 50.0f, px + 5.0f, 45.0f, 3.0f, RGB(0x2E, 0x8A, 0x3C));
+                rd_stroke(px + 5.0f, 51.0f, px, 51.0f, 3.0f, RGB(0x2E, 0x8A, 0x3C));
+                break;
+            case BI_SAVANNA:                   /* an acacia: a forked trunk, a flat crown */
+                rd_stroke(px, 63.0f, px - 1.0f, 48.0f, 2.4f, RGB(0x4A, 0x34, 0x22));
+                rd_stroke(px - 1.0f, 50.0f, px - 7.0f, 42.0f, 1.6f, RGB(0x4A, 0x34, 0x22));
+                rd_stroke(px - 1.0f, 49.0f, px + 6.0f, 42.0f, 1.6f, RGB(0x4A, 0x34, 0x22));
+                rd_stroke(px - 14.0f, 40.0f, px + 13.0f, 40.0f, 5.0f, RGB(0x4E, 0x6A, 0x2A));
+                break;
+            case BI_JUNGLE: {                  /* a giant fern, its fronds swaying */
+                for (k = 0; k < 5; k++) {
+                    float a = 3.5f + (float)k * 0.6f + sw * 0.05f;
+                    rd_stroke(px, 60.0f, px + 14.0f * fm_cosf(a), 52.0f + 10.0f * fm_sinf(a), 3.0f, RGB(0x3A, 0xA8, 0x44));
+                }
+                break;
+            }
+            case BI_RIVER:                     /* reeds at the water's edge */
+                for (k = 0; k < 4; k++) {
+                    float rx0 = px + (float)k * 3.0f;
+                    rd_stroke(rx0, 67.0f, rx0 + sw * 0.6f, 50.0f + (float)(k & 1) * 4.0f, 1.0f, RGB(0x5A, 0x8A, 0x3A));
+                    if (k & 1)
+                        rd_stroke(rx0 + sw * 0.6f, 50.0f, rx0 + sw * 0.6f, 55.0f, 2.2f, RGB(0x6A, 0x44, 0x24));
+                }
+                break;
+            case BI_BEACH: {                   /* a palm, its fronds swaying to the beat */
+                float tx = px + 6.0f + sw, ty = 30.0f;
+                rd_stroke(px, 64.0f, px + 3.0f, 46.0f, 3.0f, RGB(0x8A, 0x5A, 0x32));
+                rd_stroke(px + 3.0f, 46.0f, tx, ty, 2.6f, RGB(0x8A, 0x5A, 0x32));
+                for (k = 0; k < 5; k++) {
+                    float a = 3.4f + (float)k * 0.75f;
+                    rd_stroke(tx, ty, tx + 13.0f * fm_cosf(a), ty + 4.0f + 9.0f * fm_sinf(a) * 0.6f + 6.0f, 2.2f, RGB(0x2E, 0xA0, 0x44));
+                }
+                break;
+            }
+            case BI_CITY:                      /* a street lamp, its glow */
+                rd_stroke(px, 63.0f, px, 40.0f, 1.6f, RGB(0x5A, 0x5C, 0x6A));
+                rd_stroke(px, 40.0f, px + 5.0f, 40.0f, 1.6f, RGB(0x5A, 0x5C, 0x6A));
+                rd_disc(px + 5.0f, 42.0f, 4.0f, RGB(0x6A, 0x50, 0x6A));
+                rd_disc(px + 5.0f, 42.0f, 2.0f, RGB(0xFF, 0xE8, 0x9A));
+                break;
+            default:
+                break;
+            }
+        }
+    }
+    cv_rect(0, (int32_t)GY, 240, ANIM_H - (int32_t)GY, ROAD);   /* the road and its dashes */
+    for (x = 0; x < 240; x++)
+        if (fracf(((float)x + s) / 24.0f) < 0.5f)
+            cv_rect(x, (int32_t)GY + 5, 1, 1, C_GRAY);
+    {                                          /* the bike and its rider */
+        const uint16_t SKIN = RGB(0xF4, 0xF0, 0xE8), SHIRT = RGB(0xFF, 0xD8, 0x2A);
+        const float R1 = 11.0f, BX1 = bike_x;
+        float rx = BX1 - 18.0f, fx = BX1 + 18.0f, wy = GY - R1, cx = BX1, cy = GY - 9.0f, sx = BX1 - 6.0f, sy = GY - 28.0f,
+              hx = BX1 + 11.0f, hy = GY - 27.0f, wh = s / R1;
+        float p1x = cx + 5.0f * fm_cosf(crank), p1y = cy + 5.0f * fm_sinf(crank), p2x = cx - 5.0f * fm_cosf(crank),
+              p2y = cy - 5.0f * fm_sinf(crank);
+        float bob = 0.6f * fm_sinf(crank * 2.0f), hipx = sx, hipy = sy - 3.0f + bob, shx = BX1 + 3.0f, shy = GY - 46.0f + bob;
+        rd_leg_thin(hipx, hipy, p2x, p2y, 12.0f, 3.0f, RGB(0xB4, 0xB0, 0xA8));   /* the far leg, in shade */
+        for (k = 0; k < 2; k++) {              /* the wheels: tyre and three turning spokes */
+            float wx = k ? fx : rx;
+            int j;
+            rd_ring(wx, wy, R1 - 1.0f, 2.2f, BIKE);
+            for (j = 0; j < 3; j++) {
+                float a = wh + (float)j * 1.04719755f;
+                rd_stroke(wx - (R1 - 2.0f) * fm_cosf(a), wy - (R1 - 2.0f) * fm_sinf(a), wx + (R1 - 2.0f) * fm_cosf(a),
+                          wy + (R1 - 2.0f) * fm_sinf(a), 0.8f, BIKE);
+            }
+        }
+        rd_stroke(rx, wy, cx, cy, 1.6f, BIKE);    /* the frame */
+        rd_stroke(cx, cy, sx, sy, 1.6f, BIKE);
+        rd_stroke(sx, sy, rx, wy, 1.6f, BIKE);
+        rd_stroke(sx, sy, hx, hy + 2.0f, 1.6f, BIKE);
+        rd_stroke(hx, hy + 2.0f, cx, cy, 1.6f, BIKE);
+        rd_stroke(hx, hy, fx, wy, 1.6f, BIKE);
+        rd_stroke(sx - 3.0f, sy, sx + 3.0f, sy, 1.8f, BIKE);   /* saddle, bar */
+        rd_stroke(hx, hy, hx + 3.0f, hy - 2.0f, 1.8f, BIKE);
+        rd_stroke(p1x, p1y, p2x, p2y, 1.2f, BIKE);   /* the cranks */
+        for (k = 0; k < 6; k++)                /* the body: a yellow shirt */
+            rd_stroke(hipx - 2.5f + (float)k, hipy, shx - 2.5f + (float)k, shy, 1.2f, SHIRT);
+        rd_stroke(shx, shy + 1.0f, hx + 2.0f, hy - 1.0f, 2.2f, SKIN);   /* the arm */
+        rd_disc(shx + 2.0f, shy - 7.5f, 5.6f, SKIN);   /* the head, a smile looking ahead */
+        rd_disc(shx + 4.3f, shy - 10.0f, 0.9f, INK);
+        for (k = 0; k < 5; k++) {              /* the smile: a curve up to the cheek */
+            float a0 = 0.2f + (float)k * 0.36f, a1 = a0 + 0.36f;
+            rd_stroke(shx + 3.6f + 2.8f * fm_cosf(a0), shy - 7.6f + 2.8f * fm_sinf(a0), shx + 3.6f + 2.8f * fm_cosf(a1),
+                      shy - 7.6f + 2.8f * fm_sinf(a1), 1.1f, INK);
+        }
+        rd_leg_thin(hipx, hipy, p1x, p1y, 12.0f, 3.0f, SKIN);   /* the near leg */
+    }
+    if (!with_oct) {
+        cv_blit(0, (uint32_t)at_y);
+        return;
+    }
+    t[0] = 0;                                  /* the octave (and LOCK) on the road */
+    text_cat(t, set.locked ? "LOCK  OCT " : "OCT ");
+    {
+        char o[4];
+        o[0] = set.octave < 0 ? '-' : '+';
+        o[1] = (char)('0' + (set.octave < 0 ? -set.octave : set.octave));
+        o[2] = 0;
+        text_cat(t, o);
+    }
+    cv_rect(228 - text_w(&FONT_T, t), (int32_t)GY, text_w(&FONT_T, t) + 12, ANIM_H - (int32_t)GY, ROAD);
+    cv_text(234 - text_w(&FONT_T, t), (int32_t)GY - 1, &FONT_T, t, C_HI);
+    cv_blit(0, (uint32_t)at_y);
+}
+static void draw_ride(void) { draw_ride_at(ANIM_Y, 112.0f, 1); }
+
+/* the intro, after the splash: the rider comes in from the left while the four biomes rush past, slowing to a stop
+ * in the mountains (a whole round: the ride then starts where it ends), and the name appears. Any key skips it */
+#define INTRO_RIDE_MS 2600u                    /* the biomes rush past, slowing to a stop */
+#define INTRO_SHRINK_AT 3000u                  /* then sky and ground draw back into the band */
+#define INTRO_END_MS 3500u
+static uint32_t intro_t0;
+static uint8_t intro_on;
+static void draw_header(void);
+static void draw_lower(void);
+static float ease3(float p) { float q = 1.0f - clamp01(p); return 1.0f - q * q * q; }
+/* the intro, over the whole screen: the band where the ride stays after (ANIM_Y), the sky going on above it and a
+ * foreground below the road (its biome's ground, faster than the road), the name on it. At the end sky and ground
+ * draw back into the band and the screen is the ride's; any key skips it */
+static void draw_intro(uint32_t ms)
+{
+    /* the foreground's ground in each biome */
+    static const uint16_t GROUND[NBIOMES] = {RGB(0x2E, 0xB0, 0x4E), RGB(0xEC, 0xF2, 0xFA), RGB(0xEC, 0xF2, 0xFA), RGB(0x6A, 0x5A, 0x2E),
+                                             RGB(0x6C, 0xB0, 0x40), RGB(0xC8, 0xA8, 0x6C), RGB(0xE8, 0xB8, 0x72), RGB(0xD8, 0xA8, 0x48),
+                                             RGB(0x2A, 0x84, 0x36), RGB(0x4A, 0xA0, 0x40), RGB(0xF0, 0xDC, 0xA0), RGB(0x3A, 0x3C, 0x48)};
+    const int32_t TOP = ANIM_Y, BOT = 240 - (ANIM_Y + ANIM_H);
+    float e = ease3((float)ms / (float)INTRO_RIDE_MS), eb = ease3((float)ms / (float)(INTRO_RIDE_MS * 7u / 10u)),
+          c = ease3(((float)ms - (float)INTRO_SHRINK_AT) / (float)(INTRO_END_MS - INTRO_SHRINK_AT)),
+          k = clamp01(((float)ms - 1300.0f) / 700.0f) * (1.0f - clamp01(((float)ms - (float)INTRO_SHRINK_AT) / 150.0f)),
+          sg = e * BIOME_ROUND * 32.0f * 1.5f;   /* the foreground's scroll */
+    int32_t x, y, top_h = (int32_t)((float)TOP * (1.0f - c) + 0.5f), bot_h = (int32_t)((float)BOT * (1.0f - c) + 0.5f), w;
+    anim_beats = e * BIOME_ROUND;              /* one round of the biomes, ending where the ride starts */
+    draw_ride_at(ANIM_Y, -30.0f + 142.0f * eb, 0);
+    cv_begin(240, (uint32_t)TOP, C_BLACK);     /* the sky above, drawing back down into the band, the header under it */
+    if (ms >= INTRO_SHRINK_AT)
+        draw_header();
+    for (x = 0; x < 240; x++)
+        cv_rect(x, TOP - top_h, 1, top_h, mix565(ride_sl, ride_sr, ((float)x - 95.0f) / 50.0f));
+    cv_blit(0, 0);
+    cv_begin(240, (uint32_t)BOT, C_BLACK);     /* the ground below, drawing back up under the road: the dials under it */
+    if (ms >= INTRO_SHRINK_AT)
+        draw_lower();
+    for (x = 0; x < 240; x++) {
+        float u = (float)x + sg;
+        int32_t ux = (int32_t)u;
+        uint16_t g = GROUND[biome_at(u, BIOME_LEN * 7.5f)];
+        cv_rect(x, 0, 1, bot_h, g);
+        if ((rd_hash(ux / 2) & 7u) == 0u)       /* tufts and stones going by */
+            for (y = 4 + (int32_t)(rd_hash(ux) & 7u); y < bot_h; y += 11)
+                cv_rect(x, y, 1, 2, mix565(g, RGB(0x10, 0x10, 0x14), 0.25f));
+    }
+    if (k > 0.0f) {                            /* the name, a shadow under it to read on any ground */
+        uint16_t gc = GROUND[biome_at(120.0f + sg, BIOME_LEN * 7.5f)];   /* (faded in from the ground under it) */
+        w = text_w(&FONT_L, APP_NAME);
+        cv_text((240 - w) / 2 + 2, 30, &FONT_L, APP_NAME, mix565(gc, RGB(0x10, 0x10, 0x14), k));
+        cv_text((240 - w) / 2, 28, &FONT_L, APP_NAME, mix565(gc, C_WHITE, k));
+        w = text_w(&FONT_B, "ANIMATEK");
+        cv_text((240 - w) / 2 + 1, 71, &FONT_B, "ANIMATEK", mix565(gc, RGB(0x10, 0x10, 0x14), k));
+        cv_text((240 - w) / 2, 70, &FONT_B, "ANIMATEK", mix565(gc, AK_AMBER, k));
+    }
+    cv_blit(0, ANIM_Y + ANIM_H);
+}
+
+/* the header, into the canvas begun (240 x 32): the name or what is going on, the battery */
+static void draw_header(void)
 {
     char t[24];
-    int32_t note = ui_note, i, right;
+    int32_t right;
     uint32_t now = plat_ms();
-    cv_begin(240, 32, C_BLACK);
     right = draw_battery(plat_battery());
     if (now < ui.msg_until && !ui.save) {
         int32_t x = cv_text(10, 6, &FONT_B, ui.msg[0], C_WHITE);
@@ -2125,14 +2790,33 @@ static void draw(void)
             } else
                 text_cat(t, "REST");
             cv_text(right - text_w(&FONT_XS, t), 8, &FONT_XS, t, C_HI);
-            note = -1;
         } else
             cv_text(x + 8, 8, &FONT_XS, pend_preset >= 0 || pend_gen ? "NEXT" : sq.running ? "PLAY" : "", pend_preset >= 0 || pend_gen ? AK_AMBER : C_HI);
-        if (note >= 0) {
-            note_name(note, t);
-            cv_text(right - 2 - text_w(&FONT_B, t), 6, &FONT_B, t, C_HI);
-        }
     }
+}
+
+/* under the ride, into the canvas begun (240 x 128): the dials, then the pages at the foot */
+static void draw_lower(void)
+{
+    char t[24];
+    int i;
+    for (i = 0; i < 4; i++) {                  /* K1 .. K4 in a row, as the knobs under the screen */
+        int kn = PAGE_KNOB[set.page][i];
+        int32_t cx = i * 60 + 30;
+        if (kn == K_NONE)
+            continue;
+        dial_label(cx, 4, PAGE_NAME[set.page][i], C_GRAY, &FONT_XS, 58);
+        draw_dial((float)cx, 46.0f, 24.0f, knob_value(kn), i < 2 ? AK_AMBER : C_LOGO);
+        knob_text(kn, t);
+        dial_label(cx, 76, t, C_HI, &FONT_B, 58);
+    }
+    draw_nav(104);
+}
+
+static void draw(void)
+{
+    cv_begin(240, 32, C_BLACK);
+    draw_header();
     cv_blit(0, 0);
     if (ui.opts) {
         draw_options();
@@ -2150,68 +2834,17 @@ static void draw(void)
         draw_editor();
         return;
     }
-    cv_begin(240, 138, C_BLACK);               /* 32 .. 170: no gap under the header */
-    for (i = 0; i < 4; i++) {
-        int kn = PAGE_KNOB[set.page][i];
-        int32_t x = (i & 1) * 120, y = (i >> 1) * 68 + 2, w;
-        if (kn == K_NONE)
-            continue;
-        cv_text(x + 8, y + 2, &FONT_XS, PAGE_NAME[set.page][i], C_GRAY);
-        knob_text(kn, t);
-        cv_text(x + 8, y + 18, &FONT_B, t, C_HI);
-        cv_rect(x + 8, y + 46, 104, 6, C_LINE);
-        w = (int32_t)(104.0f * knob_value(kn) + 0.5f);
-        cv_rect(x + 8, y + 46, w, 6, C_LOGO);
-    }
-    cv_blit(0, 32);
-    cv_begin(240, 70, C_BLACK);
-    t[0] = 0;
-    text_cat(t, set.locked ? "LOCK  " : "");
-    text_cat(t, "OCT ");
-    {
-        char o[4];
-        o[0] = set.octave < 0 ? '-' : '+';
-        o[1] = (char)('0' + (set.octave < 0 ? -set.octave : set.octave));
-        o[2] = 0;
-        text_cat(t, o);
-    }
-    cv_text(232 - text_w(&FONT_T, t), 0, &FONT_T, t, C_GRAY);
-    if (seq_len() > 16)
-        draw_pages(4, 3);
-    draw_pattern(14);
-    draw_nav(46);
-    cv_blit(0, 170);
+    draw_ride();                               /* 32 .. 112: the ride */
+    cv_begin(240, 240 - (ANIM_Y + ANIM_H), C_BLACK);   /* 112 .. 240: the dials and the pages */
+    draw_lower();
+    cv_blit(0, ANIM_Y + ANIM_H);
 }
 
-/* the first screen: the acid smiley in Animatek blue (art/splash-smiley.png, tools/make_splash.py), and the name */
-#include "splash_img.h"
+/* the first screen: the intro's first frame (the scene, no rider yet); app_frame carries it on */
 void app_splash(void)
 {
-    const uint16_t BG = RGB(33, 33, 33);
-    uint32_t run = 0, left = 0, idx = 0, y0, rows;
-    int32_t w;
-    lcd_fill(0, 0, 240, 240, BG);
-    for (y0 = 0; y0 < SPLASH_H; y0 += rows) {   /* in bands: the canvas holds 240 x 144 */
-        uint32_t y, x;
-        rows = SPLASH_H - y0 < 98u ? SPLASH_H - y0 : 98u;
-        cv_begin(SPLASH_W, rows, BG);
-        for (y = 0; y < rows; y++)
-            for (x = 0; x < SPLASH_W; x++) {
-                if (!left && run < SPLASH_RUNS) {
-                    idx = SPLASH_RLE[2u * run];
-                    left = SPLASH_RLE[2u * run + 1u];
-                    run++;
-                }
-                if (left)
-                    left--;
-                cv_pset((int32_t)x, (int32_t)y, SPLASH_PAL[idx & 15u]);
-            }
-        cv_blit((240u - SPLASH_W) / 2u, 6u + y0);
-    }
-    cv_begin(240, 30, BG);
-    w = text_w(&FONT_B, APP_NAME);
-    cv_text((240 - w) / 2, 6, &FONT_B, APP_NAME, C_WHITE);
-    cv_blit(0, 206);
+    lcd_fill(0, 0, 240, 240, C_BLACK);
+    draw_intro(0);
 }
 
 /* ------------------------------------------------------- screen reader --- */
@@ -2641,6 +3274,8 @@ void app_ui_init(void)
     theme_apply(opt.v[OP_COLOR]);
     touch_on(1);
     lcd_fill(0, 0, 240, 240, C_BLACK);
+    intro_on = 1;
+    intro_t0 = plat_ms();
     ui.redraw = 1;
 }
 
@@ -2654,6 +3289,22 @@ void app_frame(void)
     input();
     speak();
     ann_tick(now);
+    if (intro_on) {                            /* the intro: its frames until it ends or a key is touched */
+        static uint32_t last_intro;
+        uint32_t ms = now - intro_t0;
+        if (ui.keys || ui.btn || ms >= INTRO_END_MS) {
+            intro_on = 0;
+            anim_beats = 0.0f;                 /* (the same scene a round on) */
+            lcd_fill(0, 0, 240, 240, C_BLACK);
+            ui.redraw = 1;
+        } else {
+            if (now - last_intro >= 30u) {
+                last_intro = now;
+                draw_intro(ms);
+            }
+            return;
+        }
+    }
     if (plat_battery() != last_batt) {         /* the battery's bars (header) */
         last_batt = plat_battery();
         ui.redraw = 1;
@@ -2668,7 +3319,16 @@ void app_frame(void)
         last_run = sq.running;
         last_seed = set.pattern.seed;
         last_count = set.mutation_counter;
-        ui.redraw = 1;
+        if (ui.opts || ui.save || ui.list || ui.edit)
+            ui.redraw = 1;                     /* (the main page: nothing of this shows; its header, below) */
+    }
+    {                                          /* the main page's header: the preset, PLAY or NEXT */
+        static uint32_t last_head = 0xFFFFFFFFu;
+        uint32_t hd = (uint32_t)(cur_preset + 1) | (uint32_t)sq.running << 8 | (uint32_t)(pend_preset >= 0 || pend_gen) << 9;
+        if (hd != last_head) {
+            last_head = hd;
+            redraw_head = 1;
+        }
     }
     if (ui.list && now >= ui.list_until) {
         ui.list = 0;
@@ -2678,9 +3338,38 @@ void app_frame(void)
         ui.msg_until = 0;
         ui.redraw = 1;
     }
+    {                                          /* the ride moves at the tempo while the sequencer runs */
+        static uint32_t last_anim;
+        uint32_t dt = now - last_anim;
+        if (dt >= ANIM_MS) {
+            last_anim = now;
+            if (sq.running && dt < 500u) {
+                anim_beats += (float)dt * 0.001f / (4.0f * sq.period);
+                if (anim_beats > RIDE_CYCLE)   /* (keeps the floats fine: the biomes have come round) */
+                    anim_beats -= RIDE_CYCLE;
+                if (!ui.redraw && !ui.opts && !ui.save && !ui.list && !ui.edit)
+                    draw_ride();
+            }
+        }
+    }
     if (ui.redraw) {
         ui.redraw = 0;
+        redraw_head = 0;
+        redraw_low = 0;
         draw();
+    } else {
+        if (redraw_head) {
+            redraw_head = 0;
+            cv_begin(240, 32, C_BLACK);
+            draw_header();
+            cv_blit(0, 0);
+        }
+        if (redraw_low) {
+            redraw_low = 0;
+            cv_begin(240, 240 - (ANIM_Y + ANIM_H), C_BLACK);
+            draw_lower();
+            cv_blit(0, ANIM_Y + ANIM_H);
+        }
     }
 }
 

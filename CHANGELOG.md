@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-30
+
+- **ATEK303: pantalla nueva con diales, el viaje en bici por 12 biomas e intro al encender.** La página principal pasa de barras a cuatro diales en fila (K1–K4, arco de 270°, ámbar y azul) y pierde la tira de pasos y la nota de la cabecera. Encima, una escena propia (idea del Bicycle Day): un ciclista con camiseta amarilla pedalea al tempo del secuenciador por montaña, taiga, tundra con aurora, bosque otoñal, pradera, mediterráneo, desierto, sabana, selva, río, playa y ciudad, con capas a distinta velocidad; con STOP se para. Intro de 3,5 s alineada con la pantalla final: los biomas pasan, aparece el nombre y el cielo y el terreno se recogen destapando cabecera y diales. Optimizado tras verlo colapsar en el FM-1: 10 fps, formas sin suavizado, la cabecera solo al cambiar preset/PLAY/NEXT y los diales solo al girar un mando (en el emulador, 6 ms la escena y 7,5 ms un mando, frente a 17 y 30-36 ms). Instalado en el FM-1 de Javier con M-Flasher tras copia doble idéntica (`backups/fm1-2026-11-30-*`); diez pruebas del simulador. Sin release.
+
 ## 2026-11-20
 
 - **ATEK303 1.4 publicada** (tag `atek303-v1.4`, release con `atek303-1.4.fwsc` y portada; identidad `FM-1_330010400`): lector de pantalla y, de paso, la 1.3 (CLK OFFSET), que estaba preparada en `gh-pages` local (`8dcc1e4`) sin subir. `gh-pages` (`5216e79`): instalador, portada y cheat sheet v1.4, la versión del navegador con su lector (`play/reader/`, eSpeak NG) y `atek303/words/2c594af1a0.json` con su índice. Comprobado: `animatek.net/atek303/words/2c594af1a0.json` da 302 a GitHub Pages y 200, con CORS; la portada dice «Version 1.4». Copia en `firmwares/propios/`. Main en `7f9bc2a`. Respuesta a João en borrador (`BORRADOR-issue-1-joao.md`), sin publicar.

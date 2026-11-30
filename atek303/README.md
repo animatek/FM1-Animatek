@@ -4,6 +4,22 @@ La voz del **ATEK303** de VCV Rack (`../../VCV-Rack/ATEK303`) como firmware del 
 sobre **fm1-base**. Primer paso del plan (ver `../docs/05-ideas-animatek.md`): aprender la
 plataforma con un motor que ya es nuestro. Licencia GPL-3.0-or-later, como el ATEK303.
 
+## Estado (2026-11-30): pantalla nueva (sin publicar)
+
+- **Diales**: la página principal enseña K1–K4 en fila, como los mandos bajo la pantalla, cada uno con su arco de
+  270° (ámbar K1–K2, azul K3–K4), la aguja y el valor debajo. Fuera la tira de pasos y la nota de la cabecera.
+- **El viaje**: encima de los diales, un ciclista con camiseta amarilla (dibujo propio con la idea del Bicycle Day de
+  1943) pedalea al tempo del secuenciador, también con reloj externo, por 12 biomas: montaña, taiga, tundra con aurora,
+  bosque otoñal, pradera, mediterráneo, desierto, sabana, selva, río, playa y ciudad, unos 16 compases cada uno. Con
+  STOP se para.
+- **Intro al encender** (3,5 s, cualquier tecla la salta): el ciclista entra y los biomas pasan hasta la montaña, el
+  cielo y el terreno llenan la pantalla con ATEK303 y ANIMATEK, y luego se recogen destapando la pantalla normal.
+- **Ligero**: la escena a 10 fotogramas por segundo, con formas sin suavizado (6 ms el fotograma en el emulador);
+  sonando, la cabecera solo se redibuja al cambiar el preset, PLAY o NEXT, y girar un mando redibuja solo los diales
+  (7,5 ms). La primera versión, que lo redibujaba todo en cada semicorchea, acababa colapsando en el FM-1.
+- Probado en el FM-1 real el 30/11 (M-Flasher, copia doble de la flash antes de cada instalación); diez pruebas del
+  simulador.
+
 ## Estado (2026-11-20): lo que trae la 1.4
 
 - **Lector de pantalla** con el [FM-1 Screen Reader](https://charlesvestal.github.io/fm1-reader/) de Charles Vestal
