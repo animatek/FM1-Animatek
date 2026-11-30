@@ -85,7 +85,7 @@ footer b{color:var(--dim)}
     <h1>ATEK<span>303</span> <span style="color:var(--txt);font-size:.55em;letter-spacing:0">cheat sheet</span></h1>
     <div class="sub">Acid firmware for the <b>M-VAVE FM-1</b> · by Animatek</div>
   </div>
-  <div class="tag"><strong>PRESS PLAY</strong><br>a line plays · turn the knobs · it moves<br>v1.4 · GPL-3.0 · github.com/animatek/FM1-Animatek</div>
+  <div class="tag"><strong>PRESS PLAY</strong><br>a line plays · turn the knobs · it moves<br>v1.5 · GPL-3.0 · github.com/animatek/FM1-Animatek</div>
 </header>
 
 <div class="grid">
@@ -115,7 +115,7 @@ footer b{color:var(--dim)}
       <tr><td><span class="k">EDIT</span></td><td>editor → SEQ → PATT</td></tr>
       <tr><td><span class="k">ALGO</span></td><td>WAVE, from any page</td></tr>
       <tr><td><span class="k">HOME</span></td><td>VCF → VOICE → PATT → SEQ</td></tr>
-      <tr><td><span class="k">GLO</span></td><td>OPTIONS: colour, MIDI, fine tuning</td></tr>
+      <tr><td><span class="k">GLO</span></td><td>OPTIONS: colour (6), MIDI, knob CCs, fine tuning</td></tr>
       <tr><td><span class="k">FX</span></td><td>effect pages (again: the next one)</td></tr>
       <tr><td><span class="k">SAVE</span></td><td>save screen: slot, name</td></tr>
       <tr><td><span class="k">OCT−</span> <span class="k">OCT+</span></td><td>octave (OCT− on release)</td></tr>
@@ -138,7 +138,7 @@ footer b{color:var(--dim)}
       <div class="page fx"><div class="t">DRIVE <span>FX 3</span></div><div class="knobs"><div>TYPE<i>od/rat/fuzz</i></div><div>DRIVE</div><div>TONE</div><div>LEVEL</div></div></div>
       <div class="page fx"><div class="t">REVERB <span>FX 4</span></div><div class="knobs"><div>DECAY</div><div>DAMP</div><div>PRE-DELAY</div><div>MIX</div></div></div>
     </div>
-    <p class="note">DENSITY, RANGE, ACCENTS and SLIDES regrow the pattern from its seed in real time. SCALE and ROOT change at the output: the line keeps its shape. Up to 64 steps: 4 pages of 16, the page playing on view. Signal: voice → drive → chorus → ping-pong delay (synced) → plate reverb.</p>
+    <p class="note">DENSITY, RANGE, ACCENTS and SLIDES regrow the pattern from its seed in real time. SCALE and ROOT change at the output: the line keeps its shape. Up to 64 steps (4 pages of 16 in the editor). On screen: the four knobs as dials, and a ride through 12 landscapes at the tempo. Signal: voice → drive → chorus → ping-pong delay (synced) → plate reverb.</p>
   </div>
   <div class="box">
     <h2>Step editor · EDIT</h2>
@@ -163,10 +163,10 @@ footer b{color:var(--dim)}
   </div>
   <div class="box">
     <h2 class="blue">MIDI</h2>
-    <p>In: notes play (stopped) or transpose (running); clock drives the sequencer. Out (USB): keys and sequencer notes (accent 127), clock if asked. <span class="k">OPTIONS</span>: channels, <b>CLK OFFSET</b> (−16 ms).</p>
+    <p>In: notes play (stopped) or transpose (running); clock drives the sequencer. Out (USB): keys and sequencer notes (accent 127), clock if asked, K1–K4 as CC 74–77. <span class="k">OPTIONS</span>: channels, <b>CLK OFFSET</b> (−16 ms).</p>
     <div class="cc">
-      <div><span>74</span>cutoff</div><div><span>71</span>reso</div><div><span>75</span>env mod</div><div><span>76</span>decay</div>
-      <div><span>77</span>accent</div><div><span>78</span>tune</div><div><span>79</span>wave</div><div><span>USB</span>audio to PC</div>
+      <div><span>74</span>cutoff</div><div><span>75</span>reso</div><div><span>76</span>env mod</div><div><span>77</span>decay</div>
+      <div><span>78</span>accent</div><div><span>79</span>tune</div><div><span>80</span>wave</div><div><span>USB</span>audio to PC</div>
     </div>
   </div>
   <div class="box">
