@@ -21,6 +21,11 @@ plataforma con un motor que ya es nuestro. Licencia GPL-3.0-or-later, como el AT
   un slide, oscura una pausa) y el que suena pasa bajo la bici.
 - **Compila desde un clon limpio**: fm1-base es un submódulo (`base/`, fijado en `e07ebca`) y los scripts llevan
   permiso de ejecución, para que The Firmware Hub pueda compilarlo (reproductor VIBE FM).
+- **15 presets de fábrica**: a los 12 se suman SNAKE SMILE, ACIDTRAK y MELODIIIEEE202, de la copia por USB del FM-1 de
+  Javier del 01/12 (`backups/presets/javier-2026-12-01.bak`). Esa copia solo trae el banco B (huecos 9–16: el A nunca se
+  había guardado en su flash); `tools/factory_from_backup.py --base app/factory_presets.h` toma de la cabecera de antes
+  el banco que falta y el estado de arranque. Los 15, idénticos byte a byte a los del FM-1; un FM-1 nuevo y el editor
+  en el navegador arrancan con ellos.
 - Probado en el FM-1 real el 01/12 (M-Flasher, copia doble antes de cada instalación); trece pruebas del simulador
   (`sysex.txt` y `sysex_seq.txt` nuevas) y las del editor contra `fm1-live --usb`.
 

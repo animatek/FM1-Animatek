@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Javier (Animatek)
 """Javier's presets as the ATEK303's factory presets: app/factory_presets.h from what an FM-1 saved.
 
-    python3 tools/factory_from_backup.py BACKUP [--drop SLOT ...] [-o app/factory_presets.h]
+    python3 tools/factory_from_backup.py BACKUP [--drop SLOT ...] [--base app/factory_presets.h] [-o app/factory_presets.h]
 
 BACKUP is either
   - a backup taken over USB with fm1-base's tools/fm1_backup.py (the FM-1 with ATEK303, stopped):
@@ -15,6 +15,10 @@ ones included as empty) and the settings (OBJ_SETTINGS: the state the FM-1 was i
 The firmware takes them only where the store has nothing (a fresh FM-1, or after "wipe"): a unit with presets of its
 own keeps them. The layout has to be the firmware's (its SET_MAGIC, AT64): the firmware checks every preset and drops
 any from another layout, so rebuild the header after a change of the settings' layout.
+
+An FM-1 only saves a bank once a preset in it is saved: the factory ones it never touched are not in its store, and so
+not in its backup. --base HEADER keeps them: each bank the backup lacks, and the start state, come from HEADER (the
+factory presets as they are), the banks the backup has from it.
 
 Then ./build.sh (and --web): the header is picked up by app.c (__has_include). Delete it to go back to the table of 8
 in app.c.
@@ -73,6 +77,19 @@ def from_flash(img):
     return objs
 
 
+def from_header(path):
+    """A header this tool wrote: its banks (empty where its length is 0) and its start state."""
+    import re
+    text = Path(path).read_text()
+    lens = [int(v) for v in re.search(r"FACTORY_BANK_LEN\[\d+\] = \{([^}]*)\}", text).group(1).split(",")]
+    body = text[text.index("FACTORY_BANK[") :text.index("FACTORY_SETTINGS")]
+    blocks = re.findall(r"\{([^{}]*)\}", body)
+    banks = [bytes(int(v, 16) for v in re.findall(r"0x([0-9A-F]{2})", blk))[:n] if n else b"" for blk, n in zip(blocks, lens)]
+    st = text[text.index("FACTORY_SETTINGS") :]
+    settings = bytes(int(v, 16) for v in re.findall(r"0x([0-9A-F]{2})", st))
+    return banks, settings if len(settings) > 1 else b""
+
+
 def c_bytes(b, indent="    "):
     lines = []
     for i in range(0, len(b), 24):
@@ -85,11 +102,20 @@ def main():
     ap.add_argument("backup")
     ap.add_argument("--drop", type=int, nargs="*", default=[], metavar="SLOT",
                     help="slots (1..32) to leave out, empty on a fresh FM-1: one saved by mistake")
+    ap.add_argument("--base", metavar="HEADER",
+                    help="a factory_presets.h: the banks the backup lacks, and the start state, from it")
     ap.add_argument("-o", "--out", default=str(Path(__file__).resolve().parent.parent / "app" / "factory_presets.h"))
     a = ap.parse_args()
     data = Path(a.backup).read_bytes()
     objs = from_flash(data) if len(data) == 1 << 20 else from_backup(data)
     banks = [objs.get(OBJ_PRESETS_A + b, b"") for b in range(NBANKS)]
+    base_settings = None
+    if a.base:
+        base_banks, base_settings = from_header(a.base)
+        for b in range(NBANKS):
+            if not banks[b] and base_banks[b]:
+                banks[b] = base_banks[b]
+                print(f"  bank {b + 1} (slots {b * 8 + 1}-{b * 8 + 8}): from {Path(a.base).name}")
     if not any(banks):
         raise SystemExit("no presets in it (saved with this firmware? the backup's objects: %s)" % sorted(objs))
     sizes = {len(b) for b in banks if b}
@@ -115,7 +141,7 @@ def main():
                 names.append(f"{bi * 8 + k + 1:2d} {p[:15].split(b'\0')[0].decode('ascii', 'replace')}")
             elif used == 1:
                 print(f"  slot {bi * 8 + k + 1}: another layout (magic {magic:#x}): the firmware will drop it")
-    settings = objs.get(OBJ_SETTINGS, b"")
+    settings = base_settings if base_settings is not None else objs.get(OBJ_SETTINGS, b"")
     if settings and struct.unpack_from("<I", settings, 0)[0] != SET_MAGIC:
         print("  the settings are from another layout: a fresh FM-1 will start with the defaults")
         settings = b""

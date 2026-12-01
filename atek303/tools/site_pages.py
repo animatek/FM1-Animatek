@@ -142,7 +142,7 @@ footer a{color:#9aa2b5}
   <div>
     <p class="kicker">Firmware for the M-VAVE FM-1</p>
     <p class="lead">An acid machine: the ATEK303 voice from VCV Rack with its own pattern generator. Press PLAY and a line plays.</p>
-    <p class="sub">14 oscillators, 64 steps with a piano-roll editor, drive, chorus, a synced delay and a plate reverb, 12 factory presets in 32 slots, MIDI in, out and clock. A web editor shows the whole sound, the steps and the presets on the big screen, both ways.</p>
+    <p class="sub">14 oscillators, 64 steps with a piano-roll editor, drive, chorus, a synced delay and a plate reverb, 15 factory presets in 32 slots, MIDI in, out and clock. A web editor shows the whole sound, the steps and the presets on the big screen, both ways.</p>
     <div class="btns">
       <a class="btn pri" href="atek303/play/">Play it in your browser</a>
       <a class="btn pri" href="atek303/install/">Install on your FM-1</a>
