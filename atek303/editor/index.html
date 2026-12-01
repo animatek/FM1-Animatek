@@ -8,6 +8,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ATEK303 Editor</title>
+<link rel="icon" href="../art/splash-smiley.png">
 <style>
 /* The editor is one more Animatek module: the VCV Rack plugin's look (UZZ-VCV-RACK, src/ui/CommonWidgets.hpp). A flat
    #212121 panel with the accent's two thin bars, flat knobs (grey rim, the value's arc over it, a white pointer), round
@@ -40,7 +41,9 @@ select.port { background: var(--face); color: var(--text); border: 1px solid var
 main { max-width: 1240px; margin: 0 auto; padding: 18px 16px 40px; }
 .intro { max-width: 680px; margin: 48px auto; text-align: center; color: var(--gray); font-size: 18px; }
 .intro h1 { color: var(--text); font-size: 30px; margin: 0 0 12px; }
-.intro .btn { margin-top: 18px; font-size: 19px; padding: 12px 26px; }
+.intro .btn { font-size: 19px; padding: 12px 26px; }
+.intro .ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 22px; }
+.intro .small { font-size: 15px; color: var(--dim); margin-top: 18px; }
 
 /* ---- the module ---- */
 .device { position: relative; background: var(--panelbg); border-radius: 4px; border-top: 6px solid var(--acc); border-bottom: 6px solid var(--acc);
@@ -275,8 +278,11 @@ footer a { color: var(--gray); }
     <h1>Your ATEK303 on the big screen</h1>
     <p>Connect the FM-1 running ATEK303 to this computer with a USB data cable and press <b>Connect FM-1</b>.
       Every knob shows here and moves both ways; the 32 presets load, save and travel as files.</p>
-    <p>Use Chrome or Edge and an ATEK303 build with editor support.</p>
-    <button class="btn primary" id="connect2">Connect FM-1</button>
+    <p>No FM-1 at hand? <b>Play it here</b>: the same ATEK303 sounds in this browser, and the editor drives it.
+      Connect an FM-1 later and the editor moves to it.</p>
+    <div class="ways"><button class="btn primary" id="connect2">Connect FM-1</button>
+      <button class="btn" id="playHere">Play it here</button></div>
+    <p class="small">The FM-1: Chrome or Edge and ATEK303 1.6 or later. Here: any recent browser. The computer keys play notes.</p>
   </section>
 
   <div class="device" id="device" hidden>
@@ -419,6 +425,63 @@ const link = {
   },
 };
 
+// ---- the ATEK303 in this browser: the firmware's browser build (atek303/play/: app.wasm in an AudioWorklet, fm1-base's
+// web emulator, its "midi" part carrying the app's SysEx), without the FM-1's panel. Its presets are kept in this
+// browser under the same name as the "Try it" page's, so both see the same ones ----
+const engine = {
+  base: new URL('../play/', location.href).href, ac: null, node: null, rx: null,
+  STORE: 'atek303-emu-store',
+  out: { name: 'ATEK303 (this browser)', send(bytes) { engine.node?.port.postMessage({ type: 'app', part: 'midi', data: Uint8Array.from(bytes) }); } },
+  inp: { set onmidimessage(fn) { engine.rx = fn; }, get onmidimessage() { return engine.rx; } },
+  loadStore() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(this.STORE) || '{}'), out = {};
+      for (const [o, b64] of Object.entries(raw)) out[o] = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+      return out;
+    } catch { return {}; }
+  },
+  saveStore(store) {
+    try {
+      const raw = {};
+      for (const [o, u8] of Object.entries(store)) { let t = ''; for (const c of u8) t += String.fromCharCode(c); raw[o] = btoa(t); }
+      localStorage.setItem(this.STORE, JSON.stringify(raw));
+    } catch { /* storage unavailable: this visit only */ }
+  },
+  async start() {
+    if (this.node) return;
+    if (!window.AudioWorkletNode) throw new Error('This browser cannot run the ATEK303 (no AudioWorklet)');
+    const ac = new AudioContext({ sampleRate: 44100, latencyHint: 'interactive' });
+    this.ac = ac;
+    try {
+      const [wasm] = await Promise.all([
+        fetch(this.base + 'app.wasm').then((r) => { if (!r.ok) throw new Error(`app.wasm: ${r.status}`); return r.arrayBuffer(); }),
+        ac.audioWorklet.addModule(this.base + 'app_worklet.js').catch(() => {}).then(() => ac.audioWorklet.addModule(this.base + 'worklet.js'))]);
+      const node = new AudioWorkletNode(ac, 'fm1', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+      node.connect(ac.destination);
+      const ready = new Promise((res) => {
+        node.port.onmessage = (e) => {
+          const m = e.data;
+          if (m.type === 'ready') res();
+          else if (m.type === 'frame' && m.store) this.saveStore(m.store);
+          else if (m.type === 'app' && m.part === 'midi') for (const msg of m.msgs || []) this.rx?.({ data: msg });
+        };
+      });
+      node.port.postMessage({ type: 'load', wasm, store: this.loadStore(), master: 2800, parts: {} }, [wasm]);
+      this.node = node;
+      await Promise.race([ready, new Promise((_, no) => setTimeout(() => no(new Error('The ATEK303 did not start')), 8000))]);
+      await ac.resume();
+    } catch (e) {
+      this.stop();
+      throw e;
+    }
+  },
+  stop() {
+    this.rx = null;
+    if (this.node) { try { this.node.disconnect(); } catch { /* gone */ } this.node = null; }
+    if (this.ac) { this.ac.close().catch(() => {}); this.ac = null; }
+  },
+};
+
 // ---- what the FM-1 told us ----
 const dev = { info: null, desc: [], val: [], text: [], dump: null, presets: [] };
 
@@ -538,6 +601,7 @@ const ui = {
     this.ready = this.reloadPending = false;
     this.pending.clear();
     link.close();
+    engine.stop();
     seq.ok = false;
     seq.page = 0;
     seqUi.paintEnd();
@@ -1258,12 +1322,59 @@ async function connect() {
     const matches = ins.filter((port) => port.name === out.name);
     const inp = matches.length === 1 ? matches[0] : outs.length === 1 && ins.length === 1 ? ins[0] : null;
     if (!inp) throw new Error('Could not identify the MIDI input for this ATEK303');
+    watchPorts();
+    await talkTo(out, inp, 'FM-1');
+  } catch (e) {
+    if (link.out || !$('#status').classList.contains('bad')) ui.disconnect(e.message);
+  } finally {
+    ui.connecting = false;
+    ui.actions();
+  }
+}
+
+// the ATEK303 in this browser: the browser build of the firmware (../play/, with the "midi" part: the app's SysEx in
+// and out), its sound to the speakers, the same editor talking to it through a port of its own
+async function playHere() {
+  if (ui.connecting || ui.busy) return;
+  ui.connecting = true;
+  ui.disconnect('Starting the ATEK303 in this browser…', '');
+  try {
+    await engine.start();
+    await talkTo(engine.out, engine.inp, 'browser');
+    if (navigator.requestMIDIAccess && navigator.permissions) {      // Web MIDI already allowed: watch for an FM-1
+      try {
+        const st = await navigator.permissions.query({ name: 'midi', sysex: true });
+        if (st.state === 'granted') { link.midi ??= await navigator.requestMIDIAccess({ sysex: true }); watchPorts(); }
+      } catch { /* no Web MIDI here: the browser's ATEK303 alone */ }
+    }
+  } catch (e) {
+    engine.stop();
+    ui.disconnect(e.message);
+  } finally {
+    ui.connecting = false;
+    ui.actions();
+  }
+}
+
+// an FM-1 that goes away ends the session; one that comes while the browser's ATEK303 plays takes over (the editor is
+// then only an editor: the browser's sound stops)
+function watchPorts() {
+  if (!link.midi) return;
+  link.midi.onstatechange = ({ port }) => {
+    if (port.state === 'disconnected' && (port === link.inp || port === link.out)) ui.disconnect('FM-1 disconnected');
+    if (port.state === 'connected' && /atek303/i.test(port.name) && link.out === engine.out && !ui.connecting) {
+      clearTimeout(watchPorts.t);
+      watchPorts.t = setTimeout(connect, 600);                       // (both of its ports, in, then out)
+    }
+  };
+}
+
+async function talkTo(out, inp, where) {
+  ui.connecting = true;
+  try {
     link.out = out;
     link.inp = inp;
     inp.onmidimessage = (ev) => link.onmessage(ev);
-    link.midi.onstatechange = ({port}) => {
-      if (port.state === 'disconnected' && (port === link.inp || port === link.out)) ui.disconnect('FM-1 disconnected');
-    };
     const info = await readInfo();
     if (!info) throw new Error('No answer from the FM-1. Check that the firmware supports the editor.');
     if (info.protocol !== 1 || info.params !== 32 || info.pages !== 8 || info.presets !== 32
@@ -1283,11 +1394,11 @@ async function connect() {
     await seqUi.read();
     if (!link.out) return;
     ui.ready = true;
-    ui.status(`Connected · ATEK303 ${info.version}`, 'ok');
+    ui.status(where === 'browser' ? `Playing in this browser · ATEK303 ${info.version}` : `Connected · ATEK303 ${info.version}`, 'ok');
     $('#intro').hidden = true;
     $('#device').hidden = false;
     ride.show(ride.on);
-    $('#connect').textContent = 'Reconnect';
+    $('#connect').textContent = where === 'browser' ? 'Connect FM-1' : 'Reconnect';
     ui.tab($('.tab[aria-selected="true"]').dataset.tab);
     if (ui.reloadPending) ui.reload();
     let lastPing = performance.now();
@@ -1298,20 +1409,41 @@ async function connect() {
       lastPing = now;
       const reply = wake ? await link.ask(6, [1]) : await link.ask(7);
       if (link.out !== out) return;
-      if (reply?.[0] !== (wake ? 1 : 0)) ui.disconnect('The FM-1 stopped answering');
+      if (reply?.[0] !== (wake ? 1 : 0)) ui.disconnect(where === 'browser' ? 'The ATEK303 in this browser stopped answering' : 'The FM-1 stopped answering');
       else if (wake) ui.reload();
     }, 1000);
-  } catch (e) {
-    if (link.out || !$('#status').classList.contains('bad')) ui.disconnect(e.message);
   } finally {
     ui.connecting = false;
-    ui.actions();
   }
 }
 
 document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => ui.tab(t.dataset.tab)));
 $('#connect').addEventListener('click', connect);
 $('#connect2').addEventListener('click', connect);
+$('#playHere').addEventListener('click', playHere);
+// the computer keys play notes (on the FM-1 or here): A W S E D F T G Y H U J K O L P ; ' from C, Z and X the octave
+{
+  const KEYS = "awsedftgyhujkolp;'", held = new Map();
+  let base = 48;
+  const busyFocus = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA' || a.isContentEditable); };
+  addEventListener('keydown', (e) => {
+    if (!ui.ready || !link.out || e.repeat || e.ctrlKey || e.metaKey || e.altKey || busyFocus()) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' || k === 'x') { base = Math.max(24, Math.min(84, base + (k === 'z' ? -12 : 12))); ui.log(`Computer keys from C${base / 12 - 1}`); return; }
+    const i = KEYS.indexOf(k);
+    if (i < 0 || held.has(k)) return;
+    const n = base + i;
+    held.set(k, n);
+    try { link.out.send([0x90, n, 100]); } catch { /* gone */ }
+  });
+  addEventListener('keyup', (e) => {
+    const k = e.key.toLowerCase(), n = held.get(k);
+    if (n === undefined) return;
+    held.delete(k);
+    try { link.out?.send([0x80, n, 0]); } catch { /* gone */ }
+  });
+  addEventListener('blur', () => { for (const n of held.values()) try { link.out?.send([0x80, n, 0]); } catch { /* gone */ } held.clear(); });
+}
 $('#keys').replaceWith(seqUi.keys('keys'));
 addEventListener('pointermove', (e) => {
   if (!seqUi.paint) return;
