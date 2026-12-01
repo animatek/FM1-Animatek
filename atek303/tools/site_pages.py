@@ -11,6 +11,7 @@ SITE/atek303/:
   backup/     backup and restore of the presets in the browser (fm1.toml backup = true)
   firmware/   the package the installer writes (atek303-X.Y.fwsc)
   play/       the browser version (app/build/emu)
+  editor/     the web editor (editor/index.html): the FM-1's sound, steps and presets over Web MIDI
 and puts the bar (Try it, Install, Backup, Cheat sheet, Source) on those pages and the cheat sheet, fm1-base's three in
 Animatek's colours; and writes the front page (SITE/index.html), a hero with the cover. m-bootloader's
 option on the installer is left out: its own author warns about it on FM-1s with the newer flash (0xB36014). On Linux
@@ -28,7 +29,7 @@ pkg = HERE / "app" / "build" / f"atek303-{version}.fwsc"
 if not pkg.exists():
     sys.exit(f"no {pkg}: ./build.sh --release {version} first")
 
-PAGES = [("play", "Try it"), ("install", "Install"), ("backup", "Backup"), ("cheatsheet", "Cheat sheet")]
+PAGES = [("play", "Try it"), ("editor", "Editor"), ("install", "Install"), ("backup", "Backup"), ("cheatsheet", "Cheat sheet")]
 # the bar, on every page; on fm1-base's three (play, install, backup) Animatek's colours over their own (their variables,
 # the light and the dark ones alike: the site is dark, slate and blue), the bar full width at the very top (no gap above it)
 # and the emulator's own title gone (the bar says it)
@@ -141,10 +142,11 @@ footer a{color:#9aa2b5}
   <div>
     <p class="kicker">Firmware for the M-VAVE FM-1</p>
     <p class="lead">An acid machine: the ATEK303 voice from VCV Rack with its own pattern generator. Press PLAY and a line plays.</p>
-    <p class="sub">14 oscillators, 64 steps with a piano-roll editor, drive, chorus, a synced delay and a plate reverb, 12 factory presets in 32 slots, MIDI in, out and clock.</p>
+    <p class="sub">14 oscillators, 64 steps with a piano-roll editor, drive, chorus, a synced delay and a plate reverb, 12 factory presets in 32 slots, MIDI in, out and clock. A web editor shows the whole sound, the steps and the presets on the big screen, both ways.</p>
     <div class="btns">
       <a class="btn pri" href="atek303/play/">Play it in your browser</a>
       <a class="btn pri" href="atek303/install/">Install on your FM-1</a>
+      <a class="btn sec" href="atek303/editor/">Edit it from your browser</a>
       <a class="btn sec" href="atek303/backup/">Back up presets</a>
       <a class="btn sec" href="atek303/cheatsheet/">Cheat sheet</a>
       <a class="btn sec" href="atek303/firmware/{pkg}">Download .fwsc</a>
@@ -171,9 +173,12 @@ with tempfile.TemporaryDirectory() as tmp:
 shutil.rmtree(out / "play", ignore_errors=True)
 shutil.copytree(HERE / "app" / "build" / "emu", out / "play", ignore=shutil.ignore_patterns("o2", "web", "*.o"))
 shutil.copy(HERE / "cheatsheet" / "index.html", out / "cheatsheet" / "index.html")
+(out / "editor").mkdir(parents=True, exist_ok=True)
+shutil.copy(HERE / "editor" / "index.html", out / "editor" / "index.html")
 classic_on_linux(out / "install" / "index.html")
 for p, _ in PAGES:
-    put_bar(out / p / "index.html", p, theme=p != "cheatsheet")   # (the cheat sheet keeps its own look: it prints)
+    put_bar(out / p / "index.html", p, theme=p not in ("cheatsheet", "editor"))   # (the cheat sheet keeps its own look: it
+                                                                                   # prints; the editor too: its own colours)
 (site / "index.html").write_text(FRONT.replace("{css}", BAR_CSS).replace("{bar}", bar("", up="atek303/"))
                                  .replace("{pkg}", pkg.name).replace("{version}", version), encoding="utf-8")
-print(f"{out}: play/, install/, backup/, firmware/{pkg.name}, cheatsheet/ with the bar")
+print(f"{out}: play/, editor/, install/, backup/, firmware/{pkg.name}, cheatsheet/ with the bar")

@@ -26,6 +26,7 @@ header { background: #1a1a1a; border-bottom: 1px solid #000; }
 .bar { max-width: 1240px; margin: 0 auto; padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .brand { font-weight: 900; font-size: 20px; color: var(--label); }
 .brand b { color: var(--acc); }
+#atek-bar ~ header .brand { display: none; }      /* on the site, under its bar: the bar already names it */
 .grow { flex: 1; }
 .status { font-size: 15px; color: var(--gray); }
 .status.ok { color: var(--hi); }

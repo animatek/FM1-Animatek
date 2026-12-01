@@ -4,6 +4,21 @@ La voz del **ATEK303** de VCV Rack (`../../VCV-Rack/ATEK303`) como firmware del 
 sobre **fm1-base**. Primer paso del plan (ver `../docs/05-ideas-animatek.md`): aprender la
 plataforma con un motor que ya es nuestro. Licencia GPL-3.0-or-later, como el ATEK303.
 
+## Estado (2026-12-01): lo que trae la 1.6
+
+- **Editor web** (`editor/index.html`, en <https://animatek.github.io/FM1-Animatek/atek303/editor/>): el FM-1 por USB
+  desde Chrome o Edge (Web MIDI), con el aspecto de los módulos de VCV y sus seis colores. SOUND: los 32 mandos en una
+  placa, en los dos sentidos, con un visor que enseña el preset, el mando tocado o el viaje en bici al tempo del FM-1, y
+  las teclas PLAY, GENERATE, LOCK, MUTATE y UNDO. STEP EDIT: una hoja de patrón del 303 con las cuatro páginas, que se
+  pinta arrastrando. PRESETS: cargar, guardar, renombrar, borrar y ficheros `.atek` / `.atekbank`. Sin editor conectado
+  no gasta nada. El protocolo, en `EDITOR-PROPUESTA.md` y en `app/app.c` («the web editor's SysEx»).
+- **La carretera es el patrón**: en el viaje, cada paso es un tramo de las rayas (gris una nota, ámbar un acento, cyan
+  un slide, oscura una pausa) y el que suena pasa bajo la bici.
+- **Compila desde un clon limpio**: fm1-base es un submódulo (`base/`, fijado en `e07ebca`) y los scripts llevan
+  permiso de ejecución, para que The Firmware Hub pueda compilarlo (reproductor VIBE FM).
+- Probado en el FM-1 real el 01/12 (M-Flasher, copia doble antes de cada instalación); trece pruebas del simulador
+  (`sysex.txt` y `sysex_seq.txt` nuevas) y las del editor contra `fm1-live --usb`.
+
 ## Estado (2026-11-30): lo que trae la 1.5
 
 - **Diales**: la página principal enseña K1–K4 en fila, como los mandos bajo la pantalla, cada uno con su arco de
@@ -100,7 +115,7 @@ plataforma con un motor que ya es nuestro. Licencia GPL-3.0-or-later, como el AT
       rápida se quedó al 2 % («USB LOST»).
 - [x] HOME recorre VCF, VOICE, PATT y SEQ (probado en el FM-1 real).
 - [x] **1.0** (`FM-1_330010000`): entra desde la V15 y desde otro firmware (AMB-1), y se sale de él. Ficha del hub en
-      `../fmhub.json`, portada en `art/cover.jpg`. Release: `./build.sh --release X.Y` y el `.fwsc` a la release de GitHub.
+      `../fmhub.json`, portada en `art/cover.jpg`. Release: `./build.sh --release X.Y` y el `.fwsc` a la release de GitHub; la web, con `./build.sh --web` y `tools/site_pages.py` sobre `gh-pages`.
 - Es **nuestro firmware base**: se queda así, sin más motores (los de Plaits y la caja de ritmos, aparte).
 
 ### Arreglo en el emulador (local, en `terceros/fm1-emu`)
