@@ -12,6 +12,11 @@ plataforma con un motor que ya es nuestro. Licencia GPL-3.0-or-later, como el AT
   las teclas PLAY, GENERATE, LOCK, MUTATE y UNDO. STEP EDIT: una hoja de patrón del 303 con las cuatro páginas, que se
   pinta arrastrando. PRESETS: cargar, guardar, renombrar, borrar y ficheros `.atek` / `.atekbank`. Sin editor conectado
   no gasta nada. El protocolo, en `EDITOR-PROPUESTA.md` y en `app/app.c` («the web editor's SysEx»).
+- **Sin FM-1, suena en el navegador**: «Play it here» arranca en el editor la versión del navegador (la de `play/`, ahora
+  con la pieza `midi` de fm1-base: `emu = ["midi"]` en `fm1.toml`) y el editor la maneja con el mismo SysEx. Sus presets
+  se guardan en el navegador (los mismos que en «Try it»). Al enchufar un FM-1 el editor pasa a él y el navegador se
+  calla: solo editor. Las teclas del ordenador tocan notas (A W S E D F T G… desde C, Z/X la octava). Va también en el
+  móvil (toque), en cualquier navegador con AudioWorklet; el FM-1, solo con Web MIDI (Chrome o Edge).
 - **La carretera es el patrón**: en el viaje, cada paso es un tramo de las rayas (gris una nota, ámbar un acento, cyan
   un slide, oscura una pausa) y el que suena pasa bajo la bici.
 - **Compila desde un clon limpio**: fm1-base es un submódulo (`base/`, fijado en `e07ebca`) y los scripts llevan

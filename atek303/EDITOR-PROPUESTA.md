@@ -147,7 +147,9 @@ a avisarle de los cambios; si deja de recibir `PING` 3 s (pestaña cerrada, cabl
    (STEP_SET: el paso tal cual), 13 (STEP, aviso), 14 (SEQ: GENERATE, MUTATE de la página, UNDO, LOCK; sustituye a GEN)
    y 15 (TRANSPORT); el 11 (PATTERN_SET entero) no hizo falta. En la web, las teclas bajo Sequencer y la pestaña STEP
    EDIT, una hoja de patrón del 303 de 16 pasos con las cuatro páginas encima. Prueba `app/tests/sysex_seq.txt`.
-4. **Sin FM-1:** que la web suene sola con la versión de navegador que ya tenemos, como SHRUB.
+4. **Sin FM-1: hecha el 01/12.** «Play it here» arranca en el editor la versión del navegador de `play/` (con la pieza
+   `midi` de fm1-base, que lleva el SysEx de la app) y el editor le habla por un puerto propio con el mismo protocolo;
+   al enchufar un FM-1 pasa a él y el navegador se calla. Los presets, en el navegador, los mismos que en `play/`.
 
 ## Decidido
 
