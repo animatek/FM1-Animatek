@@ -2690,10 +2690,32 @@ static void draw_ride_at(int32_t at_y, float bike_x, int with_oct)
             }
         }
     }
-    cv_rect(0, (int32_t)GY, 240, ANIM_H - (int32_t)GY, ROAD);   /* the road and its dashes */
-    for (x = 0; x < 240; x++)
-        if (fracf(((float)x + s) / 24.0f) < 0.5f)
-            cv_rect(x, (int32_t)GY + 5, 1, 1, C_GRAY);
+    cv_rect(0, (int32_t)GY, 240, ANIM_H - (int32_t)GY, ROAD);   /* the road */
+    {                                          /* its dashes are the pattern: a step each 8 px (the road's 32 px a beat),
+                                                * the one playing under the bike, the next ones coming from the right.
+                                                * A note grey, a rest a dark dash, an accent yellow, a slide cyan
+                                                * reaching to the next note; a tie joins the note before */
+        const acid_grid_t *g = &sq.grid;
+        const uint16_t REST = RGB(0x34, 0x37, 0x3E), CYAN = RGB(0x22, 0xD3, 0xEE);
+        int32_t len = seq_len(), first;
+        float phase = sq.running && sq.period > 0.0f ? clamp01(sq.step_time / sq.period) : 0.0f,
+              x0 = bike_x - 4.0f - phase * 8.0f;  /* where the step playing begins */
+        first = -(int32_t)((x0 + 8.0f) / 8.0f) - 1;
+        for (k = first; x0 + (float)k * 8.0f < 240.0f; k++) {
+            int32_t i = (((int32_t)sq.step + k) % len + len) % len, nx = (i + 1) % len, dx = (int32_t)(x0 + (float)k * 8.0f), w = 6;
+            uint16_t c = REST;
+            if (g->gate[i]) {
+                c = g->accent[i] && !g->tie[i] ? YEL : C_GRAY;
+                if (g->tie[i])
+                    dx -= 2, w = 8;            /* no gap: held from the note before */
+                if (g->slide[i] && !g->tie[i] && g->gate[nx] && !g->tie[nx]) {
+                    cv_rect(dx, (int32_t)GY + 4, 8, 2, CYAN);   /* the slide, on to the next note */
+                    continue;
+                }
+            }
+            cv_rect(dx, (int32_t)GY + 4, w, 2, c);
+        }
+    }
     {                                          /* the bike and its rider */
         const uint16_t SKIN = RGB(0xF4, 0xF0, 0xE8), SHIRT = RGB(0xFF, 0xD8, 0x2A);
         const float R1 = 11.0f, BX1 = bike_x;
