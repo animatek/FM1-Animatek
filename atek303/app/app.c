@@ -151,7 +151,9 @@ static int8_t cur_preset = -1;                 /* the one loaded (or saved) last
 
 /* the OPTIONS menu (OCT- + HOME): the unit's own choices, apart from the settings so no preset carries them (OBJ_OPTIONS,
  * saved as the menu closes). Each an index into its choices */
-#define OPT_MAGIC 0x4F505433u                  /* "OPT3": KNOB CC OUT added (an OPT2 record moves over; older: the defaults) */
+#define OPT_MAGIC 0x4F505434u                  /* "OPT4": CUTOFF MIN added, the last fine tuning (OPT3 and OPT2 records move
+                                                  over; older: the defaults) */
+#define OPT3_MAGIC 0x4F505433u                 /* "OPT3": KNOB CC OUT added, before CUTOFF MIN */
 #define OPT2_MAGIC 0x4F505432u                 /* "OPT2": CLK OFFSET added, before KNOB CC OUT */
 enum { OP_COLOR, OP_MIDI_IN, OP_MIDI_OUT, OP_SEQ_OUT, OP_CLOCK_OUT, OP_CLK_OFS, OP_KNOB_CC, OP_FINE,
        OP_N = OP_FINE + AT_NOPTS };
@@ -184,9 +186,13 @@ static void options_load(void)
 {
     int i, n = plat_store_load(OBJ_OPTIONS, &opt, sizeof opt), ok = n == (int)sizeof opt && opt.magic == OPT_MAGIC;
     if (n > 0 && opt.magic == OPT2_MAGIC) {    /* an OPT2 record: KNOB CC OUT goes in before the fine tuning, the rest stays */
-        for (i = OP_N - 1; i > OP_KNOB_CC; i--)
+        for (i = OP_N - 2; i > OP_KNOB_CC; i--)
             opt.v[i] = opt.v[i - 1];
         opt.v[OP_KNOB_CC] = 0;
+        opt.magic = OPT3_MAGIC;
+    }
+    if (n > 0 && opt.magic == OPT3_MAGIC) {    /* an OPT3 record (1.5, 1.6): CUTOFF MIN at the end, as the 303's */
+        opt.v[OP_N - 1] = AT_OPT_DEFAULT[AT_OPT_CUT_MIN];
         opt.magic = OPT_MAGIC;
         ok = 1;
     }
@@ -1212,7 +1218,8 @@ static void knob_text(int k, char *b)
     float x = knob_value(k);
     b[0] = 0;
     if (k == AT_CUTOFF) {
-        int_text((int32_t)(314.0f * fm_powf(2394.0f / 314.0f, x) + 0.5f), t);
+        float lo = AT_CUT_MIN_HZ[opt.v[OP_FINE + AT_OPT_CUT_MIN] % 3u];   /* (OPTIONS > CUTOFF MIN) */
+        int_text((int32_t)(lo * fm_powf(2394.0f / lo, x) + 0.5f), t);
         text_cat(b, t);
         text_cat(b, " HZ");
     } else if (k == AT_DECAY) {
@@ -1489,15 +1496,15 @@ static void edit_move(int32_t d)
 /* ------------------------------------------------------------ OPTIONS --- */
 static const char *const OPT_LABEL[OP_N] = {"COLOR", "MIDI IN CH", "MIDI OUT CH", "SEQ NOTES OUT", "CLOCK OUT",
     "CLK OFFSET", "KNOB CC OUT", "PULSE WIDTH", "SQUARE DROOP", "SAW RESET", "SAW DROOP", "FILTER DRIVE", "SLIDE TIME", "AUTO LEGATO",
-    "OTA SATURATION", "OUT SATURATION", "ANALOG DRIFT", "UNIT"};
-static const char *const OPT_SECTION[OP_N] = {"DISPLAY", "MIDI", 0, 0, 0, 0, 0, "FINE TUNING", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    "OTA SATURATION", "OUT SATURATION", "ANALOG DRIFT", "UNIT", "CUTOFF MIN"};
+static const char *const OPT_SECTION[OP_N] = {"DISPLAY", "MIDI", 0, 0, 0, 0, 0, "FINE TUNING", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 static void opt_value_text(int i, char *t)
 {
     static const char *const FINE[AT_NOPTS][5] = {
         {"44 %", "47 %", "50 %", "53 %", "56 %"}, {"NONE", "8 HZ", "15 HZ", "30 HZ", "60 HZ"},
         {"1 US", "3 US", "8 US", "20 US"}, {"0.7 HZ", "3 HZ", "8 HZ", "15 HZ"}, {"0 DB", "+6 DB", "+12 DB"},
         {"60 MS", "120 MS", "220 MS"}, {"OFF", "ON"}, {"NONE", "SOFT", "HARD"}, {"NONE", "SOFT", "HARD"},
-        {"NONE", "SUBTLE", "MARKED", "HEAVY"}, {"1", "2", "3", "4"}};
+        {"NONE", "SUBTLE", "MARKED", "HEAVY"}, {"1", "2", "3", "4"}, {"314 HZ", "60 HZ", "30 HZ"}};
     int v = opt.v[i];
     t[0] = 0;
     if (i == OP_COLOR)

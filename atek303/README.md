@@ -4,6 +4,15 @@ La voz del **ATEK303** de VCV Rack (`../../VCV-Rack/ATEK303`) como firmware del 
 sobre **fm1-base**. Primer paso del plan (ver `../docs/05-ideas-animatek.md`): aprender la
 plataforma con un motor que ya es nuestro. Licencia GPL-3.0-or-later, como el ATEK303.
 
+## Estado (2026-12-01): lo que trae la 1.6.1
+
+- **OPTIONS > FINE TUNING > CUTOFF MIN** (issue #4): el fondo del CUTOFF a 314 Hz (el del 303, de serie: suena igual que
+  la 1.6), 60 Hz o 30 Hz; el tope sigue en 2394 Hz. Con 30 Hz, ENV MOD a 0 y el CUTOFF al mínimo queda a −45 dB (medido en
+  el simulador): casi se calla, como en una TD-3; del todo no, porque la envolvente del 303 siempre abre un poco el
+  filtro. Opción del aparato, no de los presets, así que ningún preset cambia. El registro de OPTIONS pasa a OPT4: los
+  OPT3 (1.5, 1.6) y OPT2 se pasan solos (probado cargando la flash real del FM-1 de Javier en el simulador). Prueba
+  `app/tests/cutmin.txt`; probado en el FM-1 real.
+
 ## Estado (2026-12-01): lo que trae la 1.6
 
 - **Editor web** (`editor/index.html`, en <https://animatek.github.io/FM1-Animatek/atek303/editor/>): el FM-1 por USB

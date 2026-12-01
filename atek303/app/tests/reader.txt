@@ -55,7 +55,7 @@ wait 500
 said OPTIONS. DISPLAY. COLOR
 turn SELECT 1
 wait 400
-said MIDI IN CH ALL, 2 OF 18
+said MIDI IN CH ALL, 2 OF 19
 unsaid MIDI. MIDI
 turn K1 1
 wait 400

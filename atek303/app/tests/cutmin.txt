@@ -1,0 +1,64 @@
+# OPTIONS > CUTOFF MIN (issue #4): CUTOFF's bottom at 314 Hz (the 303's, by default), 60 Hz or 30 Hz
+# app/build/host/atek303_host app/tests/cutmin.txt app/build/host
+wait 600
+# by default the bottom is the 303's: CUTOFF at 0 says 314 HZ (the editor's SET, its answer with the screen's text)
+sysex F0 7D 41 54 04 00 00 00 F7
+wait 20
+expect_sysex F0 7D 41 54 04 00 00 00 33 31 34 20 48 5A 00 F7
+sysex_out
+# OPTIONS (OCT- + HOME), down to CUTOFF MIN, the last item (18): 314 HZ, K1 to 60 HZ
+press OCT-
+wait 100
+tap HOME
+wait 60
+release OCT-
+wait 30
+expect opts 1
+turn SELECT 18
+wait 30
+expect optcur 18
+expect optval 0
+turn K1 1
+wait 30
+expect optval 1
+shot options_cutmin.png
+tap HOME
+wait 30
+expect opts 0
+# now CUTOFF at 0 is 60 HZ, and the top stays 2394 HZ
+sysex F0 7D 41 54 03 00 F7
+wait 20
+expect_sysex F0 7D 41 54 03 00 00 00 36 30 20 48 5A 00 F7
+sysex F0 7D 41 54 04 00 7F 7F F7
+wait 20
+expect_sysex F0 7D 41 54 04 00 7F 7F 32 33 39 34 20 48 5A 00 F7
+sysex_out
+# it stays after a reboot
+reboot
+wait 600
+sysex F0 7D 41 54 04 00 00 00 F7
+wait 20
+expect_sysex F0 7D 41 54 04 00 00 00 36 30 20 48 5A 00 F7
+sysex_out
+# one more step: 30 HZ, the last
+press OCT-
+wait 100
+tap HOME
+wait 60
+release OCT-
+wait 30
+turn SELECT 18
+wait 30
+expect optcur 18
+turn K1 1
+wait 30
+expect optval 2
+turn K1 1
+wait 30
+expect optval 2
+tap HOME
+wait 30
+sysex F0 7D 41 54 03 00 F7
+wait 20
+expect_sysex F0 7D 41 54 03 00 00 00 33 30 20 48 5A 00 F7
+sysex_out
