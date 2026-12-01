@@ -247,8 +247,10 @@ static at_voice_t voice;
 /* ---------------------------------------------- main loop -> render queue --- */
 enum { EV_NOTE_ON, EV_NOTE_OFF, EV_PARAM, EV_PANIC, EV_PLAY, EV_GENERATE, EV_MUTATE, EV_UNDO, EV_REGROW,
        EV_ROOT, EV_FX, EV_EDIT, EV_LOAD, EV_APPLY, EV_OPTION };
-/* the editor's operations (EV_EDIT: a = step, b = op | value << 8) */
-enum { ED_NOTE, ED_GATE, ED_ACC, ED_SLIDE, ED_OCT, ED_SEMI, ED_ARTIC };
+/* the editor's operations (EV_EDIT: a = step, b = op | value << 8). ED_SETGATE and ED_SETART set a step as given (the
+ * web editor's STEP_SET); ED_KEEP on op: the same edit as the one before it, so UNDO goes back past both */
+enum { ED_NOTE, ED_GATE, ED_ACC, ED_SLIDE, ED_OCT, ED_SEMI, ED_ARTIC, ED_SETGATE, ED_SETART };
+#define ED_KEEP 0x80u
 #define QN 64u
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -656,12 +658,15 @@ static void grid_to_chromatic(acid_grid_t *g)       /* every step's degree as a 
 static void seq_edit(int step, int op, int val)
 {
     acid_grid_t g = sq.grid;
-    int d = 0, o = 0, semi;
+    int d = 0, o = 0, semi, keep = op & (int)ED_KEEP;
+    op &= ~(int)ED_KEEP;
     if (step < 0 || step >= ACID_MAX_STEPS)
         return;
-    sq.undo = set.pattern;
-    sq.undo_counter = set.mutation_counter;
-    sq.has_undo = 1;
+    if (!keep) {
+        sq.undo = set.pattern;
+        sq.undo_counter = set.mutation_counter;
+        sq.has_undo = 1;
+    }
     if (op == ED_NOTE || op == ED_SEMI) {
         semi = op == ED_NOTE ? val - 64 : acid_semi_of(g.deg[step], g.oct[step], set.scale) + (val ? 1 : -1);
         if (semi < -24)
@@ -707,6 +712,23 @@ static void seq_edit(int step, int op, int val)
     } else if (op == ED_OCT) {
         o = g.oct[step] + (val ? 1 : -1);
         g.oct[step] = (int8_t)(o < -2 ? -2 : o > 2 ? 2 : o);
+    } else if (op == ED_SETGATE) {                 /* 0 rest, 1 note, 2 tie (a tie needs a note before: else a note) */
+        int state = val > 2 ? 1 : val;
+        if (state == 2 && !(step > 0 && g.gate[step - 1]))
+            state = 1;
+        g.gate[step] = (uint8_t)(state != 0);
+        g.tie[step] = (uint8_t)(state == 2);
+        if (state == 2) {
+            g.deg[step] = g.deg[step - 1];
+            g.oct[step] = g.oct[step - 1];
+        }
+        if (state != 1)
+            g.accent[step] = g.slide[step] = 0;
+    } else if (op == ED_SETART) {                  /* accent | slide << 1, on a note */
+        if (!g.gate[step] || g.tie[step])
+            return;
+        g.accent[step] = (uint8_t)(val & 1);
+        g.slide[step] = (uint8_t)(val >> 1 & 1);
     }
     acid_import(&set.pattern, &g, set.pattern.time_length, set.pattern.seed, 3);
     acid_sanitize_ex(&set.pattern, set.scale, 1);   /* the player's slides stay, valid or not */
@@ -3310,6 +3332,609 @@ void app_speak_dump(void)
 }
 #endif
 
+/* ------------------------------------------------------------ the web editor's SysEx (atek303/EDITOR-PROPUESTA.md) --- */
+/* F0 7D 41 54 <cmd> <data> F7 ("AT"; 7D the non-commercial ID; fm1-base takes 7D 4C .. and the screen reader 7D 53 52).
+ * One request, one answer with the same cmd; the editor sends one at a time. Asleep until an editor speaks: nothing
+ * runs here but for a frame that comes in, and WATCH (the pushes) ends by itself 3 s after the last request.
+ * The parameters are the 32 knobs of the 8 pages: id = page * 4 + knob (PAGE_KNOB), a value in 14 bits (two 7-bit
+ * bytes, LSB first): 0..16383 for a continuous one, the number itself for a list or a count. Every value goes with its
+ * text as the screen shows it. Frames out stay under ~320 bytes (the SysEx ring holds 384): the preset list goes in
+ * runs of 16 at most, a preset record in parts of PX_PART bytes.
+ *   1 INFO        -> version string, protocol, params (32), presets (32), pages (8), record size (2 bytes), part size
+ *   2 DESC id     -> id, kind (0 continuous, 1 list, 2 count), min v14, max v14, page, label, page name, list count,
+ *                    the list's names
+ *   3 GET id      -> id, v14, text            4 SET id v14 -> id, v14 (as set: clamped), text
+ *   5 DUMP        -> preset loaded + 1 (0: none), changes not saved (0/1), page, 32 x v14
+ *   6 WATCH 0/1   -> 0/1                       7 PING -> 0
+ *   8 CHANGED     (pushed while watching) id, v14, text: a parameter changed on the FM-1 (not the editor's own SET)
+ *   9 RELOAD      (pushed) preset + 1: another preset came in (or a restore): read DUMP again
+ *  10 PATTERN     -> steps, root, octave + 2, scale, locked, undo (0/1), running, step, version, the scale's notes (12
+ *                    bits from the root, 7 + 5: bit n, n semitones up), then the 64 steps as
+ *                    two bytes each: rest 0 / note 1 / tie 2 | accent << 2 | slide << 3, and the semitones from the
+ *                    root + 24 (0..59)
+ *  12 STEP_SET    step, state (0 rest, 1 note, 2 tie), semitones + 24, accent, slide -> step, rc. As the step editor
+ *                    sets it (a note out of the scale turns the scale to CHROM, as on the FM-1); one UNDO undoes it
+ *  13 STEP        (pushed while watching) step, running, version: the step playing, or the pattern changed (read
+ *                    PATTERN again); a pass every 40 ms at most
+ *  14 SEQ         op [, arg] -> op, locked: 0 GENERATE (LOCK on: mutates), 1/2/3 MUTATE time / pitch / articulation
+ *                    on the page of 16 arg (0..3), 4 UNDO, 5 LOCK arg (0/1)
+ *  15 TRANSPORT   0 stop, 1 play, 2 ask -> running, tempo v14
+ *  20 PRESET_LIST start, count (1..16)   -> start, count, then per slot: used (0/1), name
+ *  21 PRESET_GET  slot, part             -> slot, part, record size (2 bytes), pack7 of the record's bytes in that part
+ *  22 PRESET_PUT  slot, part, size (2), pack7 data -> slot, part, rc (written when the last part comes in)
+ *  23 PRESET_LOAD slot [, now]           -> slot, rc (running: at the end of the pattern, as on the FM-1; now 1: at once)
+ *  24 PRESET_SAVE slot, name             -> slot, rc: the sound as it is, into the slot
+ *  25 PRESET_ERASE slot                  -> slot, rc
+ * rc: 0 done (or more parts to come), 1 bad arguments, 2 the flash failed, 3 empty, 4 not an ATEK303 preset, 5 busy
+ * (a USB backup streams) */
+#define PX_PROTO 1u
+#define PX_NPARAMS (NPAGES * 4)
+#define PX_PART 240u                           /* the record's bytes a part (pack7: 275 on the wire) */
+enum { PX_CONT, PX_LIST, PX_COUNT };
+enum { RC_OK, RC_ARGS, RC_FLASH, RC_EMPTY, RC_RECORD, RC_BUSY };
+static struct {
+    uint8_t on;                                /* WATCH */
+    int8_t preset;                             /* the preset the editor was last told of */
+    uint32_t last_req, last_scan, session;
+    int32_t sent[PX_NPARAMS];                  /* the values the editor has, so a change is pushed once */
+    preset_t stage;                            /* a preset coming in by parts (PRESET_PUT) */
+    uint32_t stage_got;                        /* its bytes in so far, in order */
+    int8_t stage_slot;
+    uint8_t step_sent, run_sent, ver_sent;     /* what STEP last told the editor */
+    uint32_t last_step_push;
+} px;
+static uint8_t px_buf[340];
+static uint32_t px_n;
+
+static int px_knob(int id) { return id >= 0 && id < PX_NPARAMS ? PAGE_KNOB[id / 4][id % 4] : K_NONE; }
+static int px_kind(int k)
+{
+    if (k == AT_WAVE || k == K_SCALE || k == K_ROOT || k == K_FX + FX_DRIVE_TYPE || k == K_FX + FX_MOD_TYPE
+        || k == K_FX + FX_DLY_TIME)
+        return PX_LIST;
+    return k == K_STEPS || k == K_TEMPO ? PX_COUNT : PX_CONT;
+}
+static void px_range(int k, int32_t *lo, int32_t *hi)
+{
+    *lo = 0;
+    *hi = 16383;
+    if (k == AT_WAVE)
+        *hi = AT_NOSC - 1;
+    else if (k == K_SCALE)
+        *hi = ACID_SCALES_LEN - 1;
+    else if (k == K_ROOT)
+        *hi = 11;
+    else if (k == K_FX + FX_DRIVE_TYPE)
+        *hi = FX_DRIVE_TYPES - 1;
+    else if (k == K_FX + FX_MOD_TYPE)
+        *hi = FX_MOD_TYPES - 1;
+    else if (k == K_FX + FX_DLY_TIME)
+        *hi = FX_DLY_TIMES - 1;
+    else if (k == K_STEPS) {
+        *lo = 1;
+        *hi = ACID_MAX_STEPS;
+    } else if (k == K_TEMPO) {
+        *lo = 30;
+        *hi = 300;
+    }
+}
+static const char *px_list_name(int k, int i)
+{
+    if (k == AT_WAVE)
+        return AT_OSC_NAME[i];
+    if (k == K_SCALE)
+        return ACID_SCALES[i].short_name;
+    if (k == K_ROOT)
+        return ACID_NOTE_NAMES[i];
+    if (k == K_FX + FX_DRIVE_TYPE)
+        return FX_DRIVE_NAME[i];
+    if (k == K_FX + FX_MOD_TYPE)
+        return FX_MOD_NAME[i];
+    return FX_DLY_NAME[i];
+}
+static int32_t px_q(float x) { return (int32_t)(fm_clampf(x, 0.0f, 1.0f) * 16383.0f + 0.5f); }
+static int32_t px_get(int k)
+{
+    if (k == AT_WAVE)
+        return at_osc_index(set.param[AT_WAVE]);
+    if (k >= 0 && k < AT_NPARAMS)
+        return px_q(set.param[k]);
+    if (k >= K_SQ && k < K_SQ + SQ_NKNOBS)
+        return px_q(set.seqk[k - K_SQ]);
+    if (k == K_STEPS)
+        return set.steps;
+    if (k == K_SCALE)
+        return set.scale;
+    if (k == K_TEMPO)
+        return set.tempo;
+    if (k == K_ROOT)
+        return set.root;
+    if (px_kind(k) == PX_LIST)
+        return (int32_t)set.fx[k - K_FX];
+    return px_q(set.fx[k - K_FX]);
+}
+/* a value from the editor, as a turn of the knob would set it: the same events to the render, the same redraw */
+static void px_set(int k, int32_t v)
+{
+    int32_t lo, hi;
+    px_range(k, &lo, &hi);
+    v = v < lo ? lo : v > hi ? hi : v;
+    if (k >= 0 && k < AT_NPARAMS) {
+        float x = k == AT_WAVE ? (float)v / (float)(AT_NOSC - 1) : (float)v / 16383.0f;
+        if (x == set.param[k])
+            return;
+        set.param[k] = x;
+        post(EV_PARAM, (uint32_t)k, (uint32_t)(x * 1000.0f + 0.5f));
+    } else if (k >= K_SQ && k < K_SQ + SQ_NKNOBS) {
+        float y = fm_clampf((float)v / 16383.0f, k == K_SQ + SQ_GATE ? 0.05f : 0.0f, 1.0f);
+        if (y == set.seqk[k - K_SQ])
+            return;
+        set.seqk[k - K_SQ] = y;
+        if (k != K_SQ + SQ_GATE)
+            ui.regrow_at = plat_ms() + 120u;   /* regrow from the same seed once it rests, as the knob does */
+    } else if (k == K_STEPS) {
+        set.steps = (uint8_t)v;
+        if (ui.cursor >= set.steps)
+            ui.cursor = (uint8_t)(set.steps - 1);
+    } else if (k == K_SCALE)
+        set.scale = (uint8_t)v;
+    else if (k == K_TEMPO)
+        set.tempo = (uint16_t)v;
+    else if (k == K_ROOT)
+        set.root = (uint8_t)v;
+    else if (px_kind(k) == PX_LIST) {
+        if ((float)v == set.fx[k - K_FX])
+            return;
+        set.fx[k - K_FX] = (float)v;
+        post(EV_FX, (uint32_t)(k - K_FX), (uint32_t)(v * 1000));
+    } else {
+        float y = (float)v / 16383.0f;
+        if (y == set.fx[k - K_FX])
+            return;
+        set.fx[k - K_FX] = y;
+        post(EV_FX, (uint32_t)(k - K_FX), (uint32_t)(y * 1000.0f + 0.5f));
+    }
+    set_dirty = 1;
+    if (ui.opts || ui.save || ui.list || ui.edit)
+        ui.redraw = 1;
+    else
+        redraw_low = 1;
+}
+
+/* the answer being built */
+static void px_begin(uint32_t cmd)
+{
+    px_buf[0] = 0xF0;
+    px_buf[1] = 0x7D;
+    px_buf[2] = 0x41;
+    px_buf[3] = 0x54;
+    px_buf[4] = (uint8_t)cmd;
+    px_n = 5;
+}
+static void px_byte(uint32_t b)
+{
+    if (px_n < sizeof px_buf - 1u)
+        px_buf[px_n++] = (uint8_t)(b & 0x7Fu);
+}
+static void px_v14(int32_t v)
+{
+    px_byte((uint32_t)v);
+    px_byte((uint32_t)v >> 7);
+}
+static void px_str(const char *s, uint32_t max)   /* ASCII, ended by a 0 */
+{
+    uint32_t i;
+    for (i = 0; s && i < max && s[i]; i++)
+        px_byte((uint8_t)s[i] < 0x80u ? (uint8_t)s[i] : (uint8_t)'?');
+    px_byte(0);
+}
+static void px_pack7(const uint8_t *p, uint32_t n)   /* groups of 7, each after a byte of their top bits */
+{
+    uint32_t i, j;
+    for (i = 0; i < n; i += 7) {
+        uint32_t g = n - i < 7u ? n - i : 7u, hi = 0;
+        for (j = 0; j < g; j++)
+            hi |= (uint32_t)(p[i + j] >> 7) << j;
+        px_byte(hi);
+        for (j = 0; j < g; j++)
+            px_byte(p[i + j]);
+    }
+}
+static uint32_t px_unpack7(const uint8_t *p, uint32_t n, uint8_t *out, uint32_t max)   /* bytes out, or max + 1 */
+{
+    uint32_t i = 0, o = 0, j;
+    while (i < n) {
+        uint32_t hi = p[i++], g = n - i < 7u ? n - i : 7u;
+        for (j = 0; j < g; j++) {
+            if (o >= max)
+                return max + 1u;
+            out[o++] = (uint8_t)(p[i + j] | (((hi >> j) & 1u) << 7));
+        }
+        i += g;
+    }
+    return o;
+}
+static void px_send(void)
+{
+    px_buf[px_n++] = 0xF7;
+    plat_sysex_send(px_buf, px_n);
+}
+static void px_value(int id)                   /* id, v14, the text as on the screen */
+{
+    char t[24];
+    int k = px_knob(id);
+    px_byte((uint32_t)id);
+    px_v14(px_get(k));
+    knob_text(k, t);
+    px_str(t, sizeof t);
+}
+
+static int px_store_bank(int slot)
+{
+    int bank = slot / PRESETS_PER_OBJ;
+    return plat_store_save((uint32_t)(OBJ_PRESETS_A + bank), &presets[bank * PRESETS_PER_OBJ],
+                           sizeof(preset_t) * PRESETS_PER_OBJ) == 0;
+}
+static void px_name(char *dst, const uint8_t *s, uint32_t n)   /* a preset name from the editor: A-Z 0-9 space - */
+{
+    uint32_t i, o = 0;
+    for (i = 0; i < 15u; i++)
+        dst[i] = 0;
+    for (i = 0; i < n && s[i] && o < 14u; i++) {
+        char c = (char)s[i];
+        if (c >= 'a' && c <= 'z')
+            c = (char)(c - 32);
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == ' ' || c == '-')
+            dst[o++] = c;
+    }
+}
+
+int app_sysex(const uint8_t *p, uint32_t n)
+{
+    uint32_t cmd, i;
+    const uint8_t *a;
+    if (n < 3u || p[0] != 0x7Du || p[1] != 0x41u || p[2] != 0x54u)
+        return 0;                              /* not ours */
+    if (n < 4u)
+        return 1;
+    cmd = p[3];
+    a = p + 4;
+    n -= 4u;
+    px.last_req = plat_ms();
+    switch (cmd) {
+    case 1:                                    /* INFO */
+        px_begin(1);
+        px_str(APP_VERSION, 16);
+        px_byte(PX_PROTO);
+        px_byte(PX_NPARAMS);
+        px_byte(NPRESETS);
+        px_byte(NPAGES);
+        px_v14((int32_t)sizeof(preset_t));
+        px_byte(PX_PART);
+        px_byte(PX_PART >> 7);
+        px_send();
+        break;
+    case 2: {                                  /* DESC */
+        int id, k, pg;
+        int32_t lo, hi;
+        if (n != 1u || (k = px_knob(id = a[0])) == K_NONE)
+            break;
+        pg = id / 4;
+        px_range(k, &lo, &hi);
+        px_begin(2);
+        px_byte((uint32_t)id);
+        px_byte((uint32_t)px_kind(k));
+        px_v14(lo);
+        px_v14(hi);
+        px_byte((uint32_t)pg);
+        px_str(PAGE_NAME[pg][id % 4], 16);
+        px_str(PAGE_TAB[pg], 16);
+        if (px_kind(k) == PX_LIST) {
+            px_byte((uint32_t)(hi + 1));
+            for (i = 0; i <= (uint32_t)hi; i++)
+                px_str(px_list_name(k, (int)i), 16);
+        } else
+            px_byte(0);
+        px_send();
+        break;
+    }
+    case 3:                                    /* GET */
+        if (n != 1u || px_knob(a[0]) == K_NONE)
+            break;
+        px_begin(3);
+        px_value(a[0]);
+        px_send();
+        break;
+    case 4:                                    /* SET */
+        if (n != 3u || px_knob(a[0]) == K_NONE)
+            break;
+        px_set(px_knob(a[0]), (int32_t)(a[1] | (uint32_t)a[2] << 7));
+        px.sent[a[0]] = px_get(px_knob(a[0]));   /* the editor knows it: no push of its own change */
+        px_begin(4);
+        px_value(a[0]);
+        px_send();
+        break;
+    case 5:                                    /* DUMP */
+        px_begin(5);
+        px_byte((uint32_t)(cur_preset + 1));
+        px_byte(set_dirty ? 1u : 0u);
+        px_byte(set.page);
+        for (i = 0; i < PX_NPARAMS; i++) {
+            px.sent[i] = px_get(px_knob((int)i));
+            px_v14(px.sent[i]);
+        }
+        px.preset = cur_preset;
+        px_send();
+        break;
+    case 6:                                    /* WATCH */
+        if (n != 1u)
+            break;
+        px.on = a[0] ? 1u : 0u;
+        px.session = plat_usb_session();
+        px.preset = cur_preset;
+        for (i = 0; i < PX_NPARAMS; i++)
+            px.sent[i] = px_get(px_knob((int)i));
+        px_begin(6);
+        px_byte(px.on);
+        px_send();
+        break;
+    case 7:                                    /* PING */
+        px_begin(7);
+        px_byte(0);
+        px_send();
+        break;
+    case 10: {                                 /* PATTERN */
+        const acid_grid_t *g = &sq.grid;
+        px_begin(10);
+        px_byte((uint32_t)seq_len());
+        px_byte(set.root);
+        px_byte((uint32_t)(set.octave + 2));
+        px_byte(set.scale);
+        px_byte(set.locked ? 1u : 0u);
+        px_byte(sq.has_undo ? 1u : 0u);
+        px_byte(sq.running ? 1u : 0u);
+        px_byte(sq.step);
+        px_byte(grid_version);
+        {
+            uint32_t mask = 0, k;
+            for (k = 0; k < (uint32_t)ACID_SCALES[set.scale].n; k++)
+                mask |= 1u << (((ACID_SCALES[set.scale].s[k] % 12) + 12) % 12);
+            px_byte(mask);
+            px_byte(mask >> 7);
+        }
+        for (i = 0; i < ACID_MAX_STEPS; i++) {
+            int semi = acid_semi_of(g->deg[i], g->oct[i], set.scale) + 24;
+            uint32_t st = !g->gate[i] ? 0u : g->tie[i] ? 2u : 1u;
+            px_byte(st | (g->accent[i] ? 4u : 0u) | (g->slide[i] ? 8u : 0u));
+            px_byte((uint32_t)(semi < 0 ? 0 : semi > 59 ? 59 : semi));
+        }
+        px.ver_sent = (uint8_t)(grid_version & 0x7Fu);
+        px_send();
+        break;
+    }
+    case 12: {                                 /* STEP_SET */
+        uint32_t st, rc = RC_OK;
+        if (n != 5u || a[0] >= ACID_MAX_STEPS)
+            break;
+        st = a[1];
+        if (st > 2u || a[2] > 59u)
+            rc = RC_ARGS;
+        else if (st == 1u) {                   /* the note, then its accent and slide: one edit for UNDO */
+            post(EV_EDIT, a[0], (uint32_t)ED_NOTE | (uint32_t)(a[2] - 24u + 64u) << 8);
+            post(EV_EDIT, a[0], (uint32_t)(ED_SETART | ED_KEEP) | (uint32_t)((a[3] ? 1u : 0u) | (a[4] ? 2u : 0u)) << 8);
+        } else
+            post(EV_EDIT, a[0], (uint32_t)ED_SETGATE | st << 8);
+        if (rc == RC_OK) {
+            set_dirty = 1;
+            ui.redraw = 1;
+        }
+        px_begin(12);
+        px_byte(a[0]);
+        px_byte(rc);
+        px_send();
+        break;
+    }
+    case 14: {                                 /* SEQ: the pattern's buttons */
+        uint32_t op, arg;
+        if (n < 1u || (op = a[0]) > 5u)
+            break;
+        arg = n > 1u ? a[1] : 0u;
+        if (op == 0u)
+            post(EV_GENERATE, 0, 0);
+        else if (op <= 3u)
+            post(EV_MUTATE, op == 1u ? ACID_MUT_TIME : op == 2u ? ACID_MUT_PITCH : ACID_MUT_ARTICULATION,
+                 (arg & 3u) * 16u);
+        else if (op == 4u)
+            post(EV_UNDO, 0, 0);
+        else
+            set.locked = arg ? 1u : 0u;
+        set_dirty = 1;
+        ui.redraw = 1;
+        px_begin(14);
+        px_byte(op);
+        px_byte(set.locked ? 1u : 0u);
+        px_send();
+        break;
+    }
+    case 15: {                                 /* TRANSPORT */
+        uint32_t want;
+        if (n != 1u || a[0] > 2u)
+            break;
+        want = a[0] == 2u ? sq.running : a[0];
+        if (a[0] != 2u && want != sq.running)
+            post(EV_PLAY, 0, 0);
+        px_begin(15);
+        px_byte(want ? 1u : 0u);
+        px_v14(set.tempo);
+        px_send();
+        break;
+    }
+    case 20: {                                 /* PRESET_LIST */
+        uint32_t start, count;
+        if (n != 2u || (start = a[0]) >= NPRESETS || (count = a[1]) < 1u || count > 16u)
+            break;
+        if (start + count > NPRESETS)
+            count = NPRESETS - start;
+        px_begin(20);
+        px_byte(start);
+        px_byte(count);
+        for (i = start; i < start + count; i++) {
+            px_byte(presets[i].used);
+            px_str(presets[i].used ? presets[i].name : "", 15);
+        }
+        px_send();
+        break;
+    }
+    case 21: {                                 /* PRESET_GET */
+        uint32_t slot, part, off, len;
+        if (n != 2u || (slot = a[0]) >= NPRESETS || (off = (part = a[1]) * PX_PART) >= sizeof(preset_t))
+            break;
+        len = sizeof(preset_t) - off < PX_PART ? (uint32_t)sizeof(preset_t) - off : PX_PART;
+        px_begin(21);
+        px_byte(slot);
+        px_byte(part);
+        px_v14((int32_t)sizeof(preset_t));
+        px_pack7((const uint8_t *)&presets[slot] + off, len);
+        px_send();
+        break;
+    }
+    case 22: {                                 /* PRESET_PUT */
+        uint32_t slot, part, size, got, rc = RC_OK;
+        if (n < 5u || (slot = a[0]) >= NPRESETS)
+            break;
+        part = a[1];
+        size = a[2] | (uint32_t)a[3] << 7;
+        if (size != sizeof(preset_t))
+            rc = RC_RECORD;
+        else if (backup_hold)
+            rc = RC_BUSY;
+        else if (part * PX_PART != (part ? px.stage_got : 0u) || (part && px.stage_slot != (int8_t)slot))
+            rc = RC_ARGS;                      /* the parts in order, one preset at a time */
+        else {
+            if (!part)
+                px.stage_got = 0;
+            px.stage_slot = (int8_t)slot;
+            got = px_unpack7(a + 4, n - 4u, (uint8_t *)&px.stage + px.stage_got, (uint32_t)sizeof(preset_t) - px.stage_got);
+            if (got > (uint32_t)sizeof(preset_t) - px.stage_got || (got != PX_PART && px.stage_got + got != sizeof(preset_t)))
+                rc = RC_ARGS;
+            else if ((px.stage_got += got) == sizeof(preset_t)) {   /* the last part: check it, then keep it */
+                if (px.stage.s.magic != SET_MAGIC || !px.stage.used)
+                    rc = RC_RECORD;
+                else {
+                    px_name(presets[slot].name, (const uint8_t *)px.stage.name, 15);
+                    presets[slot].s = px.stage.s;
+                    presets[slot].used = 1;
+                    rc = px_store_bank((int)slot) ? RC_OK : RC_FLASH;
+                }
+                px.stage_got = 0;
+            }
+        }
+        if (rc != RC_OK)
+            px.stage_got = 0;
+        px_begin(22);
+        px_byte(slot);
+        px_byte(part);
+        px_byte(rc);
+        px_send();
+        ui.redraw = 1;
+        break;
+    }
+    case 23:                                   /* PRESET_LOAD */
+    case 25: {                                 /* PRESET_ERASE */
+        uint32_t slot, rc = RC_OK;
+        if (n < 1u || (slot = a[0]) >= NPRESETS)
+            break;
+        if (!presets[slot].used)
+            rc = RC_EMPTY;
+        else if (cmd == 23)
+            post(EV_LOAD, slot, n > 1u && a[1] ? 1u : 0u);
+        else if (backup_hold)
+            rc = RC_BUSY;
+        else {
+            preset_delete((int)slot);
+            rc = presets[slot].used ? RC_FLASH : RC_OK;
+        }
+        px_begin(cmd);
+        px_byte(slot);
+        px_byte(rc);
+        px_send();
+        ui.redraw = 1;
+        break;
+    }
+    case 24: {                                 /* PRESET_SAVE */
+        uint32_t slot, rc = RC_OK;
+        char name[15];
+        if (n < 1u || (slot = a[0]) >= NPRESETS)
+            break;
+        px_name(name, a + 1, n - 1u);
+        if (!name[0])
+            rc = RC_ARGS;
+        else if (backup_hold)
+            rc = RC_BUSY;
+        else {
+            preset_save((int)slot, name);
+            rc = cur_preset == (int8_t)slot && !set_dirty ? RC_OK : RC_FLASH;
+        }
+        px.preset = cur_preset;
+        px_begin(24);
+        px_byte(slot);
+        px_byte(rc);
+        px_send();
+        ui.redraw = 1;
+        break;
+    }
+    default:
+        break;                                 /* unknown: no answer */
+    }
+    return 1;
+}
+
+/* the pushes, from app_frame: nothing to do unless an editor watches */
+static void px_tick(uint32_t now)
+{
+    uint32_t i, pushed = 0;
+    if (!px.on)
+        return;
+    if (now - px.last_req > 3000u || plat_usb_session() != px.session) {
+        px.on = 0;                             /* the editor went away: asleep again */
+        return;
+    }
+    if (now - px.last_scan < 20u)
+        return;
+    px.last_scan = now;
+    if (cur_preset != px.preset) {             /* another preset: the editor reads everything again */
+        px.preset = cur_preset;
+        for (i = 0; i < PX_NPARAMS; i++)
+            px.sent[i] = px_get(px_knob((int)i));
+        px_begin(9);
+        px_byte((uint32_t)(cur_preset + 1));
+        px_send();
+        return;
+    }
+    if (now - px.last_step_push >= 40u && plat_sysex_room() >= 16u
+        && (sq.step != px.step_sent || sq.running != px.run_sent || (grid_version & 0x7Fu) != px.ver_sent)) {
+        px.last_step_push = now;               /* the step playing, or a new pattern: STEP */
+        px.step_sent = sq.step;
+        px.run_sent = sq.running;
+        px.ver_sent = (uint8_t)(grid_version & 0x7Fu);
+        px_begin(13);
+        px_byte(px.step_sent);
+        px_byte(px.run_sent);
+        px_byte(px.ver_sent);
+        px_send();
+    }
+    for (i = 0; i < PX_NPARAMS && pushed < 4u; i++) {   /* a few a pass, the latest value of each */
+        int32_t v = px_get(px_knob((int)i));
+        if (v == px.sent[i] || plat_sysex_room() < 48u)
+            continue;
+        px.sent[i] = v;
+        px_begin(8);
+        px_value((int)i);
+        px_send();
+        pushed++;
+    }
+}
+
 void app_ui_init(void)
 {
     theme_apply(opt.v[OP_COLOR]);
@@ -3330,6 +3955,7 @@ void app_frame(void)
     input();
     speak();
     ann_tick(now);
+    px_tick(now);
     if (intro_on) {                            /* the intro: its frames until it ends or a key is touched */
         static uint32_t last_intro;
         uint32_t ms = now - intro_t0;
@@ -3449,6 +4075,8 @@ int app_expect(const char *what, int *got)
         *got = at_osc_index(set.param[AT_WAVE]);
     else if (!strcmp(what, "cutoff"))
         *got = (int)(set.param[AT_CUTOFF] * 100.0f + 0.5f);
+    else if (!strcmp(what, "watching"))       /* the web editor's WATCH: on while it keeps asking */
+        *got = px.on;
     else if (!strcmp(what, "knobcc"))         /* the knob CCs sent (K1..K4 as CC 74..77) */
         *got = (int)knob_cc_count;
     else if (!strcmp(what, "reso"))

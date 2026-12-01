@@ -1,7 +1,9 @@
 # Editor web del ATEK303: propuesta (30/11/2026)
 
-Sin empezar. Primero lo que hacen los editores que ya existen, luego cómo sería el nuestro: pantallas, mensajes
-SysEx y fases.
+La primera versión está en [`editor/index.html`](editor/index.html), con las pestañas **SOUND** y **PRESETS**.
+Desde la raíz del proyecto, ejecuta `python3 -m http.server 8000 --bind 127.0.0.1` y abre
+`http://localhost:8000/atek303/editor/` en Chrome o Edge. La conexión por USB requiere un ATEK303 con el
+protocolo del editor. La release 1.5 se publicó antes de que se añadiera ese protocolo.
 
 ## Lo que hacen los otros
 
@@ -91,31 +93,34 @@ entero, su número (WAVE 0..13, STEPS 1..64, TEMPO 30..300).
 
 | cmd | nombre | pide | responde |
 | --- | --- | --- | --- |
-| 1 | INFO | — | versión (texto), versión del protocolo, nº de parámetros, nº de opciones, pasos (64), presets (32) |
-| 2 | DESC | ámbito, id | tipo (continuo, lista, entero), mín, máx, por defecto, nombre, unidad, y los nombres de la lista |
-| 3 | GET | ámbito, id | ámbito, id, v14 |
-| 4 | SET | ámbito, id, v14 | ámbito, id, v14 (ya recortado al rango) |
-| 5 | DUMP | — | preset cargado, si hay cambios sin guardar, y todos los parámetros (ámbito 0) |
-| 6 | WATCH | 0/1 | 0/1. Mientras está a 1, el aparato empuja 8, 9 y 13; se apaga solo a los 3 s sin peticiones |
+| 1 | INFO | — | versión (texto; «DEV» fuera de una release), protocolo (1), parámetros (32), presets (32), páginas (8), tamaño del registro de un preset (v14, 472), tamaño de una parte (v14, 240) |
+| 2 | DESC | id | id, tipo (0 continuo, 1 lista, 2 cuenta), mín v14, máx v14, página, nombre, nombre de la página, nº de nombres de la lista y los nombres |
+| 3 | GET | id | id, v14, el texto como en la pantalla («369 HZ») |
+| 4 | SET | id, v14 | id, v14 (ya recortado al rango), texto. Hace lo mismo que girar el mando (los mismos eventos y redibujado) |
+| 5 | DUMP | — | preset cargado + 1 (0: ninguno), cambios sin guardar (0/1), página, y los 32 v14 |
+| 6 | WATCH | 0/1 | 0/1. Mientras está a 1, el aparato empuja 8 y 9; se apaga solo a los 3 s sin peticiones o si cambia la sesión USB |
 | 7 | PING | — | 0 (cada segundo, para seguir mirando) |
-| 8 | CHANGED (empuje) | — | ámbito, id, v14: algo cambió en el aparato (un mando, una página), cada 20 ms como mucho |
-| 9 | RELOAD (empuje) | — | preset: se cargó un preset o se generó un patrón nuevo; el editor vuelve a pedir `DUMP` y el patrón |
+| 8 | CHANGED (empuje) | — | id, v14, texto: un mando cambió en el aparato (no los SET del propio editor); una pasada cada 20 ms, hasta 4 por pasada |
+| 9 | RELOAD (empuje) | — | preset + 1: entró otro preset; el editor vuelve a pedir `DUMP` |
 | 10 | PATTERN_GET | — | longitud, semilla, y los 64 pasos (puerta, nota, octava, acento, slide, tie) en pack7 |
 | 11 | PATTERN_SET | longitud, los 64 pasos | 0 / error |
 | 12 | STEP_SET | paso, puerta, nota, octava, acento, slide, tie | el paso tal como queda |
 | 13 | STEP (empuje) | — | el paso que suena (para encender la columna), como mucho uno cada 50 ms |
 | 14 | GEN | 0 generar, 1 mutar, 2 deshacer | 0 / sin cambios; luego `RELOAD` |
 | 15 | TRANSPORT | 0 stop, 1 play, 2 consulta | sonando 0/1, tempo |
-| 20 | PRESET_LIST | — | 32 × (usado, nombre) |
-| 21 | PRESET_GET | hueco | el registro del preset (nombre, parámetros, patrón), en pack7 |
-| 22 | PRESET_PUT | hueco, registro | 0 / error (escribe en la flash: hasta 1 s) |
-| 23 | PRESET_LOAD | hueco | 0 / vacío (sonando: al final del patrón, como en el aparato) |
-| 24 | PRESET_SAVE | hueco, nombre | 0 / error: guarda el sonido actual |
-| 25 | PRESET_ERASE | hueco | 0 / error |
+| 20 | PRESET_LIST | inicio, cuántos (1–16) | inicio, cuántos, y por hueco: usado (0/1), nombre |
+| 21 | PRESET_GET | hueco, parte | hueco, parte, tamaño del registro (v14), y los bytes de esa parte en pack7 (el registro tal cual lo guarda el firmware: nombre, usado, ajustes con `AT64`) |
+| 22 | PRESET_PUT | hueco, parte, tamaño (v14), pack7 | hueco, parte, rc. Las partes en orden; se escribe al llegar la última, si lleva `AT64` |
+| 23 | PRESET_LOAD | hueco [, ya] | hueco, rc (sonando: al final del patrón, como en el aparato; con ya = 1, al momento) |
+| 24 | PRESET_SAVE | hueco, nombre | hueco, rc: guarda el sonido actual (el nombre en A–Z, 0–9, espacio y guion) |
+| 25 | PRESET_ERASE | hueco | hueco, rc |
 
-Ámbitos: 0 = parámetros del sonido y del patrón; 1 = OPCIONES. Ids del ámbito 0, en el orden de las páginas: la voz
-(TUNE, CUTOFF, RESO, ENV MOD, DECAY, ACCENT, WAVE), el generador (DENSITY, RANGE, ACCENTS, SLIDES, GATE), el
-secuenciador (STEPS, SCALE, TEMPO, ROOT) y los 16 de efectos. Los nombres los da siempre `DESC`, como en Felucca.
+Ids (fase 1, sin ámbitos): los 32 mandos de las 8 páginas, `id = página × 4 + mando` (VCF 0–3, VOICE 4–7, PATT
+8–11, SEQ 12–15, DELAY 16–19, CHORUS 20–23, DRIVE 24–27, REVERB 28–31). Los nombres, los rangos y las listas los da
+`DESC`. Las OPCIONES (ámbito 1) quedan para más adelante.
+
+rc: 0 hecho (o faltan partes), 1 argumentos, 2 falló la flash, 3 vacío, 4 no es un preset del ATEK303, 5 ocupado
+(una copia por USB en marcha). Ninguna trama de salida pasa de ~320 bytes: el búfer de SysEx del FM-1 tiene 384.
 
 La copia completa no lleva comandos nuevos: es la de fm1-base, que ya funciona.
 
@@ -127,11 +132,21 @@ a avisarle de los cambios; si deja de recibir `PING` 3 s (pestaña cerrada, cabl
 
 ## Fases
 
-1. **Firmware:** los comandos 1–9 y 20–25 (parámetros, empujes y presets), con pruebas en el simulador. Un script
+1. **Firmware: hecha el 30/11.** Los comandos 1–9 y 20–25 en `app/app.c` («the web editor's SysEx»), la prueba
+   `app/tests/sysex.txt` y `tools/atek_editor.py` (con `selftest --write`), probado contra el firmware real en
+   `fm1-live --usb`. En el emulador se pierde una petición entrante de cada ~200 (la petición, no la respuesta); el
+   cliente reintenta, y todos los comandos aguantan ir dos veces. Falta medirlo en un FM-1 real.
+   El plan era: los comandos 1–9 y 20–25 (parámetros, empujes y presets), con pruebas en el simulador. Un script
    en Python que los use antes de que exista la web.
-2. **Web, primera versión:** CONNECT, pestañas SONIDO y PRESETS, ficheros `.atek` y `.atekbank`. En `gh-pages`,
-   junto al instalador.
-3. **Patrón:** comandos 10–15 y la pestaña PATRÓN con los 64 pasos.
+2. **Web, primera versión local.** SOUND muestra los 32 mandos de las 8 páginas y sincroniza los cambios en ambos
+   sentidos. PRESETS carga, guarda y borra los 32 huecos. Los ficheros `.atek` y `.atekbank` son JSON de versión 1
+   con los registros AT64 en base64. Al importar un banco se comprueban sus 32 posiciones y los registros antes de
+   escribir. Al exportarlo se requieren respuestas para todos los huecos ocupados. Quedan la prueba por USB en un
+   FM-1 físico y la publicación en `gh-pages` junto al instalador.
+3. **Patrón: hecha el 01/12.** Comandos 10 (PATTERN, con las notas de la escala en 12 bits tras la versión), 12
+   (STEP_SET: el paso tal cual), 13 (STEP, aviso), 14 (SEQ: GENERATE, MUTATE de la página, UNDO, LOCK; sustituye a GEN)
+   y 15 (TRANSPORT); el 11 (PATTERN_SET entero) no hizo falta. En la web, las teclas bajo Sequencer y la pestaña STEP
+   EDIT, una hoja de patrón del 303 de 16 pasos con las cuatro páginas encima. Prueba `app/tests/sysex_seq.txt`.
 4. **Sin FM-1:** que la web suene sola con la versión de navegador que ya tenemos, como SHRUB.
 
 ## Decidido
