@@ -9,186 +9,250 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ATEK303 Editor</title>
 <style>
+/* The editor is one more Animatek module: the VCV Rack plugin's look (UZZ-VCV-RACK, src/ui/CommonWidgets.hpp). A flat
+   #212121 panel with the accent's two thin bars, flat knobs (grey rim, the value's arc over it, a white pointer), round
+   buttons with a light, black displays in the lighter accent, and the palette's six accents to choose from. */
 :root {
-  --bg: #0F1114; --panel: #16181C; --card: #1C1F24; --line: #2C2F36; --dim: #5A5F6A; --text: #E8ECF3; --gray: #9AA2B5;
-  --blue: #2C7FFF; --hi: #72A9FF; --cyan: #22D3EE; --amber: #FD9A00; --red: #FF5A4D;
-  --sans: system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
+  --bg: #141414; --panelbg: #212121; --rim: #5a5a5a; --well: #1b1b1b; --face: #2c2c2c; --line: #3a3a3a;
+  --text: #E8ECF3; --label: #c8d4e3; --gray: #9AA2B5; --dim: #6A707C;
+  --acc: #2C7FFF; --hi: #72AAFF; --acc-dim: #1A4C99; --blue: var(--acc);
+  --yellow: #FFD82A; --cyan: #22D3EE; --red: #FF5A4D;
+  --sans: "Nunito", system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.45 var(--sans); }
 button, select, input { font: inherit; }
-header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); }
-.bar { max-width: 1240px; margin: 0 auto; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.brand { font-weight: 900; font-style: italic; font-size: 26px; letter-spacing: -0.5px; margin-right: 6px; }
-.brand b { color: var(--cyan); }
-.brand small { font-style: normal; font-weight: 600; font-size: 15px; color: var(--gray); margin-left: 8px; }
-.tabs { display: flex; gap: 6px; }
-.tab { background: none; border: 0; color: var(--gray); font-weight: 800; font-size: 18px; letter-spacing: 1px; padding: 8px 14px; border-radius: 10px; cursor: pointer; }
-.tab[aria-selected="true"] { color: var(--text); background: var(--card); box-shadow: inset 0 -3px 0 var(--blue); }
+header { background: #1a1a1a; border-bottom: 1px solid #000; }
+.bar { max-width: 1240px; margin: 0 auto; padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.brand { font-weight: 900; font-size: 20px; color: var(--label); }
+.brand b { color: var(--acc); }
 .grow { flex: 1; }
 .status { font-size: 15px; color: var(--gray); }
-.status.ok { color: var(--cyan); }
+.status.ok { color: var(--hi); }
 .status.bad { color: var(--red); }
-.btn { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px; font-weight: 700; cursor: pointer; }
-.btn:hover { border-color: var(--gray); }
-.btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
-.btn.danger:hover { border-color: var(--red); color: var(--red); }
+.btn { background: var(--face); color: var(--text); border: 1px solid var(--rim); border-radius: 6px; padding: 7px 14px; font-weight: 800; cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--label); }
+.btn.primary { background: var(--acc); border-color: var(--acc); color: #fff; }
+.btn.danger:hover:not(:disabled) { border-color: var(--red); color: var(--red); }
 .btn:disabled { opacity: .45; cursor: default; }
-select.port { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; }
-main { max-width: 1240px; margin: 0 auto; padding: 18px 16px 48px; }
+select.port { background: var(--face); color: var(--text); border: 1px solid var(--rim); border-radius: 6px; padding: 6px 10px; }
+main { max-width: 1240px; margin: 0 auto; padding: 18px 16px 40px; }
 .intro { max-width: 680px; margin: 48px auto; text-align: center; color: var(--gray); font-size: 18px; }
 .intro h1 { color: var(--text); font-size: 30px; margin: 0 0 12px; }
 .intro .btn { margin-top: 18px; font-size: 19px; padding: 12px 26px; }
-/* ---- the instrument: one anodized plate, silkscreened legends, three rows of knobs, one amber display ---- */
-.plate { position: relative; border-radius: 18px; padding: 22px 30px 26px;
-  background: repeating-linear-gradient(90deg, rgba(255,255,255,.018) 0 1px, transparent 1px 3px), linear-gradient(180deg, #262A31 0%, #1B1E23 60%, #17191D 100%);
-  border: 1px solid #34383F; box-shadow: inset 0 1px 0 rgba(255,255,255,.07), inset 0 -2px 0 rgba(0,0,0,.4), 0 24px 50px -24px rgba(0,0,0,.9); }
-.screw { position: absolute; width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #5A606A, #23262C 70%);
-  box-shadow: inset 0 0 0 1px #15171A; }
-.screw::after { content: ''; position: absolute; left: 2px; right: 2px; top: 5px; height: 1.5px; background: #15171A; transform: rotate(35deg); }
-.screw.tl { left: 10px; top: 10px; } .screw.tr { right: 10px; top: 10px; } .screw.bl { left: 10px; bottom: 10px; } .screw.br { right: 10px; bottom: 10px; }
-.head { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 28px; margin-bottom: 18px; }
-.logo { font-weight: 900; font-style: italic; font-size: 44px; letter-spacing: -1.5px; line-height: 1; color: #D9DEE6; }
-.logo b { color: var(--cyan); }
-.logo small { display: block; font-style: normal; font-weight: 600; font-size: 13px; letter-spacing: 3px; color: #7C8494; margin-top: 4px; }
-.lcd { flex: 1; min-width: min(100%, 420px); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 14px;
-  background: radial-gradient(120% 140% at 50% 0%, #2A1A04 0%, #140C02 70%); border: 2px solid #0A0B0D; border-radius: 10px; padding: 10px 14px;
-  box-shadow: inset 0 2px 10px rgba(0,0,0,.8), 0 1px 0 rgba(255,255,255,.06); color: var(--amber); font-family: ui-monospace, "JetBrains Mono", Menlo, monospace;
-  text-shadow: 0 0 8px rgba(253,154,0,.45); }
-.lcd .preset { grid-column: 2; font-size: 20px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lcd .preset .dirty { opacity: .8; }
-.lcd .touch { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-top: 1px dashed rgba(253,154,0,.25); padding-top: 6px; min-height: 40px; }
-.lcd .touch .what { font-size: 16px; opacity: .75; }
-.lcd .touch .how { font-size: 30px; font-weight: 800; letter-spacing: 1px; white-space: nowrap; }
-.lcd button { background: none; border: 1px solid rgba(253,154,0,.4); color: var(--amber); border-radius: 6px; font: inherit; font-size: 15px; width: 34px; height: 30px; cursor: pointer; }
-.lcd button:hover:not(:disabled) { background: rgba(253,154,0,.12); }
+
+/* ---- the module ---- */
+.device { position: relative; background: var(--panelbg); border-radius: 4px; border-top: 6px solid var(--acc); border-bottom: 6px solid var(--acc);
+  box-shadow: 0 0 0 1px #000, 0 24px 48px -20px rgba(0,0,0,.9); }
+.screw { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: #3a3a3a; box-shadow: inset 0 0 0 2px #2a2a2a; }
+.screw::after { content: ''; position: absolute; left: 3px; right: 3px; top: 5px; height: 2px; background: #1b1b1b; transform: rotate(40deg); }
+.screw.tl { left: 8px; top: 8px; } .screw.tr { right: 8px; top: 8px; } .screw.bl { left: 8px; bottom: 8px; } .screw.br { right: 8px; bottom: 8px; }
+.inner { padding: 22px 32px 0; }
+.head { display: grid; grid-template-columns: auto minmax(300px, 1fr) auto; align-items: center; gap: 18px 30px; padding-bottom: 6px; }
+.logo { font-weight: 900; font-size: 42px; letter-spacing: -1px; line-height: 1; color: var(--label); }
+.logo b { color: var(--acc); }
+.logo small { display: block; font-weight: 700; font-size: 12px; letter-spacing: 3px; color: var(--dim); margin-top: 6px; }
+/* the display: black, the lighter accent, as DisplayBox */
+.lcd { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 12px; background: rgba(0,0,0,.72); border-radius: 8px;
+  padding: 10px 12px; color: var(--hi); min-width: 0; }
+/* the ride in the display: the same box, the scene over it; the preset, a message and the octave written on top */
+.lcd { position: relative; overflow: hidden; }
+.lcd .touch { padding-right: 24px; }
+#ride, .rideTop, .rideOct { display: none; }
+.lcd.scene #ride { display: block; position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.lcd.scene > #prev, .lcd.scene > #lcdPreset, .lcd.scene > #next, .lcd.scene > .touch { visibility: hidden; }
+.lcd.scene .rideTop { display: block; position: absolute; left: 10px; top: 6px; max-width: 62%; font-size: 14px; font-weight: 800; color: #fff;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.8); }
+.lcd.scene .rideTop.bad { color: #FFB3AC; }
+.lcd.scene .rideOct { display: flex; align-items: center; position: absolute; right: 0; bottom: 0; height: 12.5%; padding: 0 6px 0 8px;
+  background: #26282E; font-size: 10px; font-weight: 800; letter-spacing: .5px; color: var(--hi); }
+.lcd #lcdMode { position: absolute; right: 5px; bottom: calc(12.5% + 4px); width: 22px; height: 22px; padding: 2px; border: 0; border-radius: 5px; color: var(--hi);
+  background: rgba(0,0,0,.35); opacity: .55; z-index: 2; }
+.lcd #lcdMode:hover, .lcd #lcdMode:focus-visible { opacity: 1; background: rgba(0,0,0,.6); }
+#lcdMode svg { width: 18px; height: 18px; display: block; }
+#lcdMode .i-list, .lcd.scene #lcdMode .i-ride { display: none; }
+.lcd.scene #lcdMode .i-list { display: block; }
+.lcd .preset { font-size: 20px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lcd .touch { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-top: 1px solid rgba(255,255,255,.08);
+  padding-top: 6px; height: 48px; overflow: hidden; }
+.lcd .touch .what { font-size: 16px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lcd .touch .how { font-size: 28px; font-weight: 800; white-space: nowrap; }
+.lcd .touch .msg { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lcd .touch.bad .msg { color: var(--red); }
+.lcd button { background: none; border: 1px solid rgba(255,255,255,.18); color: var(--hi); border-radius: 5px; font: inherit; font-size: 14px; width: 32px; height: 28px; cursor: pointer; }
+.lcd button:hover:not(:disabled) { background: rgba(255,255,255,.07); }
 .lcd button:disabled { opacity: .3; cursor: default; }
-.row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px 34px; }
-.row + .row { margin-top: 22px; }
+/* round buttons with a light, as FlatLightButton; the label under */
+.keys { display: flex; align-items: flex-start; gap: 4px 6px; }
+.keys .sep { width: 1px; align-self: stretch; margin: 2px 6px 18px; background: rgba(154,162,181,.3); }
+.kb { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 46px; }
+.kb span { font-size: 11px; font-weight: 800; letter-spacing: .5px; color: var(--label); text-align: center; line-height: 1.1; white-space: nowrap; }
+.key { width: 36px; height: 36px; padding: 0; border-radius: 50%; cursor: pointer; border: 2px solid var(--rim); background: var(--well); position: relative; }
+.key::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--face); transition: background .1s, box-shadow .1s; }
+.key.lit::after { background: var(--acc); box-shadow: 0 0 10px 1px var(--acc); }
+.key:active:not(:disabled)::after { background: #222; }
+.key.lit:active:not(:disabled)::after { background: var(--hi); }
+.key:focus-visible { outline: 2px solid var(--hi); outline-offset: 3px; }
+.key:disabled { opacity: .4; cursor: default; }
+.page { padding: 22px 0 24px; }
+#seq, #presets { padding-top: 16px; padding-bottom: 16px; }
+/* the three pages share one cell, so the module keeps the size of the tallest whichever tab is open; a hidden page
+   keeps its place and is only not seen. SOUND keeps its rail at the module's foot. */
+.pages { display: grid; }
+.pages > .page { grid-area: 1 / 1; min-width: 0; }
+.pages > .page[hidden] { visibility: hidden; }
+/* SOUND sets the height: STEP EDIT and PRESETS add none to the cell, fill it, and scroll inside if they need more */
+.pages > #seq, .pages > #presets { height: 0; min-height: 100%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--rim) transparent; }
+#sound { display: flex; flex-direction: column; }
+#sound > .rail { margin-top: auto; }
+#rowSeq { margin-bottom: 18px; }
+.row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px 40px; }
+.row + .row { margin-top: 24px; }
 .group { position: relative; flex: 1 1 auto; min-width: 0; }
-.legend { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; color: #AEB6C4; font-size: 14px; font-weight: 800; letter-spacing: 2.5px; text-transform: uppercase; }
-.legend::after { content: ''; flex: 1; height: 2px; background: #3A3F47; border-radius: 1px; }
-.led { width: 9px; height: 9px; border-radius: 50%; background: #3A2306; box-shadow: inset 0 0 0 1px #0A0B0D; flex: none; transition: background .15s, box-shadow .15s; }
-.group.on .led { background: var(--amber); box-shadow: 0 0 10px 1px rgba(253,154,0,.7), inset 0 0 0 1px #8A4F00; }
-.group.on .legend { color: #E8ECF3; }
+.legend { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; color: var(--label); font-size: 14px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; }
+.legend::after { content: ''; flex: 1; height: 1px; background: rgba(154,162,181,.35); }
+.led { width: 11px; height: 11px; padding: 0; border: 0; border-radius: 50%; background: var(--well); box-shadow: inset 0 0 0 1px #000, 0 0 0 2px #2a2a2a; flex: none; cursor: pointer; }
+.led:hover:not(:disabled) { box-shadow: inset 0 0 0 1px #000, 0 0 0 2px var(--rim); }
+.led:focus-visible { outline: 2px solid var(--hi); outline-offset: 3px; }
+.group.on .led { background: var(--acc); box-shadow: 0 0 8px 1px var(--acc); }
+.group.on .legend { color: var(--text); }
 .knobs { display: flex; justify-content: space-between; gap: 6px; }
-.knob { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; flex: 1; }
-.knob .lab { font-size: 13px; font-weight: 800; letter-spacing: 1px; color: #C9D1DE; text-align: center; line-height: 1.1; white-space: nowrap; }
+.knob { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; flex: 1; }
+.knob .lab { font-size: 13px; font-weight: 800; letter-spacing: .5px; color: var(--label); text-align: center; line-height: 1.1; white-space: nowrap; }
 .knob svg { cursor: ns-resize; touch-action: none; display: block; }
 .knob svg:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; border-radius: 50%; }
-.knob .val { font-size: 14px; font-weight: 700; color: #8D95A5; white-space: nowrap; font-variant-numeric: tabular-nums; transition: color .2s; }
-.knob select { appearance: none; text-align: center; text-align-last: center; min-width: 64px; background: #120C02; color: var(--amber); border: 1px solid #0A0B0D;
-  border-radius: 5px; padding: 2px 8px; font: 700 13px ui-monospace, Menlo, monospace; box-shadow: inset 0 1px 4px rgba(0,0,0,.8); cursor: pointer; }
+.knob .val { font-size: 14px; font-weight: 700; color: var(--gray); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.knob select { appearance: none; text-align: center; text-align-last: center; min-width: 64px; background: rgba(0,0,0,.72); color: var(--hi); border: 0;
+  border-radius: 4px; padding: 3px 8px; font: 800 13px var(--sans); cursor: pointer; }
 .knob.flash .val, .knob.touched .val { color: var(--hi); }
-.knob.flash .arc { stroke: var(--cyan); }
-.t-l svg { width: 104px; height: 104px; } .t-l .lab { font-size: 15px; }
-.t-m svg { width: 80px; height: 80px; }
-.t-s svg { width: 62px; height: 62px; } .t-s .lab { font-size: 12px; }
-.rail { margin: 26px -30px -26px; padding: 20px 30px 26px; border-radius: 0 0 18px 18px; background: linear-gradient(180deg, #121417, #16181C);
-  border-top: 1px solid #0A0B0D; box-shadow: inset 0 6px 12px -6px rgba(0,0,0,.8); }
+.knob.flash .arc { stroke: var(--hi); }
+.t-l svg { width: 96px; height: 96px; } .t-l .lab { font-size: 15px; }
+.t-m svg { width: 74px; height: 74px; }
+.t-s svg { width: 56px; height: 56px; } .t-s .lab { font-size: 12px; }
+.rail { margin: 26px -32px -24px; padding: 14px 32px 22px; background: #1c1c1c; border-top: 1px solid rgba(154,162,181,.25); }
 .rail .group { flex-basis: 220px; }
-/* the sequencer's keys: rubber buttons with a LED, as on the FM-1's panel */
-.keys { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 8px; margin-top: 14px; }
-.keyset { display: flex; flex-direction: column; gap: 4px; }
-.keyset > span { font-size: 11px; font-weight: 800; letter-spacing: 2px; color: #7C8494; text-transform: uppercase; padding-left: 2px; }
-.keyset > div { display: flex; gap: 6px; }
-.key { position: relative; min-width: 62px; height: 40px; padding: 12px 10px 0; border-radius: 7px; border: 1px solid #0A0B0D; cursor: pointer;
-  background: linear-gradient(180deg, #3A3F48, #2A2E35); color: #DDE3EC; font: 800 12px/1 var(--sans); letter-spacing: 1px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 3px 0 #0C0E11, 0 4px 8px rgba(0,0,0,.5); }
-.key::before { content: ''; position: absolute; top: 5px; left: 50%; width: 14px; height: 3px; margin-left: -7px; border-radius: 2px; background: #3A2306; }
-.key.lit::before { background: var(--amber); box-shadow: 0 0 6px 1px rgba(253,154,0,.8); }
-.key.play.lit::before { background: var(--cyan); box-shadow: 0 0 6px 1px rgba(34,211,238,.8); }
-.key:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 1px 0 #0C0E11; }
-.key:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
-.key:disabled { opacity: .4; cursor: default; }
-.key.wide { min-width: 96px; }
-/* the step editor: a 303 pattern sheet. The pitch (12 rows, B at the top), the octave UP and DOWN, then TIME
-   (rest, note, tie), ACCENT and SLIDE; 16 steps a page, the four pages above */
-.seqtop { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; margin-bottom: 18px; }
-.seqtop .keys { margin: 0; }
+/* the tabs and the colours, at the foot of the module */
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 0 32px 0 26px; min-height: 58px;
+  border-top: 1px solid #000; background: #191919; border-radius: 0 0 4px 4px; }
+.tabs { display: flex; gap: 2px; }
+.tab { background: none; border: 0; color: var(--gray); font-weight: 900; font-size: 16px; letter-spacing: 1.5px; padding: 17px 16px 15px; cursor: pointer; border-top: 3px solid transparent; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] { color: var(--text); border-top-color: var(--acc); }
+.tab:focus-visible { outline: 2px solid var(--hi); outline-offset: -2px; }
+.colors { display: flex; align-items: center; gap: 8px; }
+.colors span { font-size: 12px; font-weight: 800; letter-spacing: 1.5px; color: var(--dim); margin-right: 4px; }
+.dot { width: 18px; height: 18px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; box-shadow: 0 0 0 2px #191919, 0 0 0 3px transparent; }
+.dot[aria-pressed="true"] { box-shadow: 0 0 0 2px #191919, 0 0 0 4px var(--label); }
+.dot:focus-visible { outline: 2px solid var(--hi); outline-offset: 4px; }
+
+/* ---- STEP EDIT: a 303 pattern sheet. 12 pitch rows (B at the top), UP and DOWN, TIME (rest, note, tie), ACCENT and SLIDE;
+   16 steps a page, the four pages above ---- */
+.seqtop { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; margin-bottom: 10px; }
 .over { display: flex; gap: 10px; flex-wrap: wrap; }
-.opage { display: grid; grid-template-columns: repeat(16, 8px); grid-template-rows: 22px 12px; gap: 2px 2px; padding: 6px 8px 5px; border-radius: 8px;
-  background: #121417; border: 1px solid #0A0B0D; cursor: pointer; color: #7C8494; font: 800 11px var(--sans); }
-.opage .t { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; letter-spacing: 1px; }
-.opage i { height: 12px; border-radius: 2px; background: #23272E; }
-.opage i.on { background: var(--blue); } .opage i.acc { background: var(--amber); } .opage i.tie { background: #1D4E9A; }
+.seqknobs { display: flex; gap: 18px; }
+.seqknobs .knob { flex: none; flex-direction: row; gap: 8px; }
+.seqknobs .knob svg { width: 44px; height: 44px; }
+.seqknobs .kt { display: flex; flex-direction: column; gap: 0; line-height: 1.15; }
+.seqknobs .lab { font-size: 11px; text-align: left; }
+.seqknobs .val { font-size: 15px; color: var(--hi); }
+.opage { display: grid; grid-template-columns: repeat(16, 9px); grid-template-rows: 20px 12px; gap: 2px; padding: 6px 8px; border-radius: 6px;
+  background: var(--well); border: 1px solid var(--line); cursor: pointer; color: var(--gray); font: 800 11px var(--sans); }
+.opage .t { grid-column: 1 / -1; letter-spacing: 1px; }
+.opage i { height: 12px; border-radius: 2px; background: #2a2a2a; }
+.opage i.on { background: var(--acc); } .opage i.acc { background: var(--yellow); } .opage i.tie { background: var(--acc-dim); }
 .opage i.off { background: transparent; }
 .opage i.play { box-shadow: 0 0 0 1.5px var(--cyan); }
-.opage.cur { border-color: var(--blue); color: #E8ECF3; box-shadow: 0 0 0 1px var(--blue); }
+.opage.cur { border-color: var(--acc); color: var(--text); box-shadow: 0 0 0 1px var(--acc); }
 .opage:disabled { opacity: .35; cursor: default; }
+.opage.past { color: var(--dim); } .opage.past i { opacity: .4; } .opage.past.cur { color: var(--gray); }
+.c.past { opacity: .4; } .c.past:hover:not(:disabled) { opacity: .7; }
+.sheet .hd.past { opacity: .45; }
 .sheet { display: grid; grid-template-columns: 74px repeat(16, minmax(0, 1fr)); gap: 3px; user-select: none; }
-.sheet .rl { display: flex; align-items: center; justify-content: flex-end; padding-right: 10px; font-size: 13px; font-weight: 800; letter-spacing: 1px; color: #AEB6C4; }
-.sheet .rl.wk { background: #D8DCE3; color: #1A1D22; border-radius: 3px; justify-content: flex-end; }
-.sheet .rl.bk { background: #0E1013; color: #7C8494; border-radius: 3px; }
-.sheet .rl.root { box-shadow: inset 4px 0 0 var(--amber); }
-.sheet .hd { text-align: center; font-size: 12px; font-weight: 800; color: #7C8494; padding: 2px 0 4px; }
-.sheet .hd.beat { color: #C9D1DE; }
-.c { height: 24px; border: 0; border-radius: 3px; background: #23272E; cursor: pointer; padding: 0; color: #fff; font: 800 11px var(--sans); }
-.c.bk { background: #1A1D22; }
-.c.out { background: #16181C; }
-.c.lane { height: 30px; }
-.c.gap { margin-top: 8px; }
-.c:hover:not(:disabled) { outline: 1px solid #5A6070; }
-.c.note { background: var(--blue); } .c.note.acc { background: var(--amber); } .c.note.tie { background: #1D4E9A; }
-.c.up1, .c.dn1 { background: #2A5FB0; } .c.up2, .c.dn2 { background: var(--amber); color: #1A1D22; }
-.c.ton { background: var(--blue); } .c.ttie { background: #1D4E9A; }
-.c.aon { background: var(--amber); }
+.sheet .rl { display: flex; align-items: center; justify-content: flex-end; padding-right: 10px; font-size: 13px; font-weight: 800; letter-spacing: 1px; color: var(--label); }
+.sheet .rl.wk { background: #D8DCE3; color: #1b1b1b; border-radius: 3px; }
+.sheet .rl.bk { background: #0e0e0e; color: var(--dim); border-radius: 3px; }
+.sheet .rl.root { box-shadow: inset 4px 0 0 var(--acc); }
+.sheet .hd { text-align: center; font-size: 12px; font-weight: 800; color: var(--dim); padding: 0 0 2px; line-height: 1.2; }
+.sheet .hd.beat { color: var(--label); }
+.c { height: 20px; border: 0; border-radius: 3px; background: #2a2a2a; cursor: pointer; padding: 0; color: #fff; font: 800 11px var(--sans); }
+.c.bk { background: #232323; }
+.c.out { background: #1b1b1b; }
+.c.lane { height: 24px; }
+.c.gap { margin-top: 6px; }
+.c:hover:not(:disabled) { filter: brightness(1.35); }
+.c.note { background: var(--acc); } .c.note.acc { background: var(--yellow); } .c.note.tie { background: var(--acc-dim); }
+.c.up1, .c.dn1 { background: var(--acc-dim); } .c.up2, .c.dn2 { background: var(--acc); }
+.c.ton { background: var(--acc); } .c.ttie { background: var(--acc-dim); }
+.c.aon { background: var(--yellow); }
 .c.son { background: var(--cyan); } .c.son.dead { background: #0E4450; }
-.c.col4 { box-shadow: inset 2px 0 0 #3A3F47; }
-.c.play { box-shadow: inset 0 0 0 2px var(--cyan); }
-.c:disabled { background: #111316; cursor: default; }
-.sheet .play-h { color: var(--cyan); }
-.seqnote { margin: 14px 0 0; color: #7C8494; font-size: 14px; }
+.c.col4 { box-shadow: inset 2px 0 0 #444; }
+.c:disabled { background: #181818; cursor: default; }
+.sheet .hd { position: relative; }
+.sheet .hd::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: -1px; height: 3px; border-radius: 2px; background: transparent; transition: background .06s; }
+.sheet .hd.play-h { color: var(--text); }
+.sheet .hd.play-h::after { background: var(--hi); }
+.sheet.painting, .sheet.painting .c { cursor: crosshair; }
+.seqnote { margin: 8px 0 0; color: var(--dim); font-size: 13px; }
+
+/* ---- PRESETS ---- */
+.tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+.tools p { margin: 0; color: var(--gray); font-size: 15px; }
+.slots { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(16, auto); grid-auto-flow: column; gap: 2px 18px;
+  background: rgba(0,0,0,.72); border-radius: 8px; padding: 8px; }
+.slot { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 3px 6px 3px 8px; border-radius: 4px; min-height: 32px; }
+.slot:hover { background: #22252B; }
+.slot .n { font-weight: 800; color: var(--dim); font-size: 15px; font-variant-numeric: tabular-nums; }
+.slot .name { font-weight: 800; font-size: 16px; color: var(--gray); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot.cur .n { color: var(--text); }
+.slot.cur .name { color: var(--hi); }
+button.name { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+button.name:not(:disabled):hover { color: var(--text); }
+.slot.empty .name { color: var(--dim); font-weight: 600; font-size: 12px; letter-spacing: 1px; }
+.slot .acts { display: flex; gap: 4px; }
+.slot .acts .btn { padding: 1px 8px; font-size: 12px; border-color: #333; background: #1b1b1b; }
+.menu { position: fixed; z-index: 20; min-width: 200px; padding: 4px; background: #1b1b1b; border: 1px solid var(--rim); border-radius: 6px;
+  box-shadow: 0 12px 30px rgba(0,0,0,.6); }
+.menu .mt { padding: 6px 10px 4px; font-size: 12px; font-weight: 800; letter-spacing: 1px; color: var(--dim); }
+.menu button { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--text); padding: 7px 10px; border-radius: 4px; font-weight: 700; font-size: 15px; cursor: pointer; }
+.menu button:hover, .menu button:focus-visible { background: var(--acc); color: #fff; outline: none; }
+.menu button.danger:hover { background: var(--red); }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+input.rename { font: inherit; font-weight: 800; color: var(--text); background: #000; border: 1px solid var(--acc); border-radius: 4px; padding: 0 6px; width: 100%; min-width: 0; text-transform: uppercase; }
+footer { max-width: 1240px; margin: 0 auto; padding: 0 16px 32px; color: var(--dim); font-size: 14px; }
+footer a { color: var(--gray); }
+[hidden]:not(.page) { display: none !important; }
+@media (max-width: 1100px) {
+  .head { grid-template-columns: auto 1fr; }
+  .keys { grid-column: 1 / -1; flex-wrap: wrap; }
+}
 @media (max-width: 760px) {
+  .inner { padding: 18px 14px 0; }
+  .head { grid-template-columns: 1fr; }
+  .logo { font-size: 32px; }
+  .keys { justify-content: space-between; flex-wrap: nowrap; gap: 2px; } .keys .sep { display: none; } .kb { min-width: 0; flex: 1; }
+  .kb span { font-size: 9px; letter-spacing: 0; } .key { width: 32px; height: 32px; }
+  .rail { margin: 22px -14px -24px; padding: 18px 14px 22px; }
+  .row .group { flex-basis: 100%; }
+  .t-l svg { width: 72px; height: 72px; } .t-m svg { width: 64px; height: 64px; }
+  .foot { padding: 0 24px 10px; } .tab { padding: 14px 10px 12px; font-size: 14px; } .colors span { display: none; }
   .sheet { grid-template-columns: 44px repeat(16, minmax(0, 1fr)); gap: 2px; }
   .sheet .rl { font-size: 10px; padding-right: 4px; letter-spacing: 0; }
   .c { height: 20px; } .c.lane { height: 24px; font-size: 0; }
   .over { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 8px; }
   .opage { grid-template-columns: repeat(16, minmax(0, 1fr)); }
+  .slots { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; }
 }
-@media (max-width: 760px) {
-  .plate { padding: 18px 14px 20px; }
-  .rail { margin: 22px -14px -20px; padding: 18px 14px 22px; }
-  .row .group { flex-basis: 100%; }
-  .t-l svg { width: 74px; height: 74px; } .t-m svg { width: 66px; height: 66px; }
-  .logo { font-size: 34px; }
-}
-.tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
-.tools p { margin: 0; color: var(--gray); font-size: 15px; }
-.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
-.slot { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-.slot.cur { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
-.slot .top { display: flex; align-items: baseline; gap: 10px; }
-.slot .n { font-weight: 900; color: var(--dim); font-size: 15px; min-width: 22px; }
-.slot .name { font-weight: 800; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-button.name { background: none; border: 0; color: var(--text); padding: 0; text-align: left; cursor: pointer; }
-button.name:not(:disabled):hover { color: var(--hi); }
-.slot.empty .name { color: var(--dim); font-weight: 600; }
-.slot .acts { display: flex; flex-wrap: wrap; gap: 6px; }
-.slot .acts .btn { padding: 4px 10px; font-size: 14px; border-radius: 8px; }
-.log { max-width: 1240px; margin: 0 auto; padding: 0 16px 10px; font-size: 14px; color: var(--gray); }
-.log:empty { display: none; }
-.log.bad { color: var(--red); }
-footer { max-width: 1240px; margin: 0 auto; padding: 0 16px 32px; color: var(--dim); font-size: 14px; }
-footer a { color: var(--gray); }
-[hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <header>
   <div class="bar">
-    <div class="brand">ATEK<b>303</b><small>Editor</small></div>
-    <nav class="tabs" role="tablist">
-      <button class="tab" role="tab" data-tab="sound" aria-selected="true">SOUND</button>
-      <button class="tab" role="tab" data-tab="seq" aria-selected="false">STEP EDIT</button>
-      <button class="tab" role="tab" data-tab="presets" aria-selected="false">PRESETS</button>
-    </nav>
+    <div class="brand">ATEK<b>303</b> Editor</div>
     <div class="grow"></div>
     <span id="status" class="status" role="status">Not connected</span>
     <select id="port" class="port" aria-label="FM-1 MIDI port" hidden></select>
     <button id="connect" class="btn primary">Connect FM-1</button>
   </div>
-  <div id="log" class="log" role="status"></div>
 </header>
 
 <main>
@@ -200,51 +264,60 @@ footer a { color: var(--gray); }
     <button class="btn primary" id="connect2">Connect FM-1</button>
   </section>
 
-  <section id="sound" hidden>
-    <div class="plate">
-      <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-        <radialGradient id="skirt" cx="40%" cy="30%" r="75%"><stop offset="0" stop-color="#4A505A"/><stop offset="1" stop-color="#16191D"/></radialGradient>
-        <radialGradient id="cap" cx="42%" cy="32%" r="80%"><stop offset="0" stop-color="#3C424B"/><stop offset=".7" stop-color="#22262C"/><stop offset="1" stop-color="#1A1D22"/></radialGradient>
-      </defs></svg>
-      <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+  <div class="device" id="device" hidden>
+    <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+    <div class="inner">
       <div class="head">
         <div class="logo">ATEK<b>303</b><small>ACID BASS LINE · FM-1</small></div>
         <div class="lcd" aria-live="polite">
           <button id="prev" aria-label="Previous preset">◀</button>
           <div class="preset" id="lcdPreset"></div>
           <button id="next" aria-label="Next preset">▶</button>
-          <div class="touch"><span class="what" id="lcdWhat"></span><span class="how" id="lcdHow"></span></div>
+          <div class="touch" id="lcdTouch"><span class="what" id="lcdWhat"></span><span class="how" id="lcdHow"></span><span class="msg" id="lcdMsg" hidden></span></div>
+          <canvas id="ride" width="300" height="80" aria-hidden="true"></canvas>
+          <div class="rideTop" id="rideTop"></div>
+          <div class="rideOct" id="rideOct"></div>
+          <button id="lcdMode" class="lcdmode" aria-pressed="false" title="Show the ride"><svg class="i-ride" viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="15" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 13 8.5 7h5L15 13M8.5 7 10.5 13h-5M12.5 4.5h2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg><svg class="i-list" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
         </div>
+        <div class="keys" id="keys"></div>
       </div>
-      <div class="row" id="rowVoice"></div>
-      <div class="row" id="rowSeq"></div>
-      <div class="row rail" id="rowFx"></div>
-    </div>
-  </section>
 
-  <section id="seq" hidden>
-    <div class="plate">
-      <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
-      <div class="seqtop">
-        <div class="over" id="over"></div>
-        <div class="keys" id="keys2"></div>
+      <div class="pages">
+      <div class="pages" id="pages">
+      <section id="sound" class="page">
+        <div class="row" id="rowVoice"></div>
+        <div class="row" id="rowSeq"></div>
+        <div class="row rail" id="rowFx"></div>
+      </section>
+
+      <section id="seq" class="page" hidden>
+        <div class="seqtop"><div class="over" id="over"></div><div class="seqknobs" id="seqknobs"></div></div>
+        <div class="sheet" id="sheet"></div>
+        <p class="seqnote" id="seqnote"></p>
+      </section>
+
+      <section id="presets" class="page" hidden>
+        <div class="tools">
+          <button class="btn" id="bankdown">Download all 32 (.atekbank)</button>
+          <button class="btn" id="bankup">Load a bank file into the FM-1…</button>
+          <input type="file" id="bankfile" accept=".atekbank,application/json" hidden>
+          <input type="file" id="slotfile" accept=".atek,application/json" hidden>
+          <p>Click a name to load it. Running, it comes in at the end of the pattern, as on the FM-1.</p>
+        </div>
+        <div class="slots" id="slots"></div>
+      </section>
       </div>
-      <div class="sheet" id="sheet"></div>
-      <p class="seqnote" id="seqnote"></p>
+      </div>
     </div>
-  </section>
-
-  <section id="presets" hidden>
-    <div class="tools">
-      <button class="btn" id="bankdown">Download all 32 (.atekbank)</button>
-      <button class="btn" id="bankup">Load a bank file into the FM-1…</button>
-      <input type="file" id="bankfile" accept=".atekbank,application/json" hidden>
-      <input type="file" id="slotfile" accept=".atek,application/json" hidden>
-      <p>Click a preset's name to load it. Running, it comes in at the end of the pattern, as on the FM-1.</p>
+    <div class="foot">
+      <nav class="tabs" role="tablist">
+        <button class="tab" role="tab" data-tab="sound" aria-selected="true">SOUND</button>
+        <button class="tab" role="tab" data-tab="seq" aria-selected="false">STEP EDIT</button>
+        <button class="tab" role="tab" data-tab="presets" aria-selected="false">PRESETS</button>
+      </nav>
+      <div class="colors" id="colors"><span>COLOUR</span></div>
     </div>
-    <div class="slots" id="slots"></div>
-  </section>
-
+  </div>
 </main>
 <footer>ATEK303 by Animatek · GPL-3.0 · <a href="https://github.com/animatek/FM1-Animatek">source</a> ·
   <a href="../install/">install or update</a> · <a href="../cheatsheet/">cheat sheet</a></footer>
@@ -298,7 +371,7 @@ const link = {
       this.pump();
     };
     // Slot and parameter IDs distinguish a late reply from a reply to the current request.
-    const keyed = [2, 3, 4, 20, 21, 22, 23, 24, 25].includes(r.cmd);
+    const keyed = [2, 3, 4, 12, 14, 20, 21, 22, 23, 24, 25, 26].includes(r.cmd);
     this.waiting = { done, matches: (cmd, b) => cmd === r.cmd
       && (!keyed || b[0] === r.args[0])
       && (![21, 22].includes(cmd) || b[1] === r.args[1]) };
@@ -326,6 +399,7 @@ const link = {
     if (cmd === 8) return ui.pushed(body);
     if (cmd === 9) return ui.reload();
     if (cmd === 13) return seqUi.pushed(body);
+    if (cmd === 16 && !this.waiting?.matches(cmd, body)) return ui.page(body[0]);   // PAGE, pushed
     if (this.waiting?.matches(cmd, body)) this.waiting.done(body);
   },
 };
@@ -412,7 +486,7 @@ async function slotCmd(cmd, slot, extra = []) {
 
 // ---- the page ----
 const $ = (s) => document.querySelector(s);
-const SWEEP = 270, R = 41, CX = 50, CY = 50;
+const SWEEP = 270, R = 46.5, CX = 50, CY = 50;
 // the panel: which row each of the firmware's 8 pages sits in, its knob size, and its name on the plate
 const GROUPS = [
   { row: 'rowVoice', tier: 'l', name: 'Filter' }, { row: 'rowVoice', tier: 'l', name: 'Voice' },
@@ -429,13 +503,18 @@ const frac = (d, v) => d.max > d.min ? (v - d.min) / (d.max - d.min) : 0;
 const ui = {
   els: [], touched: -1, pending: new Map(), flushTask: null, writing: -1, ping: null,
   ready: false, connecting: false, busy: false, reloadPending: false,
-  log(msg, bad) { const l = $('#log'); l.textContent = msg || ''; l.className = 'log' + (bad ? ' bad' : ''); },
+  log(msg, bad, how) {                         // a message on the display, for a few seconds (an error for longer);
+    clearTimeout(this.msgT);                   // with `how`, shown as a parameter is: msg small, how large
+    this.msg = msg ? { text: msg, bad, how } : null;
+    if (msg) this.msgT = setTimeout(() => { this.msg = null; this.screen(); }, bad ? 8000 : 3500);
+    this.screen();
+  },
   status(msg, cls) { const s = $('#status'); s.textContent = msg; s.className = 'status ' + (cls || ''); },
   actions() {
     const locked = this.connecting || this.busy;
     $('#connect').disabled = $('#connect2').disabled = $('#port').disabled = locked;
-    document.querySelectorAll('#presets button, #sound select').forEach((el) => { el.disabled = locked || !this.ready; });
-    document.querySelectorAll('#sound [role="slider"]').forEach((el) => el.setAttribute('aria-disabled', locked || !this.ready));
+    document.querySelectorAll('#presets button, #sound select, #sound .led').forEach((el) => { el.disabled = locked || !this.ready; });
+    document.querySelectorAll('#device [role="slider"]').forEach((el) => el.setAttribute('aria-disabled', locked || !this.ready));
     $('#prev').disabled = $('#next').disabled = locked || !this.ready || !dev.presets.some((x) => x.used);
     seqUi.draw();
   },
@@ -444,8 +523,12 @@ const ui = {
     this.ready = this.reloadPending = false;
     this.pending.clear();
     link.close();
+    seq.ok = false;
+    seq.page = 0;
+    seqUi.paintEnd();
+    $('.menu')?.remove();
     $('#intro').hidden = false;
-    $('#sound').hidden = $('#presets').hidden = $('#seq').hidden = true;
+    $('#device').hidden = true;
     $('#connect').textContent = 'Connect FM-1';
     this.status(message, cls);
     this.log('');
@@ -483,8 +566,11 @@ const ui = {
       const g = GROUPS[pg] || { row: 'rowFx', tier: 's', name: dev.desc[pg * 4].page_name };
       const card = document.createElement('div');
       card.className = 'group t-' + g.tier;
-      card.innerHTML = '<div class="legend"><span class="led"></span><span></span></div><div class="knobs"></div>';
-      card.querySelector('.legend span:last-child').textContent = g.name;
+      card.innerHTML = '<div class="legend"><button class="led"></button><span></span></div><div class="knobs"></div>';
+      card.querySelector('.legend span').textContent = g.name;
+      const led = card.querySelector('.led');
+      led.title = led.ariaLabel = `Show ${g.name} on the FM-1`;
+      led.addEventListener('click', () => ui.goPage(pg));
       const row = card.querySelector('.knobs');
       for (let k = 0; k < 4; k++) {
         const id = pg * 4 + k, d = dev.desc[id], el = document.createElement('div');
@@ -507,38 +593,54 @@ const ui = {
         row.append(el);
         this.els[id] = { el, card, svg, val: el.querySelector('.val'), sel: el.querySelector('select') };
       }
-      if (pg === 3) card.append(seqUi.keys('keys1'));   // the pattern's buttons, under SEQUENCER
       $('#' + g.row).append(card);
+    }
+    this.mirrors = [];                           // STEPS (12) and TEMPO (14) again, beside the pages in STEP EDIT
+    const sk = $('#seqknobs');
+    sk.innerHTML = '';
+    for (const id of [12, 14]) {
+      const d = dev.desc[id], el = document.createElement('div');
+      el.className = 'knob';
+      el.innerHTML = `${this.dialSvg(d)}<div class="kt"><div class="lab"></div><div class="val"></div></div>`;
+      el.querySelector('.lab').textContent = d.label;
+      const svg = el.querySelector('svg');
+      this.dialInput(svg, d);
+      (this.mirrors[id] = []).push({ svg, val: el.querySelector('.val') });
+      sk.append(el);
     }
   },
   // a knob as on a front panel: the scale printed round it (a dot per position on a selector), the value's arc, a
   // knurled skirt and a cap with a white line
   dialSvg(d) {
-    const steps = d.kind === 'list' ? d.list.length : 11, marks = [];
-    for (let i = 0; i < steps; i++) {
-      const a = (-SWEEP / 2 + i * SWEEP / (steps - 1)) * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
-      marks.push(d.kind === 'list'
-        ? `<circle cx="${(CX + 47 * s).toFixed(2)}" cy="${(CY - 47 * c).toFixed(2)}" r="1.6" fill="#8D95A5"/>`
-        : `<line x1="${(CX + 45 * s).toFixed(2)}" y1="${(CY - 45 * c).toFixed(2)}" x2="${(CX + (i % 5 ? 48 : 49.5) * s).toFixed(2)}" y2="${(CY - (i % 5 ? 48 : 49.5) * c).toFixed(2)}" stroke="#8D95A5" stroke-width="${i % 5 ? 1.3 : 2}"/>`);
-    }
-    return `<svg viewBox="0 0 100 100" aria-hidden="${d.kind === 'list'}">${marks.join('')}
-      <path class="trk" d="${arcPath(-SWEEP / 2, SWEEP / 2, R)}" fill="none" stroke="#101215" stroke-width="4" stroke-linecap="round"/>
-      <path class="arc" fill="none" stroke="var(--blue)" stroke-width="4" stroke-linecap="round"/>
-      <circle cx="50" cy="52.5" r="33" fill="rgba(0,0,0,.45)"/>
-      <circle cx="50" cy="50" r="33" fill="url(#skirt)"/>
-      <circle cx="50" cy="50" r="31.5" fill="none" stroke="#0C0E11" stroke-width="3" stroke-dasharray="1.1 2.3" opacity=".8"/>
-      <circle cx="50" cy="50" r="24" fill="url(#cap)" stroke="#0E1013" stroke-width="1"/>
-      <g class="ptr"><line x1="50" y1="44" x2="50" y2="21" stroke="#F2F4F8" stroke-width="4" stroke-linecap="round"/></g></svg>`;
+    return `<svg viewBox="0 0 100 100" aria-hidden="${d.kind === 'list'}">
+      <circle cx="50" cy="50" r="${R}" fill="#1b1b1b" stroke="#5a5a5a" stroke-width="5"/>
+      <path class="arc" fill="none" stroke="var(--acc)" stroke-width="5.8" stroke-linecap="butt"/>
+      <circle cx="50" cy="50" r="${(R + 2.5) * 0.8}" fill="#2c2c2c"/>
+      <g class="ptr"><line x1="50" y1="42" x2="50" y2="${50 - (R + 2.5) * 0.8 + 7}" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/></g></svg>`;
   },
   // the display: the preset (with * when the sound has changed since), and the knob last touched, large
   screen() {
+    if (!dev.info) return;
     const d = dev.dump, p = d && dev.presets[d.preset - 1];
     $('#lcdPreset').innerHTML = '';
     $('#lcdPreset').append(p ? `${String(d.preset).padStart(2, '0')} ${p.name}` : 'NO PRESET');
     if (p && d.dirty) $('#lcdPreset').insertAdjacentHTML('beforeend', '<span class="dirty"> *</span>');
-    const id = this.touched;
-    $('#lcdWhat').textContent = id >= 0 ? `${GROUPS[Math.floor(id / 4)]?.name || ''} · ${dev.desc[id].label}` : 'Turn a knob';
-    $('#lcdHow').textContent = id >= 0 ? (dev.desc[id].kind === 'list' ? dev.desc[id].list[dev.val[id]] : dev.text[id] || dev.val[id]) : '';
+    const id = this.touched, m = this.msg;
+    {
+      const top = $('#rideTop'), recent = id >= 0 && performance.now() - (this.touchedAt || 0) < 2500;
+      const pre = dev.dump && dev.presets[dev.dump.preset - 1];
+      top.textContent = m ? m.text : recent ? `${dev.desc[id].label} ${dev.desc[id].kind === 'list' ? dev.desc[id].list[dev.val[id]] : dev.text[id] || dev.val[id]}`
+        : pre ? `${String(dev.dump.preset).padStart(2, '0')} ${pre.name}${dev.dump.dirty ? ' *' : ''}` : 'NO PRESET';
+      top.classList.toggle('bad', !!m?.bad);
+      if (recent) { clearTimeout(this.rideT); this.rideT = setTimeout(() => this.screen(), 2600); }
+    }
+    const plain = m && !m.how;
+    $('#lcdMsg').hidden = !plain;
+    $('#lcdWhat').hidden = $('#lcdHow').hidden = !!plain;
+    $('#lcdTouch').classList.toggle('bad', !!m?.bad);
+    if (plain) $('#lcdMsg').textContent = m.text;
+    $('#lcdWhat').textContent = m?.how ? m.text : id >= 0 ? `${GROUPS[Math.floor(id / 4)]?.name || ''} · ${dev.desc[id].label}` : 'Turn a knob';
+    $('#lcdHow').textContent = m?.how ? m.how : id >= 0 ? (dev.desc[id].kind === 'list' ? dev.desc[id].list[dev.val[id]] : dev.text[id] || dev.val[id]) : '';
     const used = dev.presets.some((x) => x.used);
     $('#prev').disabled = $('#next').disabled = !this.ready || this.busy || !used;
   },
@@ -546,6 +648,7 @@ const ui = {
     if (dev.dump) dev.dump.dirty = 1;          // a knob moved: the sound is no longer the preset's, as on the FM-1
     if (this.touched >= 0) this.els[this.touched]?.el.classList.remove('touched');
     this.touched = id;
+    this.touchedAt = performance.now();
     this.els[id]?.el.classList.add('touched');
     this.screen();
   },
@@ -570,10 +673,26 @@ const ui = {
       e.svg.setAttribute('aria-valuenow', v);
       e.svg.setAttribute('aria-valuetext', this.pending.has(id) || this.writing === id ? v : e.val.textContent);
     }
+    for (const m of this.mirrors?.[id] || []) {
+      m.svg.querySelector('.arc').setAttribute('d', f > 0.004 ? arcPath(-SWEEP / 2, a, R) : '');
+      m.svg.querySelector('.ptr').setAttribute('transform', `rotate(${a.toFixed(1)} ${CX} ${CY})`);
+      m.val.textContent = dev.text[id] || '';
+      m.svg.setAttribute('aria-valuenow', v);
+      m.svg.setAttribute('aria-valuetext', this.pending.has(id) || this.writing === id ? v : m.val.textContent);
+    }
+    if (id === 12 && seq.ok && seq.len !== v) { seq.len = v; seqUi.draw(); }
     if (id === this.touched) this.screen();
   },
   flash(id) { const e = this.els[id]; if (!e) return; e.el.classList.add('flash'); clearTimeout(e.t); e.t = setTimeout(() => e.el.classList.remove('flash'), 600); },
-  page(p) { this.els.forEach((e, id) => e.card.classList.toggle('on', Math.floor(id / 4) === p)); },
+  page(p) {
+    if (dev.dump) dev.dump.page = p;
+    this.els.forEach((e, id) => e.card.classList.toggle('on', Math.floor(id / 4) === p));
+  },
+  async goPage(p) {                            // a LED: the FM-1 turns to that page (PAGE 16)
+    if (!this.ready || this.busy) return;
+    const b = await link.ask(16, [p]);
+    if (b) this.page(b[0]);
+  },
   // Drag up/down or use the wheel. Shift makes a drag five times finer.
   dialInput(svg, d) {
     const {id, min, max} = d;
@@ -645,20 +764,93 @@ const ui = {
       this.run(refresh);
     }
   },
+  // the right click on a preset: what can be done with that slot
+  menu(x, y, p) {
+    document.querySelector('.menu')?.remove();
+    if (!this.ready || this.busy) return;
+    const m = document.createElement('div'), n = p.slot + 1;
+    m.className = 'menu';
+    m.setAttribute('role', 'menu');
+    const items = p.used
+      ? [['load', 'Load'], ['rename', 'Rename…'], ['save', 'Save the current sound here'], '-', ['down', 'Download (.atek)'], ['up', 'Replace from a file…'], '-', ['erase', 'Erase', 1]]
+      : [['save', 'Save the current sound here'], ['up', 'Load a file here…']];
+    m.innerHTML = `<div class="mt">${String(n).padStart(2, '0')} ${p.used ? '' : 'EMPTY'}</div>`;
+    if (p.used) m.querySelector('.mt').append(p.name);
+    for (const it of items) {
+      if (it === '-') { m.append(document.createElement('hr')); continue; }
+      const b = document.createElement('button');
+      b.textContent = it[1];
+      b.setAttribute('role', 'menuitem');
+      if (it[2]) b.className = 'danger';
+      b.addEventListener('click', () => {
+        m.remove();
+        if (it[0] === 'rename') {
+          const row = [...document.querySelectorAll('#slots .slot')][p.slot];
+          return this.rename(row.querySelector('.name'), p);
+        }
+        this.run(() => act(it[0], p));
+      });
+      m.append(b);
+    }
+    document.body.append(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.min(x, innerWidth - r.width - 8) + 'px';
+    m.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
+    m.querySelector('button').focus();
+    const close = (e) => { if (!m.contains(e.target) || e.key === 'Escape') { m.remove(); removeEventListener('pointerdown', close, true); removeEventListener('keydown', close, true); } };
+    addEventListener('pointerdown', close, true);
+    addEventListener('keydown', close, true);
+  },
+  // a preset's name edited where it is shown (the list, or the display): Enter or leaving keeps it, Esc does not
+  rename(host, p) {
+    if (!this.ready || this.busy || !p?.used || host.querySelector('input')) return;
+    // a button (the name in the list loads the preset) is swapped whole for the field, so Enter does not press it
+    const swap = host.tagName === 'BUTTON', keep = host.innerHTML, inp = document.createElement('input');
+    inp.className = 'rename';
+    inp.maxLength = 14;
+    inp.value = p.name;
+    inp.setAttribute('aria-label', `New name for preset ${p.slot + 1}`);
+    if (swap) host.replaceWith(inp);
+    else host.replaceChildren(inp);
+    inp.focus();
+    inp.select();
+    let done = false;
+    const end = async (save) => {
+      if (done) return;
+      done = true;
+      const name = inp.value.trim().toUpperCase().replace(/[^A-Z0-9 -]/g, '');
+      if (swap) inp.replaceWith(host);
+      else host.innerHTML = keep;
+      if (!save || !name || name === p.name) return this.screen();
+      await this.run(async () => {
+        const rc = await slotCmd(26, p.slot, Array.from(name, (c) => c.charCodeAt(0)));
+        await refresh();
+        if (rc) throw new Error(`Rename ${p.slot + 1} · ${rc}`);
+        this.log(`Renamed ${p.slot + 1} · ${name}`);
+      });
+    };
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); end(true); }
+      if (e.key === 'Escape') { e.preventDefault(); end(false); }
+      e.stopPropagation();
+    });
+    inp.addEventListener('blur', () => end(true));
+  },
   slots() {
     const box = $('#slots');
     box.innerHTML = '';
     dev.presets.forEach((p) => {
       const el = document.createElement('div');
       el.className = 'slot' + (p.used ? '' : ' empty') + (dev.dump && dev.dump.preset === p.slot + 1 ? ' cur' : '');
-      el.innerHTML = `<div class="top"><span class="n">${p.slot + 1}</span>${p.used ? '<button class="name" data-a="load"></button>' : '<span class="name">empty</span>'}</div>
-        <div class="acts">${p.used ? '<button class="btn" data-a="load">Load</button>' : ''}
-        <button class="btn" data-a="save">Save here</button>
-        ${p.used ? '<button class="btn" data-a="down">Download</button>' : ''}
-        <button class="btn" data-a="up">Upload…</button>
-        ${p.used ? '<button class="btn danger" data-a="erase">Erase</button>' : ''}</div>`;
+      el.innerHTML = `<span class="n">${String(p.slot + 1).padStart(2, '0')}</span>${p.used ? '<button class="name" data-a="load"></button>' : '<span class="name">- EMPTY -</span>'}
+        <div class="acts"><button class="btn" data-a="save" title="Save the sound here">SAVE</button>
+        ${p.used ? '<button class="btn" data-a="down" title="Download as a file">⤓</button>' : ''}
+        <button class="btn" data-a="up" title="Upload a file here">⤒</button>
+        ${p.used ? '<button class="btn danger" data-a="erase" title="Erase">✕</button>' : ''}</div>`;
       if (p.used) el.querySelector('.name').textContent = p.name;
       el.querySelectorAll('[data-a]').forEach((btn) => btn.addEventListener('click', () => this.run(() => act(btn.dataset.a, p))));
+      el.addEventListener('contextmenu', (e) => { e.preventDefault(); this.menu(e.clientX, e.clientY, p); });
+      if (p.used) el.querySelector('.name').addEventListener('dblclick', (e) => { e.preventDefault(); this.rename(el.querySelector('.name'), p); });
       box.append(el);
     });
     this.actions();
@@ -682,20 +874,19 @@ async function readPattern() {
     mask: b[9] | b[10] << 7, steps };
 }
 const seqUi = {
-  // a button row: PLAY, GENERATE, the three MUTATEs, UNDO, LOCK (both tabs have one)
+  // a button row: PLAY, GEN, the three MUTATEs, UNDO, LOCK (both tabs have one)
   keys(id) {
-    const el = document.createElement('div');
+    const el = document.createElement('div'), kb = (k, label, title = '') =>
+      `<div class="kb"><button class="key" data-k="${k}" aria-label="${title || label}" title="${title}"></button><span>${label}</span></div>`;
     el.className = 'keys';
     el.id = id;
-    el.innerHTML = `<div class="keyset"><span>Run</span><div><button class="key play wide" data-k="play">PLAY</button></div></div>
-      <div class="keyset"><span>Pattern</span><div><button class="key wide" data-k="gen">GENERATE</button><button class="key" data-k="lock" title="Lock: GENERATE mutates the whole pattern instead of a new one">LOCK</button></div></div>
-      <div class="keyset"><span>Mutate the page</span><div><button class="key" data-k="m1">TIME</button><button class="key" data-k="m2">PITCH</button><button class="key" data-k="m3">ACCENTS</button></div></div>
-      <div class="keyset"><span>&nbsp;</span><div><button class="key" data-k="undo">UNDO</button></div></div>`;
+    el.innerHTML = kb('play', 'PLAY') + '<i class="sep"></i>' + kb('gen', 'GEN', 'Generate a new pattern') + kb('lock', 'LOCK', 'Lock: GEN mutates the whole pattern instead of a new one')
+      + '<i class="sep"></i>' + kb('m1', 'TIME') + kb('m2', 'PITCH') + kb('m3', 'ACC') + '<i class="sep"></i>' + kb('undo', 'UNDO');
     el.querySelectorAll('[data-k]').forEach((k) => k.addEventListener('click', () => this.key(k.dataset.k)));
     return el;
   },
   async key(k) {
-    if (!ui.ready || !seq.ok) return;
+    if (!ui.ready || ui.busy || !seq.ok) return;
     if (k === 'play') {
       const b = await link.ask(15, [seq.running ? 0 : 1]);
       if (b) seq.running = b[0];
@@ -704,8 +895,14 @@ const seqUi = {
       if (b) seq.locked = b[1];
     } else {
       const op = { gen: 0, m1: 1, m2: 2, m3: 3, undo: 4 }[k];
-      await link.ask(14, [op, seq.page]);
-      if (k === 'gen' && seq.running) ui.log('GENERATE: the new pattern comes in at the next bar');
+      const b = await link.ask(14, [op, seq.page], 400, 1);   // a second GEN, MUTATE or UNDO would change the pattern again
+      if (!ui.ready) return;
+      if (!b) {
+        ui.log('No confirmation from the sequencer', true);
+        await this.read();
+      } else if (k === 'gen' && seq.running) {
+        ui.log('GEN · new pattern', false, 'NEXT BAR');
+      }
     }
     this.draw();
   },
@@ -717,7 +914,6 @@ const seqUi = {
         const p = await readPattern();
         if (!p) break;
         Object.assign(seq, p, { ok: true });
-        if (seq.page * 16 >= seq.len) seq.page = 0;
       } while (seq.again && link.out);
     })();
     await seq.reading;
@@ -727,6 +923,7 @@ const seqUi = {
   pushed(b) {                                    // STEP: the step playing, running, the pattern's version
     if (b.length < 3 || !seq.ok) return;
     const moved = b[0] !== seq.step || b[1] !== seq.running;
+    if (b[0] !== seq.step) ride.stepAt = performance.now();
     seq.step = b[0];
     seq.running = b[1];
     if (b[2] !== seq.ver) this.read();
@@ -735,7 +932,7 @@ const seqUi = {
   // a step on the sheet: where the note is
   pitch(s) { const n = seq.root + s.semi; return { pc: ((n % 12) + 12) % 12, oct: Math.floor(n / 12) }; },
   async set(i, st, semi, acc, sld) {
-    if (!ui.ready || !seq.ok || i >= seq.len) return;
+    if (!ui.ready || ui.busy || !seq.ok || i >= 64) return;
     semi = Math.max(-24, Math.min(35, semi));
     if (st === 2) semi = seq.steps[i - 1]?.semi ?? semi;
     seq.steps[i] = { st, semi, acc: st === 1 ? acc : 0, sld: st === 1 ? sld : 0 };   // at once on the page
@@ -743,32 +940,69 @@ const seqUi = {
     const b = await link.ask(12, [i, st, semi + 24, acc ? 1 : 0, sld ? 1 : 0]);
     if (!b || b[1] !== 0) { ui.log(`Step ${i + 1} was not set`, true); this.read(); }
   },
-  click(i, row) {
+  // what a click on (step i, row) makes of that step: the new step, or null for nothing
+  target(i, row) {
     const s = seq.steps[i], { pc, oct } = this.pitch(s), prevGate = i > 0 && seq.steps[i - 1].st > 0;
     if (row < 12) {                              // a pitch: put the note there, or take it away
-      if (s.st === 1 && pc === row) return this.set(i, 0, s.semi, 0, 0);
+      if (s.st === 1 && pc === row) return { st: 0, semi: s.semi, acc: 0, sld: 0 };
       const o = s.st === 0 ? 0 : oct;
-      return this.set(i, 1, row + 12 * o - seq.root, s.st === 1 && s.acc, s.st === 1 && s.sld);
+      return { st: 1, semi: row + 12 * o - seq.root, acc: s.st === 1 && s.acc, sld: s.st === 1 && s.sld };
     }
     if (row === 12 || row === 13) {              // UP / DOWN: 0 -> 1 -> 2 -> 0 octaves
-      if (s.st !== 1) return;
+      if (s.st !== 1) return null;
       const dir = row === 12 ? 1 : -1, cur = oct * dir > 0 ? Math.abs(oct) : 0, next = (cur + 1) % 3;
-      return this.set(i, 1, pc + 12 * dir * next - seq.root, s.acc, s.sld);
+      return { st: 1, semi: pc + 12 * dir * next - seq.root, acc: s.acc, sld: s.sld };
     }
     if (row === 14) {                            // TIME: rest -> note -> tie -> rest
       const next = s.st === 0 ? 1 : s.st === 1 && prevGate ? 2 : 0;
-      return this.set(i, next, s.semi, s.acc, s.sld);
+      return { st: next, semi: s.semi, acc: s.acc, sld: s.sld };
     }
-    if (s.st !== 1) return;
-    if (row === 15) return this.set(i, 1, s.semi, !s.acc, s.sld);
-    return this.set(i, 1, s.semi, s.acc, !s.sld);
+    if (s.st !== 1) return null;
+    return row === 15 ? { st: 1, semi: s.semi, acc: !s.acc, sld: s.sld } : { st: 1, semi: s.semi, acc: s.acc, sld: !s.sld };
+  },
+  // a drag goes on doing what the first click did, on every step it passes: notes on the row under the pointer (or
+  // rests, when the first click took a note away), the same octave, the same TIME, accent or slide
+  paintStart(i, row) {
+    if (!ui.ready || ui.busy || !seq.ok || i >= 64) return;
+    const t = this.target(i, row);
+    if (!t) return;
+    const { oct } = this.pitch(t);
+    this.paint = { row, erase: row < 12 && t.st === 0, oct: row === 12 || row === 13 ? oct : 0, t, done: new Set([i]) };
+    $('#sheet').classList.add('painting');
+    this.set(i, t.st, t.semi, t.acc, t.sld);
+  },
+  paintOver(i, row) {
+    const P = this.paint;
+    if (!P || P.done.has(i) || i >= 64) return;
+    const s = seq.steps[i], { pc } = this.pitch(s);
+    let t = null;
+    if (P.row < 12 && row < 12) {
+      if (P.erase) t = s.st ? { st: 0, semi: s.semi, acc: 0, sld: 0 } : null;
+      else if (!(s.st === 1 && pc === row)) {
+        const o = s.st === 0 ? this.pitch(P.t).oct : this.pitch(s).oct;
+        t = { st: 1, semi: row + 12 * o - seq.root, acc: s.st === 1 && s.acc, sld: s.st === 1 && s.sld };
+      }
+    } else if ((P.row === 12 || P.row === 13) && s.st === 1) t = { st: 1, semi: pc + 12 * P.oct - seq.root, acc: s.acc, sld: s.sld };
+    else if (P.row === 14) {
+      const st = P.t.st === 2 && !(i > 0 && seq.steps[i - 1].st > 0) ? 1 : P.t.st;
+      if (st !== s.st) t = { st, semi: s.semi, acc: s.acc, sld: s.sld };
+    } else if (P.row === 15 && s.st === 1 && !!s.acc !== !!P.t.acc) t = { st: 1, semi: s.semi, acc: P.t.acc, sld: s.sld };
+    else if (P.row === 16 && s.st === 1 && !!s.sld !== !!P.t.sld) t = { st: 1, semi: s.semi, acc: s.acc, sld: P.t.sld };
+    P.done.add(i);
+    if (t) this.set(i, t.st, t.semi, t.acc, t.sld);
+  },
+  paintEnd() { this.paint = null; $('#sheet').classList.remove('painting'); },
+  click(i, row) {
+    const t = this.target(i, row);
+    if (t) this.set(i, t.st, t.semi, t.acc, t.sld);
   },
   draw() {
+    const editable = ui.ready && !ui.busy && seq.ok;
     document.querySelectorAll('[data-k]').forEach((k) => {
-      k.disabled = !ui.ready || !seq.ok || (k.dataset.k === 'undo' && !seq.undo);
+      k.disabled = !editable || (k.dataset.k === 'undo' && !seq.undo);
       k.classList.toggle('lit', (k.dataset.k === 'play' && !!seq.running) || (k.dataset.k === 'lock' && !!seq.locked));
-      if (k.dataset.k === 'play') k.textContent = seq.running ? 'STOP' : 'PLAY';
-      if (/^m\d$/.test(k.dataset.k)) k.title = `Mutate steps ${seq.page * 16 + 1}–${seq.page * 16 + 16}`;
+      if (k.dataset.k === 'play') k.nextElementSibling.textContent = seq.running ? 'STOP' : 'PLAY';
+      if (/^m\d$/.test(k.dataset.k)) k.title = k.ariaLabel = `Mutate the ${['', 'time', 'pitch', 'accents'][k.dataset.k[1]]} of steps ${seq.page * 16 + 1}–${seq.page * 16 + 16}`;
     });
     if (!seq.ok) {
       $('#sheet').innerHTML = '';
@@ -781,12 +1015,12 @@ const seqUi = {
     over.innerHTML = '';
     for (let pg = 0; pg < 4; pg++) {
       const b = document.createElement('button');
-      b.className = 'opage' + (pg === seq.page ? ' cur' : '');
-      b.disabled = pg * 16 >= seq.len;
+      b.className = 'opage' + (pg === seq.page ? ' cur' : '') + (pg * 16 >= seq.len ? ' past' : '');
+      b.title = pg * 16 >= seq.len ? `Past the pattern's ${seq.len} steps: it plays when STEPS reaches it` : '';
       b.innerHTML = `<span class="t"><span>${pg * 16 + 1}–${pg * 16 + 16}</span></span>`;
       for (let n = 0; n < 16; n++) {
         const i = pg * 16 + n, s = seq.steps[i], c = document.createElement('i');
-        c.className = i >= seq.len ? 'off' : s.st === 2 ? 'tie' : s.st === 1 ? (s.acc ? 'acc' : 'on') : '';
+        c.className = (s.st === 2 ? 'tie' : s.st === 1 ? (s.acc ? 'acc' : 'on') : '') + (i >= seq.len ? ' past' : '');
         c.dataset.i = i;
         b.append(c);
       }
@@ -796,7 +1030,7 @@ const seqUi = {
     // the sheet
     const sh = $('#sheet'), base = seq.page * 16, black = [1, 3, 6, 8, 10];
     sh.innerHTML = '<div></div>';
-    for (let n = 0; n < 16; n++) sh.insertAdjacentHTML('beforeend', `<div class="hd${n % 4 ? '' : ' beat'}" data-h="${base + n}">${base + n + 1}</div>`);
+    for (let n = 0; n < 16; n++) sh.insertAdjacentHTML('beforeend', `<div class="hd${n % 4 ? '' : ' beat'}${base + n >= seq.len ? ' past' : ''}" data-h="${base + n}">${base + n + 1}</div>`);
     const rows = [];
     for (let r = 11; r >= 0; r--) rows.push(r);
     rows.push(12, 13, 14, 15, 16);
@@ -805,38 +1039,49 @@ const seqUi = {
       const lab = document.createElement('div'), inScale = r < 12 && (seq.mask >> (((r - seq.root) % 12 + 12) % 12) & 1);
       lab.className = 'rl' + (r < 12 ? (black.includes(r) ? ' bk' : ' wk') + (r === seq.root ? ' root' : '') : '');
       lab.textContent = r < 12 ? NOTE[r] : LANE[r];
-      if (r === 12) lab.style.marginTop = '8px';
+      if (r === 12) lab.style.marginTop = '6px';
       sh.append(lab);
       for (let n = 0; n < 16; n++) {
         const i = base + n, s = seq.steps[i], c = document.createElement('button'), { pc, oct } = this.pitch(s);
         let cls = 'c' + (r >= 12 ? ' lane' : black.includes(r) ? ' bk' : '') + (r < 12 && !inScale ? ' out' : '') + (n % 4 ? '' : ' col4') + (r === 12 ? ' gap' : '');
-        if (i < seq.len) {
+        if (i >= seq.len) cls += ' past';
+        {
           if (r < 12 && s.st > 0 && pc === r) cls += ' note' + (s.st === 2 ? ' tie' : s.acc ? ' acc' : '');
           if (r === 12 && s.st > 0 && oct > 0) cls += ` up${Math.min(oct, 2)}`;
           if (r === 13 && s.st > 0 && oct < 0) cls += ` dn${Math.min(-oct, 2)}`;
           if (r === 14 && s.st) cls += s.st === 2 ? ' ttie' : ' ton';
           if (r === 15 && s.st === 1 && s.acc) cls += ' aon';
-          if (r === 16 && s.st === 1 && s.sld) cls += ' son' + (seq.steps[(i + 1) % seq.len].st === 1 ? '' : ' dead');
+          if (r === 16 && s.st === 1 && s.sld) cls += ' son' + (seq.steps[i + 1 < seq.len || i >= seq.len ? (i + 1) % 64 : 0].st === 1 ? '' : ' dead');
           if (r === 14) c.textContent = s.st === 2 ? 'TIE' : s.st ? '' : '';
           if (r === 12 && s.st > 0 && oct > 0) c.textContent = '+' + oct;
           if (r === 13 && s.st > 0 && oct < 0) c.textContent = String(oct);
-        } else c.disabled = true;
+        }
+        c.disabled = !editable;
         c.className = cls;
         c.dataset.i = i;
         c.setAttribute('aria-label', `Step ${i + 1}, ${r < 12 ? NOTE[r] : LANE[r]}`);
-        c.addEventListener('click', () => this.click(i, r));
+        c.dataset.r = r;
+        c.addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); this.paintStart(i, r); } });
+        c.addEventListener('click', (e) => {
+          if (e.detail !== 0 || !editable) return;
+          const t = this.target(i, r);
+          if (t) this.set(i, t.st, t.semi, t.acc, t.sld);
+        });
         sh.append(c);
       }
     }
     const pName = NOTE[seq.root];
-    $('#seqnote').textContent = `${seq.len} steps · root ${pName} · ${dev.desc[13]?.list[seq.scale] || ''} scale. Click a row to put the note there; again to take it away. Grey rows are out of the scale: a note there turns the scale chromatic, as on the FM-1.`;
+    $('#seqnote').textContent = (seq.page * 16 + 16 > seq.len ? `Steps past ${seq.len} are dimmed: they play when STEPS reaches them. ` : '') + `${seq.len} steps · root ${pName} · ${dev.desc[13]?.list[seq.scale] || ''} scale. Click a row to put the note there; again to take it away. Grey rows are out of the scale: a note there turns the scale chromatic, as on the FM-1.`;
     this.playhead();
   },
   playhead() {
     document.querySelectorAll('#sheet .play, #over .play, #sheet .play-h').forEach((e) => e.classList.remove('play', 'play-h'));
-    document.querySelectorAll('[data-k="play"]').forEach((k) => { k.classList.toggle('lit', !!seq.running); k.textContent = seq.running ? 'STOP' : 'PLAY'; });
+    document.querySelectorAll('[data-k="play"]').forEach((k) => {
+      k.classList.toggle('lit', !!seq.running);
+      k.ariaLabel = k.nextElementSibling.textContent = seq.running ? 'STOP' : 'PLAY';
+    });
     if (!seq.running) return;
-    document.querySelectorAll(`#sheet .c[data-i="${seq.step}"], #over i[data-i="${seq.step}"]`).forEach((e) => e.classList.add('play'));
+    document.querySelectorAll(`#over i[data-i="${seq.step}"]`).forEach((e) => e.classList.add('play'));
     document.querySelector(`#sheet .hd[data-h="${seq.step}"]`)?.classList.add('play-h');
   },
 };
@@ -897,6 +1142,10 @@ function fileRecord(entry) {
 async function act(a, p) {
   const n = p.slot + 1;
   let rc;
+  if (a === 'rename') {
+    const row = [...document.querySelectorAll('#slots .slot')][p.slot];
+    return ui.rename(row.querySelector('.name'), p);
+  }
   if (a === 'load') {
     rc = await slotCmd(23, p.slot);
     if (rc) throw new Error(`Load ${n} · ${rc}`);
@@ -1021,6 +1270,8 @@ async function connect() {
     ui.ready = true;
     ui.status(`Connected · ATEK303 ${info.version}`, 'ok');
     $('#intro').hidden = true;
+    $('#device').hidden = false;
+    ride.show(ride.on);
     $('#connect').textContent = 'Reconnect';
     ui.tab($('.tab[aria-selected="true"]').dataset.tab);
     if (ui.reloadPending) ui.reload();
@@ -1046,12 +1297,451 @@ async function connect() {
 document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => ui.tab(t.dataset.tab)));
 $('#connect').addEventListener('click', connect);
 $('#connect2').addEventListener('click', connect);
-$('#keys2').replaceWith(seqUi.keys('keys2'));
+$('#keys').replaceWith(seqUi.keys('keys'));
+addEventListener('pointermove', (e) => {
+  if (!seqUi.paint) return;
+  const c = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#sheet .c');
+  if (c && !c.disabled) seqUi.paintOver(+c.dataset.i, +c.dataset.r);
+});
+addEventListener('pointerup', () => seqUi.paintEnd());
+addEventListener('pointercancel', () => seqUi.paintEnd());
+// the colour: the VCV modules' palette (UZZ-VCV-RACK src/ui/Palette.hpp), remembered in this browser
+const PALETTE = [['Blue', '#2C7FFF'], ['Orange', '#FD9A00'], ['Green', '#24B979'], ['Purple', '#C084FC'], ['Cyan', '#22D3EE'], ['Rose', '#FB7185']];
+function setColor(i) {
+  const [name, hex] = PALETTE[i] || PALETTE[0], c = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+  const mix = (f, t) => '#' + c.map((v) => Math.round(v + (t - v) * f).toString(16).padStart(2, '0')).join('');
+  const r = document.documentElement.style;
+  r.setProperty('--acc', hex);
+  r.setProperty('--hi', mix(1 / 3, 255));                   // displayBlue(): a third of the way to white
+  r.setProperty('--acc-dim', mix(0.45, 0));
+  document.querySelectorAll('.dot').forEach((d, k) => d.setAttribute('aria-pressed', k === i));
+  try { localStorage.setItem('atek303-editor-colour', String(i)); } catch { /* no storage: this visit only */ }
+  return name;
+}
+PALETTE.forEach(([name, hex], i) => {
+  const d = document.createElement('button');
+  d.className = 'dot';
+  d.style.background = hex;
+  d.title = d.ariaLabel = name;
+  d.addEventListener('click', () => setColor(i));
+  $('#colors').append(d);
+});
+{
+  let i = 0;
+  try { i = +localStorage.getItem('atek303-editor-colour') || 0; } catch { /* default */ }
+  setColor(i);
+}
+$('#lcdPreset').addEventListener('dblclick', (e) => {
+  e.preventDefault();
+  const n = dev.dump?.preset, p = n && dev.presets[n - 1];
+  if (p?.used) ui.rename($('#lcdPreset'), p);
+});
+$('#lcdPreset').title = 'Double-click to rename the preset';
 $('#prev').addEventListener('click', () => ui.run(() => ui.step(-1)));
 $('#next').addEventListener('click', () => ui.run(() => ui.step(1)));
 $('#bankdown').addEventListener('click', () => ui.run(bankDown));
 $('#bankup').addEventListener('click', () => ui.run(bankUp));
 window.atek = { link, dev, ui, connect, act, presetGet, presetPut };   // (for testing from the console)
+
+// ---- the ride: the FM-1's scene (app/app.c "the ride", draw_ride_at), drawn here in the display. The same 12 biomes,
+// the rider pedalling at the FM-1's tempo while it plays, and the road's dashes as the pattern, the step playing under
+// the bike. 80 px high like the FM-1's band, as wide as the display needs (the FM-1's is 240), scaled up crisp. ----
+const ride = { beats: 0, last: 0, drawn: 0, raf: 0, stepAt: 0, W: 300, on: false };
+{
+  const H = 80, GY = 70, BIOME_LEN = 400, NB = 12, ROUND = NB * BIOME_LEN / (0.2 * 32);
+  const BI = { MOUNTAIN: 0, TAIGA: 1, TUNDRA: 2, FOREST: 3, PRAIRIE: 4, MEDIT: 5, DESERT: 6, SAVANNA: 7, JUNGLE: 8, RIVER: 9, BEACH: 10, CITY: 11 };
+  const hex = (r, g, b) => '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
+  const SKY_L = [[0x1C, 0x3A, 0xA8], [0x4A, 0x78, 0xA8], [0x0C, 0x18, 0x38], [0x6A, 0xA8, 0xD8], [0x58, 0xB0, 0xF0], [0x2E, 0x8C, 0xE0],
+    [0xE8, 0x7A, 0x34], [0xF0, 0x6A, 0x28], [0x3A, 0x9A, 0xA0], [0x6C, 0xC0, 0xF0], [0x34, 0xA8, 0xE6], [0x24, 0x0E, 0x48]];
+  const SKY_R = [[0xC8, 0x24, 0x3A], [0xB8, 0xD0, 0xE0], [0x1E, 0x40, 0x60], [0xF0, 0xC0, 0x80], [0xC8, 0xE8, 0xFF], [0xFF, 0xE6, 0xA0],
+    [0xFF, 0xD2, 0x6E], [0xFF, 0xC0, 0x40], [0xB4, 0xE0, 0xA0], [0xD8, 0xF0, 0xFF], [0xA4, 0xE4, 0xFF], [0xC8, 0x2A, 0x8C]];
+  const NIGHT = [1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+  const YEL = '#FFD82A', SNOW = '#F0F4FF', ROAD = '#26282E', INK = '#101014', BIKE = '#101014', GRAY = '#9AA2B5';
+  const REST = '#34373E', CYAN = '#22D3EE', TRUNK = '#7A502E';
+  let ctx = null;
+  const frac = (v) => v - Math.floor(v);
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const mix = (a, b, t) => { t = clamp01(t); return hex(...a.map((v, i) => Math.round(v + (b[i] - v) * t))); };
+  const R = (x, y, w, h, c) => { if (w > 0 && h > 0) { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); } };
+  const P = (x, y, c) => R(x, y, 1, 1, c);
+  const rr = (v) => (v < 0 ? Math.ceil(v - 0.5) : Math.floor(v + 0.5));
+  const hash = (n) => { let h = Math.imul(n | 0, 2654435761) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D) >>> 0; h ^= h >>> 12; return h >>> 0; };
+  const biomeAt = (u, len) => { const i = Math.floor(u / len); return ((i % NB) + NB) % NB; };
+  const hill = (u, p1, p2) => { let a = frac(u / p1), b = frac(u / p2); a = a < 0.5 ? a * 2 : 2 - a * 2; b = b < 0.5 ? b * 2 : 2 - b * 2; return a * 0.65 + b * 0.35; };
+  const disc = (cx, cy, r, c) => {
+    if (r < 1) return P(rr(cx - 0.5), rr(cy - 0.5), c);
+    for (let y = rr(cy - r); y < rr(cy + r); y++) {
+      const dy = y + 0.5 - cy, h2 = r * r - dy * dy;
+      if (h2 <= 0) continue;
+      const hw = Math.sqrt(h2), xa = rr(cx - hw);
+      R(xa, y, rr(cx + hw) - xa, 1, c);
+    }
+  };
+  const ring = (cx, cy, r, w, c) => {
+    const ro = r + w / 2, ri = r - w / 2;
+    for (let y = rr(cy - ro); y < rr(cy + ro); y++) {
+      const dy = y + 0.5 - cy, o2 = ro * ro - dy * dy, i2 = ri * ri - dy * dy;
+      if (o2 <= 0) continue;
+      const ho = Math.sqrt(o2);
+      if (i2 <= 0) { R(rr(cx - ho), y, rr(cx + ho) - rr(cx - ho), 1, c); continue; }
+      const hi = Math.sqrt(i2);
+      R(rr(cx - ho), y, rr(cx - hi) - rr(cx - ho), 1, c);
+      R(rr(cx + hi), y, rr(cx + ho) - rr(cx + hi), 1, c);
+    }
+  };
+  const stroke = (x0, y0, x1, y1, w, c) => {           // Bresenham, a t x t square a step
+    let ax = rr(x0), ay = rr(y0);
+    const bx = rr(x1), by = rr(y1), t = Math.max(1, rr(w)), o = t >> 1;
+    const dx = Math.abs(bx - ax), dy = -Math.abs(by - ay), sx = ax < bx ? 1 : -1, sy = ay < by ? 1 : -1;
+    let err = dx + dy, guard = 600;
+    ctx.fillStyle = c;
+    while (guard--) {
+      ctx.fillRect(ax - o, ay - o, t, t);
+      if (ax === bx && ay === by) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; ax += sx; }
+      if (e2 <= dx) { err += dx; ay += sy; }
+    }
+  };
+  const leg = (hx, hy, fx, fy, l, w, c) => {
+    const dx = fx - hx, dy = fy - hy;
+    let d = Math.min(Math.hypot(dx, dy), 2 * l - 0.01);
+    const a = Math.sqrt(l * l - d * d * 0.25) / (d > 0 ? d : 1);
+    let kx = hx + dx * 0.5 + dy * a, ky = hy + dy * 0.5 - dx * a;
+    if (kx < hx + dx * 0.5) { kx = hx + dx * 0.5 - dy * a; ky = hy + dy * 0.5 + dx * a; }
+    stroke(hx, hy, kx, ky, w, c);
+    stroke(kx, ky, fx, fy, w, c);
+  };
+
+  // the scene, W x 80, the bike at bx
+  ride.draw = function draw(cv) {
+    ctx = cv.getContext('2d');
+    const W = cv.width, bx = Math.round(W * 0.47), sxs = W / 240, beats = ride.beats;
+    const s = beats * 32, crank = beats * Math.PI, sf = s * 0.2, sn = s * 0.5, lenn = BIOME_LEN * 2.5;
+    // the sky: the biome at the centre, blended into it as it arrives
+    const f = (W / 2 + sf) / BIOME_LEN, bl = clamp01(frac(f) / 0.15), b = biomeAt(W / 2 + sf, BIOME_LEN), pb = (b + NB - 1) % NB;
+    const sl = SKY_L[pb].map((v, i) => v + (SKY_L[b][i] - v) * bl), sr = SKY_R[pb].map((v, i) => v + (SKY_R[b][i] - v) * bl);
+    const skyB = bl < 0.5 ? pb : b;
+    for (let x = 0; x < W; x++) R(x, 0, 1, H, mix(sl, sr, (x - W * 0.4) / (W * 0.21)));
+    if (NIGHT[skyB]) {
+      const SX = [48, 70, 12, 88, 60, 34, 100], SY = [8, 20, 30, 10, 34, 24, 28];
+      for (let k = 0; k < 7; k++) if (frac(beats * 0.25 + k * 0.37) < 0.8) disc(SX[k], SY[k], 0.9, SNOW);
+      disc(22, 15, 9, YEL);
+      disc(26.5, 12.5, 8, mix(sl, sl, 0));
+    }
+    if (skyB === BI.TUNDRA) {                          // the northern lights
+      const x0 = 40 * sxs, x1 = 190 * sxs;
+      for (let x = Math.round(x0); x < x1; x++) {
+        const c = 12 + 5 * Math.sin(x * 0.05 + beats * 0.4) + 2 * Math.sin(x * 0.13 - beats * 0.7);
+        const e = clamp01((x - x0) / 30) * clamp01((x1 - x) / 30);
+        for (let y = 0; y < 16; y++) {
+          ctx.globalAlpha = e * (1 - y / 16) * 170 / 255;
+          P(x, Math.trunc(c) + y, y < 4 ? '#9AFFC8' : '#3CE08A');
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    const sunX = W - 28;                               // the sun: an acid smiley, its rays turning
+    for (let k = 0; k < 10; k++) {
+      const a = k * 0.62831853 + beats * 0.2;
+      stroke(sunX + 12 * Math.cos(a), 17 + 12 * Math.sin(a), sunX + 16 * Math.cos(a), 17 + 16 * Math.sin(a), 1.6, YEL);
+    }
+    disc(sunX, 17, 9.5, YEL);
+    disc(sunX - 3, 14.5, 1.2, INK);
+    disc(sunX + 3, 14.5, 1.2, INK);
+    for (let k = 0; k <= 8; k++) { const a = 0.45 + k * 0.28; disc(sunX + 5.5 * Math.cos(a), 17 + 5.5 * Math.sin(a), 0.8, INK); }
+
+    for (let x = 0; x < W; x++) {                     // the far layer (a fifth of the road's speed)
+      const u = x + sf, ux = Math.trunc(u);
+      let top, cell, h;
+      switch (biomeAt(u, BIOME_LEN)) {
+        case BI.MOUNTAIN:
+          top = Math.trunc(54 - 40 * hill(u, 97, 41));
+          R(x, top, 1, H - top, '#3A8C52');
+          if (top < 30) R(x, top, 1, Math.trunc((30 - top) / 2) + 2, SNOW);
+          break;
+        case BI.TAIGA:
+          top = Math.trunc(40 + 6 * Math.sin(u * 0.02) + 9 * hill(u, 9, 13));
+          R(x, top, 1, H - top, '#1E4A3E');
+          break;
+        case BI.TUNDRA:
+          top = Math.trunc(50 + 3 * Math.sin(u * 0.03) + 2 * Math.sin(u * 0.07));
+          R(x, top, 1, H - top, '#B8C8DC');
+          break;
+        case BI.FOREST: {
+          const AUT = ['#E06A1E', '#C83422', '#F0B02A', '#9A5A1E'];
+          cell = Math.trunc(ux / 11) - (u < 0 ? 1 : 0);
+          h = hash(cell);
+          const ff = frac(u / 11) - 0.5;
+          top = 38 + (h % 7) + Math.trunc(28 * ff * ff);
+          R(x, top, 1, H - top, AUT[(h >>> 8) & 3]);
+          break;
+        }
+        case BI.PRAIRIE:
+          top = Math.trunc(50 + 4 * Math.sin(u * 0.02));
+          R(x, top, 1, H - top, '#8CC060');
+          break;
+        case BI.MEDIT:
+          top = Math.trunc(52 - 14 * hill(u, 151, 67));
+          R(x, top, 1, H - top, '#7A964E');
+          cell = Math.trunc(ux / 30) - (u < 0 ? 1 : 0);
+          h = hash(cell * 5 + 1);
+          if ((h & 3) === 0) {
+            const cx = ux - cell * 30;
+            if (cx >= 10 && cx < 18) { R(x, top - 6, 1, 6, '#F4F0E6'); R(x, top - 8, 1, 2, '#C05A34'); }
+          }
+          break;
+        case BI.DESERT: {
+          const hh = hill(u, 131, 57);
+          top = Math.trunc(56 - 26 * (hh > 0.6 ? 1 : hh / 0.6));
+          R(x, top, 1, H - top, '#B85C3A');
+          R(x, top + 5, 1, 3, '#94442C');
+          break;
+        }
+        case BI.SAVANNA:
+          top = Math.trunc(52 - 8 * clamp01(1 - frac(u / 190) * 4) * Math.sin(frac(u / 190) * 12.566));
+          R(x, top, 1, H - top, '#A88848');
+          break;
+        case BI.JUNGLE: {
+          cell = Math.trunc(ux / 13) - (u < 0 ? 1 : 0);
+          h = hash(cell);
+          const ff = frac(u / 13) - 0.5;
+          top = 26 + (h % 10) + Math.trunc(32 * ff * ff);
+          R(x, top, 1, H - top, (h & 256) ? '#1E6A3A' : '#165630');
+          break;
+        }
+        case BI.RIVER:
+          top = Math.trunc(46 + 2 * Math.sin(u * 0.05) + 3 * hill(u, 7, 11));
+          R(x, top, 1, H - top, '#3A8A4A');
+          break;
+        case BI.BEACH:
+          top = 46;
+          R(x, top, 1, H - top, '#1E6EC8');
+          for (let y = top + 3; y < 60; y += 4) if ((hash(Math.trunc(ux / 6) * 31 + y + Math.trunc(beats * 2)) & 7) === 0) P(x, y, '#C8ECFF');
+          break;
+        default: {
+          cell = Math.trunc(ux / 14) - (u < 0 ? 1 : 0);
+          const cx = ux - cell * 14;
+          h = hash(cell);
+          top = 16 + (h % 30);
+          if (cx < 12) {
+            R(x, top, 1, H - top, '#2A1C46');
+            if ((cx & 3) === 2)
+              for (let y = top + 3; y < 62; y += 4) if ((hash(cell * 97 + y) & 3) === 0) R(x, y, 1, 2, (h & 16) ? '#FFD86A' : '#5DE8FF');
+          }
+        }
+      }
+    }
+    for (let x = 0; x < W; x++) {                     // the near layer (half the road's speed)
+      const u = x + sn, ux = Math.trunc(u), h = hash(ux);
+      let top;
+      switch (biomeAt(u, lenn)) {
+        case BI.MOUNTAIN:
+          top = Math.trunc(56 + 4 * Math.sin(u * 0.045) + 2.5 * Math.sin(u * 0.11));
+          R(x, top, 1, H - top, '#2EB04E');
+          if (((ux % 8) + 8) % 8 === 0) for (let y = top + 3; y < GY; y += 6) P(x, y, '#249040');
+          break;
+        case BI.TAIGA:
+        case BI.TUNDRA:
+          top = Math.trunc(60 + 2 * Math.sin(u * 0.04));
+          R(x, top, 1, H - top, '#ECF2FA');
+          if ((h & 15) === 0) R(x, top + 3 + ((h >>> 8) & 3), 2, 1, '#8A9888');
+          break;
+        case BI.FOREST:
+          top = Math.trunc(60 + 1.5 * Math.sin(u * 0.06));
+          R(x, top, 1, H - top, '#6A5A2E');
+          if ((h & 3) === 0) P(x, top + 2 + ((h >>> 4) & 7), (h & 64) ? '#E06A1E' : '#F0B02A');
+          break;
+        case BI.PRAIRIE:
+          top = 60;
+          R(x, top, 1, H - top, '#6CB040');
+          R(x, top - 1 - (h & 3), 1, 1 + (h & 3), '#6CB040');
+          if ((h & 31) === 0) P(x, top - 3, (h & 32) ? '#FFE040' : '#F05060');
+          break;
+        case BI.MEDIT:
+          top = 61;
+          R(x, top, 1, H - top, '#C8A86C');
+          if ((h & 7) === 0) R(x, top - 2, 1, 3, '#6A7A3E');
+          break;
+        case BI.DESERT:
+          top = Math.trunc(58 + 4 * Math.sin(u * 0.03) + 1.5 * Math.sin(u * 0.09));
+          R(x, top, 1, H - top, '#E8B872');
+          R(x, top, 1, 1, '#F6D69A');
+          break;
+        case BI.SAVANNA:
+          top = 60;
+          R(x, top, 1, H - top, '#D8A848');
+          R(x, top - 1 - (h & 3), 1, 1 + (h & 3), '#C89438');
+          break;
+        case BI.JUNGLE:
+          top = Math.trunc(57 + 2 * Math.sin(u * 0.08));
+          R(x, top, 1, H - top, '#2A8436');
+          if ((h & 7) === 0) R(x, top + 2 + ((h >>> 5) & 7), 2, 1, '#5AC04E');
+          break;
+        case BI.RIVER:
+          R(x, 58, 1, 10, '#3C8CD0');
+          if ((hash(Math.trunc(ux / 5) * 13 + Math.trunc(beats * 2)) & 7) === 0) R(x, 60 + (h & 3) * 2, 1, 1, '#C8ECFF');
+          R(x, 68, 1, 2, '#4AA040');
+          break;
+        case BI.BEACH:
+          top = Math.trunc(61 + 1.5 * Math.sin(u * 0.05 + beats));
+          R(x, top - 1, 1, 1, SNOW);
+          R(x, top, 1, H - top, '#F0DCA0');
+          break;
+        default:
+          R(x, 62, 1, H - 62, '#3A3C48');
+          if ((ux & 15) === 0) R(x, 62, 1, H - 62, '#2A2C36');
+      }
+    }
+    {                                                  // the near layer's things, a cell of 64 px
+      const c0 = Math.trunc(sn / 64) - 1, sw = 1.5 * Math.sin(beats * 1.5707963);
+      for (let c = c0; c <= c0 + Math.ceil(W / 64) + 1; c++) {
+        const h = hash(c * 7 + 3), ox = c * 64 + (h % 40), px = ox - sn;
+        if ((h & 0x300) === 0) continue;
+        switch (biomeAt(ox, lenn)) {
+          case BI.TAIGA:
+            stroke(px, 64, px, 58, 2, TRUNK);
+            for (let k = 0; k < 3; k++) {
+              const ty = 34 + k * 7, hw = 4 + k * 2.5;
+              for (let yy = 0; yy < 10; yy++) R(Math.trunc(px - hw * yy / 10), ty + yy, Math.trunc(2 * hw * yy / 10) + 1, 1, yy < 2 ? SNOW : '#1E5A3E');
+            }
+            break;
+          case BI.TUNDRA: disc(px, 61, 4, '#6A707A'); disc(px - 0.5, 58.5, 2.5, SNOW); break;
+          case BI.FOREST: {
+            const AUT = ['#E06A1E', '#C83422', '#F0B02A'];
+            stroke(px, 63, px, 46, 2.6, TRUNK);
+            disc(px, 42, 8, AUT[h % 3]); disc(px - 5, 46, 5, AUT[(h + 1) % 3]); disc(px + 5, 45, 5.5, AUT[h % 3]);
+            break;
+          }
+          case BI.PRAIRIE:
+            if ((h & 0xC00) === 0) {
+              let a = beats * 1.5707963;
+              stroke(px, 63, px, 40, 2, '#8A8C94');
+              for (let k = 0; k < 4; k++, a += 1.5707963) stroke(px, 40, px + 9 * Math.cos(a), 40 + 9 * Math.sin(a), 1.4, '#D8DAE0');
+            }
+            break;
+          case BI.MEDIT:
+            if (h & 0x400) stroke(px, 62, px, 36, 5, '#244E2A');
+            else { stroke(px, 63, px + 1, 52, 2.2, TRUNK); disc(px, 49, 5.5, '#8AA06A'); disc(px + 4, 51, 4, '#7A905A'); }
+            break;
+          case BI.DESERT: {
+            const G = '#2E8A3C';
+            stroke(px, 64, px, 46, 4, G); stroke(px - 5, 52, px - 5, 47, 3, G); stroke(px - 5, 54, px, 54, 3, G);
+            stroke(px + 5, 50, px + 5, 45, 3, G); stroke(px + 5, 51, px, 51, 3, G);
+            break;
+          }
+          case BI.SAVANNA:
+            stroke(px, 63, px - 1, 48, 2.4, '#4A3422'); stroke(px - 1, 50, px - 7, 42, 1.6, '#4A3422');
+            stroke(px - 1, 49, px + 6, 42, 1.6, '#4A3422'); stroke(px - 14, 40, px + 13, 40, 5, '#4E6A2A');
+            break;
+          case BI.JUNGLE:
+            for (let k = 0; k < 5; k++) { const a = 3.5 + k * 0.6 + sw * 0.05; stroke(px, 60, px + 14 * Math.cos(a), 52 + 10 * Math.sin(a), 3, '#3AA844'); }
+            break;
+          case BI.RIVER:
+            for (let k = 0; k < 4; k++) {
+              const rx0 = px + k * 3;
+              stroke(rx0, 67, rx0 + sw * 0.6, 50 + (k & 1) * 4, 1, '#5A8A3A');
+              if (k & 1) stroke(rx0 + sw * 0.6, 50, rx0 + sw * 0.6, 55, 2.2, '#6A4424');
+            }
+            break;
+          case BI.BEACH: {
+            const tx = px + 6 + sw, ty = 30;
+            stroke(px, 64, px + 3, 46, 3, '#8A5A32'); stroke(px + 3, 46, tx, ty, 2.6, '#8A5A32');
+            for (let k = 0; k < 5; k++) { const a = 3.4 + k * 0.75; stroke(tx, ty, tx + 13 * Math.cos(a), ty + 4 + 9 * Math.sin(a) * 0.6 + 6, 2.2, '#2EA044'); }
+            break;
+          }
+          case BI.CITY:
+            stroke(px, 63, px, 40, 1.6, '#5A5C6A'); stroke(px, 40, px + 5, 40, 1.6, '#5A5C6A');
+            disc(px + 5, 42, 4, '#6A506A'); disc(px + 5, 42, 2, '#FFE89A');
+            break;
+        }
+      }
+    }
+    R(0, GY, W, H - GY, ROAD);                         // the road, its dashes the pattern: a step each 8 px
+    if (seq.ok && seq.steps.length) {
+      const len = Math.max(1, Math.min(64, seq.len)), stepMs = 15000 / Math.max(30, dev.val[14] || 120);
+      const phase = seq.running ? clamp01((performance.now() - ride.stepAt) / stepMs) : 0, x0 = bx - 4 - phase * 8;
+      for (let k = -Math.trunc((x0 + 8) / 8) - 1; x0 + k * 8 < W; k++) {
+        const i = (((seq.step + k) % len) + len) % len, nx = (i + 1) % len, st = seq.steps[i], nst = seq.steps[nx];
+        let dx = Math.trunc(x0 + k * 8), w = 6, c = REST;
+        if (st.st) {
+          c = st.acc && st.st !== 2 ? YEL : GRAY;
+          if (st.st === 2) { dx -= 2; w = 8; }
+          if (st.sld && st.st !== 2 && nst.st && nst.st !== 2) { R(dx, GY + 4, 8, 2, CYAN); continue; }
+        }
+        R(dx, GY + 4, w, 2, c);
+      }
+    } else for (let x = 0; x < W; x++) if (frac((x + s) / 24) < 0.5) P(x, GY + 5, GRAY);
+    {                                                  // the bike and its rider
+      const SKIN = '#F4F0E8', SHIRT = '#FFD82A', R1 = 11;
+      const rx = bx - 18, fx = bx + 18, wy = GY - R1, cx = bx, cy = GY - 9, sx = bx - 6, sy = GY - 28, hx = bx + 11, hy = GY - 27, wh = s / R1;
+      const p1x = cx + 5 * Math.cos(crank), p1y = cy + 5 * Math.sin(crank), p2x = cx - 5 * Math.cos(crank), p2y = cy - 5 * Math.sin(crank);
+      const bob = 0.6 * Math.sin(crank * 2), hipx = sx, hipy = sy - 3 + bob, shx = bx + 3, shy = GY - 46 + bob;
+      leg(hipx, hipy, p2x, p2y, 12, 3, '#B4B0A8');
+      for (const wx of [rx, fx]) {
+        ring(wx, wy, R1 - 1, 2.2, BIKE);
+        for (let j = 0; j < 3; j++) {
+          const a = wh + j * 1.04719755;
+          stroke(wx - (R1 - 2) * Math.cos(a), wy - (R1 - 2) * Math.sin(a), wx + (R1 - 2) * Math.cos(a), wy + (R1 - 2) * Math.sin(a), 0.8, BIKE);
+        }
+      }
+      stroke(rx, wy, cx, cy, 1.6, BIKE); stroke(cx, cy, sx, sy, 1.6, BIKE); stroke(sx, sy, rx, wy, 1.6, BIKE);
+      stroke(sx, sy, hx, hy + 2, 1.6, BIKE); stroke(hx, hy + 2, cx, cy, 1.6, BIKE); stroke(hx, hy, fx, wy, 1.6, BIKE);
+      stroke(sx - 3, sy, sx + 3, sy, 1.8, BIKE); stroke(hx, hy, hx + 3, hy - 2, 1.8, BIKE);
+      stroke(p1x, p1y, p2x, p2y, 1.2, BIKE);
+      for (let k = 0; k < 6; k++) stroke(hipx - 2.5 + k, hipy, shx - 2.5 + k, shy, 1.2, SHIRT);
+      stroke(shx, shy + 1, hx + 2, hy - 1, 2.2, SKIN);
+      disc(shx + 2, shy - 7.5, 5.6, SKIN);
+      disc(shx + 4.3, shy - 10, 0.9, INK);
+      for (let k = 0; k < 5; k++) {
+        const a0 = 0.2 + k * 0.36, a1 = a0 + 0.36;
+        stroke(shx + 3.6 + 2.8 * Math.cos(a0), shy - 7.6 + 2.8 * Math.sin(a0), shx + 3.6 + 2.8 * Math.cos(a1), shy - 7.6 + 2.8 * Math.sin(a1), 1.1, INK);
+      }
+      leg(hipx, hipy, p1x, p1y, 12, 3, SKIN);
+    }
+  };
+
+  // the loop: up to 25 frames a second while it plays, a few while it stands (the pattern may change)
+  const cv = () => $('#ride');
+  ride.size = () => {
+    const c = cv(), lcd = c.parentElement;
+    const W = Math.max(160, Math.round(80 * lcd.clientWidth / Math.max(1, lcd.clientHeight)));
+    if (c.width !== W) { c.width = W; c.height = 80; }
+  };
+  ride.tick = (t) => {
+    ride.raf = 0;
+    if (!ride.on || $('#device').hidden) return;
+    const dt = ride.last ? t - ride.last : 0;
+    ride.last = t;
+    if (seq.running && dt < 500) {
+      ride.beats += dt / 1000 * Math.max(30, dev.val[14] || 120) / 60;
+      if (ride.beats > 4 * ROUND) ride.beats -= 4 * ROUND;
+    }
+    if (t - ride.drawn >= (seq.running ? 40 : 250)) {
+      ride.drawn = t;
+      ride.size();
+      ride.draw(cv());
+      ride.overlay();
+    }
+    ride.raf = requestAnimationFrame(ride.tick);
+  };
+  ride.overlay = () => {
+    $('#rideOct').textContent = (seq.locked ? 'LOCK  ' : '') + 'OCT ' + (seq.octave < 0 ? '-' : '+') + Math.abs(seq.octave || 0);
+  };
+  ride.show = (on) => {
+    ride.on = on;
+    $('.lcd').classList.toggle('scene', on);
+    $('#lcdMode').title = $('#lcdMode').ariaLabel = on ? 'Show the presets' : 'Show the ride';
+    $('#lcdMode').setAttribute('aria-pressed', on);
+    try { localStorage.setItem('atek303-editor-ride', on ? '1' : '0'); } catch { /* this visit only */ }
+    ride.last = 0;
+    if (on && !ride.raf) ride.raf = requestAnimationFrame(ride.tick);
+  };
+  $('#lcdMode').addEventListener('click', () => ride.show(!ride.on));
+  let start = false;
+  try { start = localStorage.getItem('atek303-editor-ride') === '1'; } catch { /* default: the presets */ }
+  ride.show(start);
+}
 </script>
 </body>
 </html>

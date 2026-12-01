@@ -3381,12 +3381,15 @@ void app_speak_dump(void)
  *  14 SEQ         op [, arg] -> op, locked: 0 GENERATE (LOCK on: mutates), 1/2/3 MUTATE time / pitch / articulation
  *                    on the page of 16 arg (0..3), 4 UNDO, 5 LOCK arg (0/1)
  *  15 TRANSPORT   0 stop, 1 play, 2 ask -> running, tempo v14
+ *  16 PAGE        [page] -> page: the page on the FM-1's screen (0..7; with page, go there, as SELECT would; not
+ *                    while SAVE or OPTIONS is open). Pushed too while watching, when the FM-1 turns to another page
  *  20 PRESET_LIST start, count (1..16)   -> start, count, then per slot: used (0/1), name
  *  21 PRESET_GET  slot, part             -> slot, part, record size (2 bytes), pack7 of the record's bytes in that part
  *  22 PRESET_PUT  slot, part, size (2), pack7 data -> slot, part, rc (written when the last part comes in)
  *  23 PRESET_LOAD slot [, now]           -> slot, rc (running: at the end of the pattern, as on the FM-1; now 1: at once)
  *  24 PRESET_SAVE slot, name             -> slot, rc: the sound as it is, into the slot
  *  25 PRESET_ERASE slot                  -> slot, rc
+ *  26 PRESET_RENAME slot, name           -> slot, rc: the name only, the sound in the slot stays as it is
  * rc: 0 done (or more parts to come), 1 bad arguments, 2 the flash failed, 3 empty, 4 not an ATEK303 preset, 5 busy
  * (a USB backup streams) */
 #define PX_PROTO 1u
@@ -3403,6 +3406,7 @@ static struct {
     uint32_t stage_got;                        /* its bytes in so far, in order */
     int8_t stage_slot;
     uint8_t step_sent, run_sent, ver_sent;     /* what STEP last told the editor */
+    uint8_t page_sent;                         /* the page PAGE last told it */
     uint32_t last_step_push;
 } px;
 static uint8_t px_buf[340];
@@ -3693,6 +3697,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
             break;
         px.on = a[0] ? 1u : 0u;
         px.session = plat_usb_session();
+        px.page_sent = set.page;
         px.preset = cur_preset;
         for (i = 0; i < PX_NPARAMS; i++)
             px.sent[i] = px_get(px_knob((int)i));
@@ -3789,6 +3794,45 @@ int app_sysex(const uint8_t *p, uint32_t n)
         px_byte(want ? 1u : 0u);
         px_v14(set.tempo);
         px_send();
+        break;
+    }
+    case 16:                                   /* PAGE */
+        if (n > 1u || (n == 1u && a[0] >= NPAGES))
+            break;
+        if (n == 1u && !ui.save && !ui.opts && set.page != a[0]) {
+            set.page = a[0];
+            ui.edit = 0;
+            ui.list = 0;
+            set_dirty = 1;
+            ui.redraw = 1;
+        }
+        px.page_sent = set.page;
+        px_begin(16);
+        px_byte(set.page);
+        px_send();
+        break;
+    case 26: {                                 /* PRESET_RENAME */
+        uint32_t slot, rc = RC_OK;
+        char name[15];
+        if (n < 1u || (slot = a[0]) >= NPRESETS)
+            break;
+        px_name(name, a + 1, n - 1u);
+        if (!presets[slot].used)
+            rc = RC_EMPTY;
+        else if (!name[0])
+            rc = RC_ARGS;
+        else if (backup_hold)
+            rc = RC_BUSY;
+        else {
+            for (i = 0; i < 15u; i++)
+                presets[slot].name[i] = name[i];
+            rc = px_store_bank((int)slot) ? RC_OK : RC_FLASH;
+        }
+        px_begin(26);
+        px_byte(slot);
+        px_byte(rc);
+        px_send();
+        ui.redraw = 1;
         break;
     }
     case 20: {                                 /* PRESET_LIST */
@@ -3932,6 +3976,12 @@ static void px_tick(uint32_t now)
         px_byte((uint32_t)(cur_preset + 1));
         px_send();
         return;
+    }
+    if (set.page != px.page_sent && plat_sysex_room() >= 16u) {   /* the FM-1 turned to another page: PAGE */
+        px.page_sent = set.page;
+        px_begin(16);
+        px_byte(set.page);
+        px_send();
     }
     if (now - px.last_step_push >= 40u && plat_sysex_room() >= 16u
         && (sq.step != px.step_sent || sq.running != px.run_sent || (grid_version & 0x7Fu) != px.ver_sent)) {
