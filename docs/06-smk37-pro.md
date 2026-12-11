@@ -119,5 +119,29 @@ Comprobado con los dos presets leídos enteros: los 16 pads cuadran (notas 40–
 - El resto de los globales y qué son los puertos Private, Master y MCP.
 - El actualizador: M-UPGRADE va por HID y no se ha capturado. **No se flashea el teclado**
   sin decidirlo Javier, y la primera vez sería con M-UPGRADE en la VM y la captura en marcha.
-- Una herramienta en Linux (`smk37.py` o una página con WebMIDI) que lea y escriba los
-  presets. **Sin probar**: hasta ahora solo se ha leído lo que manda Midi Suite.
+- Que `smk37.py` lea los presets enteros y escriba más cosas que el color de los pads.
+- Si lo escrito sin Save sobrevive a apagar el teclado.
+
+## Leerlo desde Linux: `smk37/smk37.py`
+
+```sh
+python3 smk37/smk37.py globales           # preset activo, PadCurve, KeyCurve, PitchStep, PadAftertouch
+python3 smk37/smk37.py globales --crudo   # y los 100 bytes
+```
+
+Solo lee: manda la orden `0x23` por el puerto `SMK-37 Pro-Private` con `amidi` y nunca la
+`0x22`. La petición sale idéntica, byte a byte, a la de Midi Suite. Probado el 11/12/2026
+con el teclado devuelto a Linux: los globales coinciden con lo último que se hizo en Midi
+Suite (preset 1, PadCurve 1).
+
+```sh
+python3 smk37/smk37.py colores --aleatorio                # un color al azar en cada pad del preset activo
+python3 smk37/smk37.py colores --restaurar backups/smk37/colores-preset1-….json
+```
+
+`colores` escribe: antes guarda los colores de ahora en `backups/smk37/` (fuera de Git), manda
+un `0x22` por byte, como Midi Suite, espera el OK de cada uno y relee los pads al final. **Hay
+que mandar los mensajes de uno en uno**: tres seguidos en el mismo envío de `amidi` y el
+teclado no contesta a ninguno. No manda Save. Probado el 11/12/2026 en el preset 1: 48
+escrituras confirmadas y la relectura igual a lo enviado; tarda unos 20 s. Los pads se
+encienden con los colores nuevos al momento (visto por Javier).
