@@ -2,6 +2,8 @@
 terceros/
 # Firmwares descargados (de la comunidad o de M-VAVE): se bajan otra vez, nunca entran
 firmwares/descargas/
+# Programas y firmware de M-VAVE para el SMK-37 PRO (M-UPGRADE, Midi Suite): son suyos
+firmwares/SMK37 PRO/
 *.fwsc
 # Módulos de fm1-dock compilados (firmwares/propios/dock-animatek/)
 *.dock

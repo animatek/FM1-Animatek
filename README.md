@@ -16,6 +16,7 @@ emulador.
 | Rescatar un FM-1 que no arranca | [docs/03-rescate.md](docs/03-rescate.md) |
 | Ver qué firmwares hay, cuáles triunfan y cómo están hechos (AMB-1, Mutable…) | [docs/04-firmwares-existentes.md](docs/04-firmwares-existentes.md) |
 | Las ideas para el firmware de Animatek, con lo que se puede y lo que no | [docs/05-ideas-animatek.md](docs/05-ideas-animatek.md) |
+| El teclado SMK-37 PRO (de M-VAVE): por qué no va en Wine, su protocolo SysEx y las capturas | [docs/06-smk37-pro.md](docs/06-smk37-pro.md) y [smk37/](smk37/) |
 | Bajar los firmwares al disco | [firmwares/](firmwares/README.md) |
 | **ATEK303**, nuestro firmware acid (1.2): qué hace, cómo se compila y se instala | [atek303/README.md](atek303/README.md) · [cheat sheet](https://animatek.github.io/FM1-Animatek/atek303/cheatsheet/) · [tocarlo en el navegador](https://animatek.github.io/FM1-Animatek/atek303/play/) |
 
