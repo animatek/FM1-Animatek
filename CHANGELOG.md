@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20
+
+- **ATEK303 en el SMK-37 Pro, primera versión (rama `atek303-smk37`, sin commit, sin probar en el teclado)**. `atek303/base` pasa a la rama `smk37-inhouse` de fm1-base (`d5d27c6`, 236 commits sobre `e07ebca`). Los ajustes van a `PLAT_GLOB` (0xFC000 en el FM-1, 0xEB000 en el SMK-37, lejos de su calibración en 0xC1000). Con `app_smk_8enc`, K1–K8 son siempre los mandos del 303 (CUTOFF, RESO, ENV MOD, DECAY / ACCENT, TUNE, WAVE, VOLUME, este guardado en OPTIONS solo en el SMK-37); los 4 faders, los cuatro mandos de la página en pantalla, con recogida; los 16 pads, los pasos a la vista con los colores de la carretera (un golpe pone o quita la nota; fuerte, con acento; en el editor, el cursor); < > la página y KBANK / FBANK los presets. **Mirror de pantalla** (`mirror = true`, `APP_REDRAW`, `MR_SEGW 80` para dejar 9 KB de margen de RAM) en las dos placas. Prueba nueva `app/tests/smk37.txt`; las 14 del FM-1 y la nueva pasan; la build del FM-1 sale con el mismo tamaño que antes de los cambios del SMK-37. `atek303-smk37.fwsc` (`SMK-37 Pro_33000`) arranca y suena en fm1-emu (SEQ PLAY).
+
 ## 2026-12-11
 
 - **SMK-37 PRO: primera escritura desde Linux, el color de los pads** (`smk37.py colores --aleatorio` y `--restaurar`). Guarda antes los colores en `backups/smk37/`, manda un `0x22` por byte (idéntico al de Midi Suite) y espera el OK de cada uno; tres mensajes seguidos en el mismo envío y el teclado no contesta a ninguno. Probado en el preset 1: 48 escrituras confirmadas, la relectura igual a lo enviado y los pads con los colores nuevos al momento (visto por Javier). Sin Save.

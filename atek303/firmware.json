@@ -13,7 +13,7 @@
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],
-    "features": ["usb-audio-in", "velocity", "pressure", "screen-reader", "backup"]
+    "features": ["usb-audio-in", "velocity", "pressure", "screen-reader", "screen-mirror", "backup"]
   },
   "credits": "Built on fm1-base (Charles Vestal) and felucca-bsp (Hügelton Instruments). The voice is ATEK303 by Animatek, on Open303 by Robin Schmidt."
 }

@@ -16,7 +16,9 @@ void app_splash(void);
 enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_PRESETS_A, OBJ_PRESETS_B, OBJ_PRESETS_C, OBJ_PRESETS_D, OBJ_OPTIONS, OBJ_NOBJ };   /* presets: 8 in each */
 /* in the main store (0x97000..0xE0000); OBJ_OPTIONS (the OPTIONS menu: colour, MIDI, fine tuning) is the unit's own,
  * apart from the settings so that no preset carries it, and not in the backup */
-#define APP_STORE_MAP {0xFC000u, 0xDC000u, 0xD8000u, 0xDA000u, 0xD4000u, 0xD6000u, 0xDE000u}
+/* PLAT_GLOB is the settings pair where each board's map has it: 0xFC000 on the FM-1, 0xEB000 on the SMK-37 (whose
+ * 0xC0000..0xC1FFF hold its pairing and its keys' calibration: never touched) */
+#define APP_STORE_MAP {PLAT_GLOB, 0xDC000u, 0xD8000u, 0xDA000u, 0xD4000u, 0xD6000u, 0xDE000u}
 /* backup and restore over USB (fm1.toml backup = true; tools/fm1_backup.py --magic AT64): the settings and the presets.
  * A backup is also how Javier's presets become the factory ones (tools/factory_from_backup.py) */
 #define APP_BACKUP_OBJS {OBJ_SETTINGS, OBJ_PRESETS_A, OBJ_PRESETS_B, OBJ_PRESETS_C, OBJ_PRESETS_D}
@@ -35,6 +37,12 @@ void app_ui_init(void);
 void app_frame(void);
 void app_input_only(void);
 void app_say(const char *a, const char *b);
+
+/* the screen mirrored over USB (fm1.toml mirror = true: fm1-base's web/mirror, tools/fm1_mirror.py): a part the link
+ * dropped is drawn again whole at the next frame */
+#define APP_REDRAW
+#define MR_SEGW 80u                            /* three segments a row: the RAM's margin (fm1-base's default 30) */
+void app_redraw(void);
 
 /* the web editor's SysEx (F0 7D 41 54 ..., app.c "the web editor's SysEx"): frames for the app, answers with
  * plat_sysex_send; main loop */

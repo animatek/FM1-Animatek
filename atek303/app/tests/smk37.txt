@@ -1,0 +1,88 @@
+# ATEK303 en el SMK-37 Pro simulado (fm1-base, placa smk37, app_smk_8enc):
+#   FM1B_BOARD=smk37 FM1B_MODEL=pro ./build.sh --host
+#   app/build/host/atek303-smk37_host app/tests/smk37.txt app/build/host
+# (las otras pruebas son del FM-1: SELECT, ALGO y PRESET no existen en el SMK-37)
+wait 600
+shot smk37_boot.png
+expect page 0
+expect cutoff 8
+expect volume 80
+
+# K1..K8: los mandos del 303, en cualquier página
+spin K1 1
+expect cutoff 9
+spin K2 -1
+expect reso 79
+spin K7 -1
+expect wave 12
+spin K7 1
+expect wave 13
+spin K8 -10
+expect volume 70
+tap RIGHT
+tap RIGHT
+expect page 2
+spin K4 1
+expect decay 51
+wait 300
+shot smk37_knob.png
+
+# los pads: los 16 pasos a la vista, con el color de la carretera
+expect gate5 1
+expect padrgb5 5263960
+expect padrgb0 16620032
+pad 5 down 80
+pad 5 up
+wait 50
+expect gate5 0
+expect padrgb5 395016
+pad 5 down 127
+pad 5 up
+wait 50
+expect gate5 1
+expect acc5 1
+expect padrgb5 16620032
+tap REC
+wait 50
+expect acc5 0
+
+# los faders: los cuatro mandos de la página (PATT: DENSITY, RANGE, ACCENTS, SLIDES), con recogida
+expect density 100
+fader 0 64
+wait 50
+expect density 100
+fader 0 127
+wait 50
+fader 0 64
+wait 50
+expect density 50
+# otra página: el fader se suelta hasta volver a encontrar el valor
+tap LEFT
+tap LEFT
+expect page 0
+fader 0 20
+wait 50
+expect cutoff 9
+fader 0 5
+wait 50
+fader 0 30
+wait 50
+expect cutoff 24
+
+# el editor: un pad lleva el cursor a su paso; < > de 16 en 16
+tap EDIT
+expect edit 1
+pad 7 down
+pad 7 up
+wait 50
+expect cursor 7
+spin K6 1
+expect cursor 8
+tap EDIT
+expect edit 0
+
+# KBANK / FBANK: los presets
+tap FBANK
+expect list 1
+wait 300
+shot smk37_list.png

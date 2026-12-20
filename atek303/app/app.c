@@ -161,6 +161,9 @@ enum { OP_COLOR, OP_MIDI_IN, OP_MIDI_OUT, OP_SEQ_OUT, OP_CLOCK_OUT, OP_CLK_OFS, 
 typedef struct {
     uint32_t magic;
     uint8_t v[OP_N];
+#if PLAT_SMK37
+    uint8_t volume;                            /* the SMK-37's K8, 0..100 (it has no MASTER pot): the FM-1's record unchanged */
+#endif
 } options_t;
 static options_t opt;
 static void options_defaults(void)
@@ -176,6 +179,9 @@ static void options_defaults(void)
     opt.v[OP_KNOB_CC] = 0;                     /* K1..K4 as CC 74..77 out: off until asked for */
     for (i = 0; i < AT_NOPTS; i++)
         opt.v[OP_FINE + i] = AT_OPT_DEFAULT[i];
+#if PLAT_SMK37
+    opt.volume = 80;
+#endif
 }
 static int opt_count(int i)                    /* how many choices item i has */
 {
@@ -198,8 +204,14 @@ static void options_load(void)
     }
     for (i = 0; ok && i < OP_N; i++)
         ok = opt.v[i] < opt_count(i);
+#if PLAT_SMK37
+    ok = ok && opt.volume <= 100u;
+#endif
     if (!ok)
         options_defaults();
+#if PLAT_SMK37
+    plat_master_set((uint32_t)opt.volume * 4096u / 100u);
+#endif
 }
 static uint32_t midi_out_ch(void) { return opt.v[OP_MIDI_OUT] & 15u; }
 static void midi_note_out(int note, uint32_t vel)   /* a note to USB on the OPTIONS channel (vel 0: off); main loop or render */
@@ -1294,6 +1306,7 @@ static void say_as(const char *a, const char *b, uint32_t flags)
     }
 }
 void app_say(const char *a, const char *b) { say_as(a, b, ANN_NOW); }
+void app_redraw(void) { ui.redraw = 1; }
 static void app_warn(const char *a, const char *b) { say_as(a, b, ANN_NOW | ANN_KEEP); }
 
 static uint8_t redraw_head, redraw_low;        /* the main page's header alone (the note, PLAY), its dials alone */
@@ -1559,6 +1572,220 @@ static void home_pages(void)                   /* HOME: the four sound pages in 
     ui.redraw = 1;
 }
 
+#if PLAT_SMK37
+/* ------------------------------------------------------------ the SMK-37 --- */
+/* The SMK-37 Pro's own controls (fm1-base's smk37 board, APP_SMK_8ENC). Everything of the FM-1's panel works as on the
+ * FM-1 (the 27 middle keys, the 14 buttons); on top of it:
+ *   K1..K8   the 303's knobs, always, whatever the page: CUTOFF, RESO, ENV MOD, DECAY / ACCENT, TUNE, WAVE, VOLUME
+ *            (the VOICE pages together; GATE stays on the VOICE page). In the editor K1..K4 edit the step and K6 moves
+ *            the cursor, as on the FM-1 (K6 is SELECT's role there)
+ *   F1..F4   the four knobs of the page on screen, absolute; after a page change a fader takes over only once it has
+ *            reached the value (pick-up), so nothing jumps
+ *   pads     the 16 steps on view (the top row 1..8, the bottom 9..16), lit as the road draws them: a note grey, an
+ *            accent amber, a slide cyan, a tie dim, a rest dark, the step playing white. A hit turns a rest into a
+ *            note (hard: an accented one) and a note into a rest; in the editor it moves the cursor there
+ *   < >      the page (SELECT on the FM-1); in the editor, a page of 16 steps
+ *   KBANK / FBANK   the presets, one back / on (the PRESETS encoder) */
+#if !defined(APP_SMK_8ENC)
+#error "ATEK303 on the SMK-37 wants app_smk_8enc = true (fm1.toml)"
+#endif
+static float smk_absf(float x) { return x < 0.0f ? -x : x; }
+static const int SMK_KNOB[8] = {AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT_DECAY, AT_ACCENT, AT_TUNING, AT_WAVE, -1};
+static const uint8_t SMK_KNOB_CC[7] = {74, 75, 76, 77, 78, 79, 80};   /* as MIDI in reads them */
+static const char *const SMK_KNOB_NAME[8] = {"CUTOFF", "RESO", "ENV MOD", "DECAY", "ACCENT", "TUNE", "WAVE", "VOLUME"};
+static struct {
+    int8_t fader_raw[4];                       /* the last reading, -1 none yet */
+    uint8_t fader_armed[4];                    /* 1: the fader moves its knob (it reached the value since the page came) */
+    uint8_t page;                              /* the page the faders were armed on */
+    int8_t said;                               /* the knob whose value waits to be shown (0..7), -1 none */
+    uint32_t said_at, vol_at;                  /* when it was last shown; when VOLUME last moved (saved 2 s later) */
+    uint32_t pad_rgb[NPADS];                   /* the lights as set, so only a change is sent */
+} smk = {{-1, -1, -1, -1}, {0, 0, 0, 0}, 255, -1, 0, 0, {0}};
+
+/* a page knob set to x (0..1) at once: the continuous ones directly, the stepped ones (wave, steps, scale, tempo,
+ * root, the effect types) a detent at a time to the nearest choice */
+static void knob_set(int k, float x)
+{
+    int i;
+    x = fm_clampf(x, 0.0f, 1.0f);
+    if ((k >= 0 && k < AT_NPARAMS && k != AT_WAVE)) {
+        if (x == set.param[k])
+            return;
+        set.param[k] = x;
+        post(EV_PARAM, (uint32_t)k, (uint32_t)(x * 1000.0f + 0.5f));
+    } else if (k >= K_SQ && k < K_SQ + SQ_NKNOBS) {
+        float y = k == K_SQ + SQ_GATE && x < 0.05f ? 0.05f : x;
+        if (y == set.seqk[k - K_SQ])
+            return;
+        set.seqk[k - K_SQ] = y;
+        if (k != K_SQ + SQ_GATE)
+            ui.regrow_at = plat_ms() + 120u;
+    } else if (k >= K_FX && k < K_FX + FX_NPARAMS && k != K_FX + FX_DRIVE_TYPE && k != K_FX + FX_MOD_TYPE
+               && k != K_FX + FX_DLY_TIME) {
+        if (x == set.fx[k - K_FX])
+            return;
+        set.fx[k - K_FX] = x;
+        post(EV_FX, (uint32_t)(k - K_FX), (uint32_t)(x * 1000.0f + 0.5f));
+    } else {
+        for (i = 0; i < 300; i++) {            /* stepped: toward x while it gets closer */
+            float now = knob_value(k), d = x - now, then;
+            if (d < 0.004f && d > -0.004f)
+                break;
+            knob_turn(k, d > 0.0f ? 1 : -1);
+            then = knob_value(k);
+            if (then == now)
+                break;
+            if (smk_absf(x - then) > smk_absf(d)) {   /* past it: one back, and done */
+                knob_turn(k, d > 0.0f ? -1 : 1);
+                break;
+            }
+        }
+        return;                                /* (knob_turn did the rest) */
+    }
+    set_dirty = 1;
+    if (ui.opts || ui.save || ui.list || ui.edit)
+        ui.redraw = 1;
+    else
+        redraw_low = 1;
+}
+
+/* K1..K8 on the main screens: the 303's knob (its CC out with OPTIONS > KNOB CC OUT), K8 the volume */
+static void smk_knob(int i, int32_t e)
+{
+    if (i == 7) {
+        int32_t v = (int32_t)opt.volume + e;
+        v = v < 0 ? 0 : v > 100 ? 100 : v;
+        if ((uint8_t)v == opt.volume)
+            return;
+        opt.volume = (uint8_t)v;
+        plat_master_set((uint32_t)v * 4096u / 100u);
+        smk.vol_at = plat_ms() | 1u;
+    } else {
+        int kn = SMK_KNOB[i];
+        knob_turn(kn, e);
+        if (opt.v[OP_KNOB_CC]) {
+            static int16_t sent[7] = {-1, -1, -1, -1, -1, -1, -1};
+            int32_t v = (int32_t)(knob_value(kn) * 127.0f + 0.5f);
+            v = v < 0 ? 0 : v > 127 ? 127 : v;
+            if (v != sent[i]) {
+                sent[i] = (int16_t)v;
+                midi_cc_out(SMK_KNOB_CC[i], (uint32_t)v);
+            }
+        }
+    }
+    smk.said = (int8_t)i;                      /* shown (and said) from smk_controls, a few times a second at most */
+}
+
+/* < > and the banks; 1: the button was the SMK's */
+static int smk_button(uint32_t k)
+{
+    if (k == B_LEFT || k == B_RIGHT) {
+        int32_t d = k == B_RIGHT ? 1 : -1;
+        if (ui.edit)
+            edit_move(16 * d);
+        else {
+            set.page = (uint8_t)((set.page + (d > 0 ? 1u : NPAGES - 1u)) % NPAGES);
+            set_dirty = 1;
+        }
+        ui.redraw = 1;
+        return 1;
+    }
+    if (k == B_KBANK || k == B_FBANK) {
+        preset_step(k == B_FBANK ? 1 : -1);
+        return 1;
+    }
+    return 0;
+}
+
+/* each frame, after the FM-1's controls: the faders, the pads and their lights, the knob shown, the volume saved */
+static void smk_controls(void)
+{
+    uint32_t hit = plat_pads_pressed(), now = plat_ms();
+    int32_t i, base = view_base(), len = seq_len(), play = sq.running ? sq.step : -1;
+    const acid_grid_t *g = &sq.grid;
+    if (smk.page != set.page) {                /* a new page: every fader must find its value again */
+        smk.page = set.page;
+        for (i = 0; i < 4; i++)
+            smk.fader_armed[i] = 0;
+    }
+    for (i = 0; i < 4; i++) {
+        int32_t raw = plat_fader((int)i), kn = PAGE_KNOB[set.page][i], was = smk.fader_raw[i];
+        float x, v;
+        if (raw == was)
+            continue;
+        smk.fader_raw[i] = (int8_t)raw;
+        if (kn == K_NONE || ui.opts || ui.save || ui.edit || was < 0)
+            continue;
+        x = (float)raw / 127.0f;
+        v = knob_value(kn);
+        if (!smk.fader_armed[i]) {             /* pick-up: near the value, or across it since the last reading */
+            float xw = (float)was / 127.0f;
+            if (smk_absf(x - v) <= 0.02f || (xw - v) * (x - v) <= 0.0f)
+                smk.fader_armed[i] = 1;
+            else
+                continue;
+        }
+        knob_set(kn, x);
+    }
+    for (i = 0; i < NPADS; i++) {
+        int32_t st = base + i;
+        if (!(hit >> i & 1u) || st >= len)
+            continue;
+        if (ui.edit) {
+            ui.cursor = (uint8_t)st;
+            ui.redraw = 1;
+        } else if (g->gate[st]) {
+            post(EV_EDIT, (uint32_t)st, (uint32_t)ED_SETGATE | 0u << 8);
+            set_dirty = 1;
+        } else {
+            post(EV_EDIT, (uint32_t)st, (uint32_t)ED_SETGATE | 1u << 8);
+            post(EV_EDIT, (uint32_t)st, (uint32_t)(ED_SETART | ED_KEEP) | (plat_pad_vel((int)i) >= 110 ? 1u : 0u) << 8);
+            set_dirty = 1;
+        }
+    }
+    for (i = 0; i < NPADS; i++) {              /* the lights: the road's colours */
+        int32_t st = base + i;
+        uint32_t c = 0x000000u;
+        if (st < len) {
+            if (st == play)
+                c = 0xFFFFFFu;
+            else if (ui.edit && st == ui.cursor)
+                c = 0x2C7FFFu;
+            else if (!g->gate[st])
+                c = 0x060708u;
+            else if (g->tie[st])
+                c = 0x141416u;
+            else if (g->slide[st])
+                c = 0x22D3EEu;
+            else if (g->accent[st])
+                c = 0xFD9A00u;
+            else
+                c = 0x505258u;
+        }
+        if (c != smk.pad_rgb[i]) {
+            smk.pad_rgb[i] = c;
+            plat_pad_rgb((int)i, c);
+        }
+    }
+    if (smk.said >= 0 && now - smk.said_at >= 120u) {   /* the knob turned, on screen (and to a screen reader) */
+        char t[24];
+        int s = smk.said;
+        smk.said = -1;
+        smk.said_at = now;
+        if (s == 7) {
+            int_text(opt.volume, t);
+            text_cat(t, " %");
+        } else
+            knob_text(SMK_KNOB[s], t);
+        app_say(SMK_KNOB_NAME[s], t);
+    }
+    if (smk.vol_at && now - smk.vol_at >= 2000u && !backup_hold) {   /* VOLUME rested: kept, as OPTIONS are */
+        smk.vol_at = 0;
+        plat_store_save(OBJ_OPTIONS, &opt, sizeof opt);
+    }
+}
+#endif
+
 static void input(void)
 {
     uint32_t keys, btn = plat_buttons(), k;
@@ -1636,6 +1863,10 @@ static void input(void)
                 opt_close();
             continue;
         }
+#if PLAT_SMK37
+        if (smk_button(k))
+            continue;
+#endif
         if (ui.list && k == B_SEL) {           /* SEL: the one under the cursor, at once */
             preset_load_now(ui.list_cur);
             continue;
@@ -1741,6 +1972,12 @@ static void input(void)
             ui.redraw = 1;
             continue;
         }
+#if PLAT_SMK37
+        if (!ui.edit) {                        /* K1..K8: the 303's knobs (in the editor, the FM-1's roles) */
+            smk_knob((int)(k - EN_K1), e);
+            continue;
+        }
+#endif
         if (k == EN_PRESET) {                  /* through the saved presets, loading each */
             preset_step(e);
             continue;
@@ -1829,6 +2066,9 @@ static void input(void)
         plat_leds(b, kl);
         plat_lights_mid(0, km);
     }
+#if PLAT_SMK37
+    smk_controls();
+#endif
 }
 
 void app_input_only(void) { input(); }
@@ -4160,6 +4400,20 @@ int app_expect(const char *what, int *got)
         *got = (int)knob_cc_count;
     else if (!strcmp(what, "reso"))
         *got = (int)(set.param[AT_RESONANCE] * 100.0f + 0.5f);
+    else if (!strcmp(what, "decay"))
+        *got = (int)(set.param[AT_DECAY] * 100.0f + 0.5f);
+    else if (!strcmp(what, "accentk"))         /* the ACCENT knob (accent: the note playing) */
+        *got = (int)(set.param[AT_ACCENT] * 100.0f + 0.5f);
+    else if (!strcmp(what, "density"))
+        *got = (int)(set.seqk[SQ_DENSITY] * 100.0f + 0.5f);
+    else if (!strcmp(what, "slides"))
+        *got = (int)(set.seqk[SQ_SLIDE] * 100.0f + 0.5f);
+#if PLAT_SMK37
+    else if (!strcmp(what, "volume"))
+        *got = opt.volume;
+    else if (!strncmp(what, "padrgb", 6) && what[6])   /* padrgbN: pad N's light, 0xRRGGBB */
+        *got = (int)smk.pad_rgb[atoi(what + 6) & 15];
+#endif
     else if (!strcmp(what, "envmod"))
         *got = (int)(set.param[AT_ENVMOD] * 100.0f + 0.5f);
     else if (!strcmp(what, "running"))

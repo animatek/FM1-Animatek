@@ -5,11 +5,13 @@ id_prefix = "FM-1_330"         # package identity: dev FM-1_33000. No FM-1_303: 
 usb_manufacturer = "Animatek"
 usb_product = "ATEK303 FM-1"
 ble = false                    # sin radio de momento
+app_smk_8enc = true           # en el SMK-37: K1..K8 son los mandos del 303 (en el FM-1 no cambia nada)
 emu = ["midi"]                 # la versión del navegador con el MIDI del FM-1 y el SysEx de la app: el editor web
                                # toca con ella sin FM-1 (editor/index.html, engine), y en play/ salen los puertos MIDI
 usb_audio_in = true            # el 303 se graba por USB
 usb_audio_out = false
 backup = true                  # copia y restauración de los presets por USB (tools/fm1_backup.py --magic AT64)
+mirror = true                  # la pantalla y el panel en el navegador por USB (web/mirror de fm1-base, fm1_mirror.py)
 words = "words.tsv"
 include = ["dsp"]
 o2 = ["dsp/atek_voice.c", "dsp/acid_pattern.c", "dsp/fx.c"]   # el motor, el generador y los efectos, a -O2
