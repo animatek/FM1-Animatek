@@ -1,0 +1,93 @@
+# ATEK303 en el SMK-37: SEQ dos veces = EUCLID, la transposición con las 37 teclas, los faders por CC
+#   app/build/host/atek303-smk37_host app/tests/smk37_seq.txt app/build/host
+wait 600
+expect euclid 0
+expect locked 0
+
+# DENSITY al 25 % (fader 0 en la página PATT, con recogida): ACID sigue siendo ACID
+tap RIGHT
+tap RIGHT
+expect page 2
+fader 0 127
+wait 50
+fader 0 32
+wait 400
+expect density 25
+
+# SEQ dos veces seguidas: EUCLID, 4 golpes de 16 (DENSITY 25 %)
+tap SEQ
+wait 100
+tap SEQ
+wait 100
+expect euclid 1
+expect hits16 4
+wait 300
+shot smk37_euclid.png
+# una vez: otro patrón euclidiano (las notas cambian, los golpes no)
+wait 600
+tap SEQ
+wait 100
+expect euclid 1
+expect hits16 4
+# DENSITY 50 %: 7 golpes (el 7 de 16 clásico)
+wait 600
+fader 0 64
+wait 400
+expect density 50
+expect hits16 7
+# dos veces otra vez: ACID
+wait 600
+tap SEQ
+wait 100
+tap SEQ
+wait 100
+expect euclid 0
+
+# en marcha, una tecla de las 37 transporta: C4 tal cual, C3 una octava abajo, C6 dos arriba
+tapkey37 19
+wait 50
+expect xpose 0
+tap PLAY
+wait 300
+expect running 1
+tapkey37 19
+wait 50
+expect xpose 7
+expect root 0
+wait 300
+shot smk37_xpose.png
+tapkey37 0
+wait 50
+expect xpose -12
+tapkey37 36
+wait 50
+expect xpose 24
+tapkey37 12
+wait 50
+expect xpose 0
+
+# OPTIONS > KNOB CC OUT: los faders salen por CC 16..19 tal como están (y el SMK-37 lo repite por el jack TRS)
+tap PLAY
+wait 100
+press OCT-
+wait 100
+tap HOME
+wait 60
+release OCT-
+wait 30
+expect opts 1
+turn K6 6
+wait 30
+expect optcur 6
+turn K1 1
+wait 30
+expect optval 1
+tap HOME
+wait 60
+expect opts 0
+fader 3 100
+wait 50
+expect knobcc 0
+spin K1 3
+wait 50
+expect knobcc 1
