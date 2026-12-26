@@ -59,7 +59,11 @@ wait 50
 expect semi7 6
 expect scale 7
 expect semi5 15
+press OCT-
+wait 20
 tap REC
+wait 20
+release OCT-
 wait 50
 expect scale 0
 expect semi5 15
@@ -152,7 +156,11 @@ pad 4 up
 wait 50
 expect lockcut4 -1
 expect gate4 1
+press OCT-
+wait 20
 tap REC
+wait 20
+release OCT-
 wait 50
 expect lockcut4 100
 
@@ -168,7 +176,11 @@ pad 4 up
 wait 50
 expect gate4 0
 expect lockcut4 -1
+press OCT-
+wait 20
 tap REC
+wait 20
+release OCT-
 wait 50
 expect gate4 1
 expect lockcut4 100

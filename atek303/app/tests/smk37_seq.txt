@@ -52,7 +52,11 @@ wait 700
 release ENV
 wait 100
 expect mutgt0 1
+press OCT-
+wait 20
 tap REC
+wait 20
+release OCT-
 wait 100
 expect mutations 0
 expect even 1
@@ -167,7 +171,11 @@ wait 100
 expect hits 1
 expect gate5 1
 expect gate0 0
+press OCT-
+wait 20
 tap REC
+wait 20
+release OCT-
 wait 100
 expect hits 0
 tap ENV
@@ -189,7 +197,7 @@ wait 300
 spin K6 5
 wait 300
 expect hits 12
-tap FBANK
+tap SEL
 wait 50
 expect listcur 28
 tap SEL
@@ -197,7 +205,7 @@ wait 300
 expect hits 7
 expect even 1
 expect view 1
-tap FBANK
+tap SEL
 wait 50
 expect list 1
 # SEQ cierra la lista y deja la pantalla que había

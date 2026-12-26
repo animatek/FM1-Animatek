@@ -1,0 +1,181 @@
+# ATEK303 en el SMK-37: SEQ REC (grabar por pasos) y OPTIONS > PATTERN LOADS
+#   app/build/host/atek303-smk37_host app/tests/smk37_rec.txt app/build/host
+wait 1700
+tap SEQ
+wait 100
+tap SEQ
+wait 100
+expect view 2
+tap REC
+wait 50
+expect rec 1
+expect edit 1
+expect cursor37 0
+# las 37 teclas: la nota del paso y al siguiente
+tapkey37 0
+wait 50
+expect cursor37 1
+tapkey37 12
+wait 50
+tapkey37 33
+wait 50
+expect cursor37 3
+expect gate0 1
+expect gate1 1
+expect gate2 1
+expect semi0 0
+expect semi1 12
+expect semi2 33
+# > un silencio; < un paso atrás, sin borrar
+tap RIGHT
+wait 50
+expect cursor37 4
+expect gate3 0
+tap LEFT
+tap LEFT
+wait 50
+expect cursor37 2
+expect gate2 1
+tapkey37 7
+wait 50
+expect semi2 7
+expect cursor37 3
+# una tecla fuerte lleva acento; CHORD / NOTE REPEAT: el acento y el slide de la última
+expect acc2 1
+tap ENV
+tap LFO
+wait 50
+expect acc2 0
+expect sld2 1
+expect cursor37 3
+wait 300
+shot smk37_rec.png
+# un pad: ese paso; al final vuelve al 1
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+expect cursor37 15
+tapkey37 5
+wait 50
+expect semi15 5
+expect cursor37 0
+# OCT- + SEQ REC deshace la toma entera, sin bajar la octava
+press OCT-
+wait 20
+tap REC
+wait 20
+release OCT-
+wait 100
+expect rec 1
+expect octave -1
+expect semi1 0
+# sonando también, y la transposición no cambia
+tap PLAY
+wait 200
+tapkey37 4
+wait 50
+expect semi0 4
+expect xpose 0
+expect cursor37 1
+tap PLAY
+wait 100
+# SEQ REC sale, a la pantalla de antes; las teclas ya no graban
+tap REC
+wait 50
+expect rec 0
+expect edit 0
+expect view 2
+tapkey37 9
+wait 50
+expect semi0 4
+# desde el editor, se queda en el editor
+tap EDIT
+wait 50
+expect edit 1
+tap REC
+wait 50
+expect rec 1
+tap REC
+wait 50
+expect rec 0
+expect edit 1
+tap EDIT
+wait 50
+expect view 2
+# grabar acaba la cadena: el patrón que se graba se queda
+tap HOME
+wait 50
+press KBANK
+wait 40
+pad 0 down 90
+wait 40
+pad 0 up
+wait 40
+pad 1 down 90
+wait 40
+pad 1 up
+wait 40
+release KBANK
+wait 50
+expect chain 2
+tap REC
+wait 50
+expect rec 1
+expect chain 0
+tap REC
+wait 50
+expect view 0
+tap KBANK
+wait 50
+expect view 3
+# PATTERN LOADS: SEQ ONLY; el sonido se queda como está
+expect optpatt 0
+spin K1 -100
+wait 100
+expect cutmoved 0
+pad 1 down 90
+wait 50
+pad 1 up
+wait 100
+expect preset 1
+expect cutmoved 0
+# la lista de SCALE carga entero
+tap SEL
+wait 50
+tap SEL
+wait 100
+expect preset 1
+expect cutmoved 1
+# en GLOBE, la última: ALL
+tap GLO
+wait 50
+wheel mod 60
+wait 50
+wheel mod 0
+wait 50
+expect optcur 19
+spin K1 1
+wait 50
+expect optpatt 1
+wait 300
+shot smk37_opt.png
+tap HOME
+wait 100
+expect opts 0
+spin K1 -100
+wait 100
+expect cutmoved 0
+expect view 3
+pad 0 down 90
+wait 50
+pad 0 up
+wait 100
+expect preset 0
+expect cutmoved 1
+# se recuerda al apagar
+tap HOME
+wait 100
+power
+wait 1700
+expect optpatt 1

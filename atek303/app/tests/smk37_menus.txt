@@ -12,7 +12,7 @@ expect optcur 9
 expect voicecut 8
 wheel mod 0
 wait 50
-expect optcur 18
+expect optcur 19
 wheel mod 127
 wait 50
 expect optcur 0
@@ -40,11 +40,11 @@ wait 150
 expect voicecut 8
 
 # la lista de presets: la rueda mueve el cursor y carga al pararse; el valor de DENSITY no cambia con K6
-tap FBANK
+tap SEL
 wait 50
 expect list 1
 expect listcur 0
-wheel mod 94
+wheel mod 103
 wait 50
 expect listcur 5
 expect preset -1
@@ -70,10 +70,10 @@ expect saveslot 0
 # (BT) arriba la 1, abajo la 32
 wheel mod 0
 wait 50
-expect saveslot 31
+expect saveslot 63
 wheel mod 59
 wait 50
-expect saveslot 15
+expect saveslot 31
 wheel mod 127
 wait 50
 expect saveslot 0

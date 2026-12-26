@@ -1,0 +1,225 @@
+# ATEK303 en el SMK-37: SEQ + RESET (el último Do) limpia la secuencia, y el SEQ REC de EUCLID
+#   app/build/host/atek303-smk37_host app/tests/smk37_reset.txt app/build/host
+wait 1700
+tap SEQ
+wait 100
+expect view 1
+tap ENV
+wait 100
+fader 1 0
+wait 50
+fader 1 127
+wait 100
+expect stepsn 16
+fader 2 127
+wait 50
+fader 2 0
+wait 50
+fader 0 127
+wait 50
+fader 0 0
+wait 50
+fader 0 32
+wait 100
+expect hits 4
+expect even 1
+expect gate0 1
+expect gate4 1
+expect gate8 1
+expect gate12 1
+# SEQ REC en EUCLID: se queda en su pantalla y las teclas van de golpe en golpe
+tap REC
+wait 50
+expect rec 1
+expect edit 0
+expect view 1
+expect cursor37 0
+tapkey37 0
+wait 50
+expect cursor37 4
+tapkey37 7
+wait 50
+expect cursor37 8
+tapkey37 12
+wait 50
+expect cursor37 12
+wait 300
+shot smk37_receuc.png
+tapkey37 3
+wait 50
+expect cursor37 0
+expect semi0 0
+expect semi4 7
+expect semi8 12
+expect semi12 3
+# el aro no cambia
+expect hits 4
+expect even 1
+expect gate1 0
+# < > de golpe en golpe, sin borrar; un pad sin golpe no hace nada, uno con golpe va a él
+tap RIGHT
+wait 50
+expect cursor37 4
+tap LEFT
+tap LEFT
+wait 50
+expect cursor37 12
+expect hits 4
+pad 5 down 90
+wait 50
+pad 5 up
+wait 50
+expect cursor37 12
+expect gate5 0
+pad 8 down 90
+wait 50
+pad 8 up
+wait 50
+expect cursor37 8
+tapkey37 5
+wait 50
+expect semi8 5
+expect sld8 0
+tap LFO
+wait 50
+expect sld8 1
+expect cursor37 12
+# F1 añade golpes mientras se graba; las notas puestas siguen
+fader 0 64
+wait 100
+expect hits 8
+expect semi4 7
+expect rec 1
+# sonando, las teclas graban y no transponen
+tap PLAY
+wait 100
+pad 4 down 90
+wait 50
+pad 4 up
+wait 50
+tapkey37 10
+wait 50
+expect semi4 10
+expect xpose 0
+expect cursor37 6
+tap PLAY
+wait 100
+# salir: en EUCLID
+tap REC
+wait 50
+expect rec 0
+expect view 1
+# SEQ + RESET: todo silencios; la pantalla y la transposición, como estaban
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 100
+expect hits 0
+expect gate0 0
+expect lockcut4 -1
+expect view 1
+expect xpose 0
+expect note -1
+expect stepsn 16
+# se deshace
+press OCT-
+wait 20
+tap REC
+wait 20
+release OCT-
+wait 100
+expect hits 8
+expect semi4 10
+# sin golpes, SEQ REC no escribe nada
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 100
+tap REC
+wait 50
+expect rec 1
+tapkey37 5
+wait 50
+expect hits 0
+# con F1 vuelven y ya se graban
+fader 0 96
+wait 100
+expect even 1
+expect hitsgt0 1
+tapkey37 9
+wait 50
+expect semi0 9
+# SEQ pasa al secuenciador y suelta la grabación; allí SEQ REC es el de los pasos seguidos
+tap SEQ
+wait 100
+expect view 2
+expect rec 0
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 100
+expect hits 0
+expect view 2
+tap REC
+wait 50
+expect rec 1
+expect edit 1
+tapkey37 0
+wait 40
+tapkey37 2
+wait 40
+tapkey37 4
+wait 50
+expect hits 3
+expect gate0 1
+expect gate1 1
+expect gate2 1
+expect cursor37 3
+# RESET a media toma: vuelta al paso 1, y deshacer devuelve lo de antes de la toma
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 100
+expect hits 0
+expect cursor37 0
+expect rec 1
+expect edit 1
+tapkey37 5
+wait 50
+expect hits 1
+press OCT-
+wait 20
+tap REC
+wait 20
+release OCT-
+wait 100
+expect hits 0
+tap REC
+wait 50
+expect view 2
+# sonando, RESET también; el Do solo transpone como siempre
+tap ENV
+wait 100
+expect hitsgt0 1
+tap PLAY
+wait 200
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 100
+expect hits 0
+expect running 1
+expect xpose 0
+tapkey37 36
+wait 100
+expect xpose 24

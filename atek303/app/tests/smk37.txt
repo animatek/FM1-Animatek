@@ -53,7 +53,11 @@ wait 50
 expect gate5 1
 expect acc5 1
 expect padrgb5 16620032
+press OCT-
+wait 20
 tap REC
+wait 20
+release OCT-
 wait 50
 expect acc5 0
 
@@ -92,8 +96,8 @@ expect cursor 8
 tap EDIT
 expect edit 0
 
-# KBANK / FBANK: los presets
-tap FBANK
+# SCALE (SEL): la lista de presets
+tap SEL
 expect list 1
 wait 300
 shot smk37_list.png
