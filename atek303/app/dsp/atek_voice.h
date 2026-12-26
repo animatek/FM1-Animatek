@@ -87,6 +87,7 @@ typedef struct {
 
     /* the module's extras */
     float acc_fast, acc_slow, drift_pitch, drift_cut;
+    float bend;                       /* pitch bend, semitones (the SMK-37's wheel; 0 none) */
     float acc_fast_c, acc_slow_c;
     uint32_t rng;
     uint32_t div;                     /* the module updates its parameters every 16 samples */

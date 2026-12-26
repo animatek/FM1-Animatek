@@ -53,8 +53,10 @@
  *                   78 accent, 79 tune, 80 wave (the numbers K1..K4 send on the VCF page)
  *   MIDI out (USB)  on OPTIONS' channel: the sequencer's notes, the clock, and with OPTIONS > KNOB CC OUT, K1..K4 on
  *                   the main page as CC 74..77 (the value of the parameter the knob moves there, 0..127, as it changes)
- *   SMK-37          K1..K8 the 303's knobs (CUTOFF RESO ENVMOD DECAY ACCENT TUNE WAVE, CC 74..80 out) and VOLUME;
- *                   the faders the page's four knobs (pick-up; CC 16..19 out as they are); the pads the 16 steps on
+ *   SMK-37          K1..K5 the 303's knobs (CUTOFF RESO ENVMOD DECAY ACCENT, CC 74..78 out), K6..K8 DENSITY, ACCENTS,
+ *                   SLIDES (OCT- held: TUNE, WAVE, CC 79 80, and VOLUME); a pad held + a key is its step's note, + a
+ *                   knob its lock (smk_controls' notes);
+ *                   the faders the page's four knobs (from their value; CC 16..19 out as they are); the pads the 16 steps on
  *                   view; < > the page; KBANK / FBANK the presets. Running, the 37 keys transpose the pattern
  *                   (C4 as written, C3 -12 .. C6 +24, until the next key). MIDI out goes to the TRS jack too
  *
@@ -273,10 +275,11 @@ static at_voice_t voice;
 
 /* ---------------------------------------------- main loop -> render queue --- */
 enum { EV_NOTE_ON, EV_NOTE_OFF, EV_PARAM, EV_PANIC, EV_PLAY, EV_GENERATE, EV_MUTATE, EV_UNDO, EV_REGROW,
-       EV_ROOT, EV_FX, EV_EDIT, EV_LOAD, EV_APPLY, EV_OPTION };
+       EV_ROOT, EV_FX, EV_EDIT, EV_LOAD, EV_APPLY, EV_OPTION, EV_LOCK, EV_CHORD, EV_EUCLID };
 /* the editor's operations (EV_EDIT: a = step, b = op | value << 8). ED_SETGATE and ED_SETART set a step as given (the
  * web editor's STEP_SET); ED_KEEP on op: the same edit as the one before it, so UNDO goes back past both */
-enum { ED_NOTE, ED_GATE, ED_ACC, ED_SLIDE, ED_OCT, ED_SEMI, ED_ARTIC, ED_SETGATE, ED_SETART };
+enum { ED_NOTE, ED_GATE, ED_ACC, ED_SLIDE, ED_OCT, ED_SEMI, ED_ARTIC, ED_SETGATE, ED_SETART,
+       ED_SETACC, ED_SETSLD };                 /* (the SMK-37's pad + K7 / K8: the accent or the slide alone) */
 #define ED_KEEP 0x80u
 #define QN 64u
 static uint32_t q[QN];
@@ -362,6 +365,83 @@ static struct {
 } sq;
 static volatile uint32_t midi_count;
 
+#if PLAT_SMK37
+/* the SMK-37's steps, beside the pattern (render): what the hand set, which DENSITY / ACCENTS / SLIDES then leave be,
+ * and the step locks: a value of a voice knob for that step alone (0..200, LOCK_NONE: the knob's). In RAM only, a trial:
+ * no preset carries them; a new pattern or a preset clears them, UNDO brings them back with the step */
+#define LOCK_NONE 255u
+#define LOCK_ABS 0x80u                         /* EV_LOCK, b = param | value << 8: the value itself, not detents + 64 */
+#define LOCK_CLEAR 0x3Fu                       /* EV_LOCK's param: every lock of the step goes */
+#define LOCK_ALL 0xFFu                         /* EV_LOCK's step: that param's lock goes from every step */
+#define LOCK_KEEP 0x40u                        /* the same edit as the one before (as ED_KEEP) */
+enum { HAND_NOTE = 1, HAND_ACC = 2, HAND_SLIDE = 4 };
+typedef struct {
+    uint8_t hand[ACID_MAX_STEPS];
+    uint8_t lock[ACID_MAX_STEPS][AT_NPARAMS];
+    uint8_t scale;                             /* (in the undo copy: the scale its pattern was in, */
+    uint8_t blank, rot, len;                   /* SET_BLANK, EUCLID's rotation, and STEPS if the change moved them) */
+} smk_steps_t;
+/* EUCLID on the SMK-37 is a way to write the steps, not another pattern: HITS, STEPS and ROTATE lay the gates there and
+ * then, and the ring on screen is the sequencer's own steps, whoever wrote them (EUCLID, CHORD, a pad, a mutation) */
+static uint8_t euc_k = 5, euc_rot;             /* the hits asked for (STEPS may leave room for fewer), the rotation */
+#define SET_BLANK 4u                           /* set.locked bit 2: no notes at all (a pattern always keeps one) */
+static smk_steps_t steps, steps_undo;
+static int8_t gen_scale = -1;                  /* a note out of the scale made the pattern CROM: the scale it had, which
+                                                  the generator goes on using; -1 none */
+static int16_t lock_step = -1;                 /* the step whose locks sound: the last note's, until the next */
+static void steps_clear(void)
+{
+    int i, k;
+    for (i = 0; i < ACID_MAX_STEPS; i++) {
+        steps.hand[i] = 0;
+        for (k = 0; k < AT_NPARAMS; k++)
+            steps.lock[i][k] = LOCK_NONE;
+    }
+    lock_step = -1;
+}
+static int step_locked(int st)
+{
+    int k;
+    for (k = 0; k < AT_NPARAMS; k++)
+        if (steps.lock[st][k] != LOCK_NONE)
+            return 1;
+    return 0;
+}
+static void steps_mark(void)                   /* with every sq.undo = ... */
+{
+    steps_undo = steps;
+    steps_undo.scale = set.scale;
+    steps_undo.blank = set.locked & SET_BLANK;
+    steps_undo.rot = euc_rot;
+    steps_undo.len = 0;
+}
+static int seq_top(void) { return set.steps < 1 ? 1 : set.steps > ACID_MAX_STEPS ? ACID_MAX_STEPS : set.steps; }
+static int euc_count(void)                     /* the notes struck in the loop */
+{
+    int i, k = 0;
+    for (i = 0; i < seq_top(); i++)
+        k += sq.grid.gate[i] && !sq.grid.tie[i];
+    return k;
+}
+static int euc_hit(int i, int k, int n, int rot)   /* k hits in n steps, as even as can be, turned rot: step i, one? */
+{
+    int s = ((i - rot) % n + n) % n;
+    return (s * k) % n < k;
+}
+static void euc_find(void)                     /* a pattern loaded: if it is EUCLID's, its rotation (else 0) */
+{
+    int i, rot, n = seq_top(), k = euc_count();
+    euc_k = (uint8_t)k;
+    for (rot = 0; rot < n; rot++) {
+        for (i = 0; i < n && euc_hit(i, k, n, rot) == (sq.grid.gate[i] && !sq.grid.tie[i]); i++)
+            ;
+        if (i == n)
+            break;
+    }
+    euc_rot = (uint8_t)(rot < n ? rot : 0);
+}
+#endif
+
 static acid_params_t gen_params(void)
 {
     acid_params_t p;
@@ -385,6 +465,13 @@ static void seq_render_grid(void)
     sq_before = sq.grid;
 #endif
     acid_render(&set.pattern, &sq.grid);
+#if PLAT_SMK37
+    if (set.locked & SET_BLANK) {
+        int st;
+        for (st = 0; st < ACID_MAX_STEPS; st++)
+            sq.grid.gate[st] = sq.grid.tie[st] = sq.grid.accent[st] = sq.grid.slide[st] = 0;
+    }
+#endif
     grid_version++;
 }
 /* EUCLID: the acid line's notes, in their order, on a Euclidean rhythm. The bar is 16 steps (the pattern's STEPS if
@@ -392,6 +479,7 @@ static void seq_render_grid(void)
  * the hits as accents, Euclidean over the hits too. The notes, octaves and slides are the generator's (RANGE, SLIDES
  * and SCALE as in ACID); a slide into a rest goes (acid_sanitize). The result is an ordinary pattern: the editor,
  * the mutations, the presets and the web editor see nothing new. Sin probar en el SMK-37 */
+#if !PLAT_SMK37
 static void euclid_apply(acid_pattern_t *pat, const acid_params_t *p, uint32_t seed)
 {
     acid_pattern_t src = *pat;
@@ -417,7 +505,10 @@ static void euclid_apply(acid_pattern_t *pat, const acid_params_t *p, uint32_t s
     pat->pitch_length = (uint8_t)e;
     acid_sanitize(pat, set.scale);
 }
+#endif
 static uint32_t seed_entropy;
+static volatile uint8_t pend_gen;              /* SEQ while running: the new pattern waits for the next bar (2: a new
+                                                  seed even with LOCK, the generator having changed) */
 static void seq_generate(int new_seed)
 {
     acid_params_t p = gen_params();
@@ -426,13 +517,210 @@ static void seq_generate(int new_seed)
         seed_entropy = seed_entropy * 1664525u + 1013904223u + sq.now;
         seed = seed_entropy ? seed_entropy : 1u;
     }
+#if PLAT_SMK37
+    if (gen_scale >= 0 && set.scale == ACID_SCALES_LEN - 1) {   /* the scale back, for the new pattern */
+        set.scale = (uint8_t)gen_scale;
+        p.scale = set.scale;
+    }
+    gen_scale = -1;
+    steps_clear();
+#endif
     acid_generate(&set.pattern, &p, seed);
+#if PLAT_SMK37
+    set.locked &= (uint8_t)~(SET_EUCLID | SET_BLANK);
+    euc_rot = 0;
+#else
     if (set.locked & SET_EUCLID)
         euclid_apply(&set.pattern, &p, seed);
+#endif
     set.mutation_counter = 0;
     sq.has_undo = 0;
     seq_render_grid();
 }
+#if PLAT_SMK37
+static uint32_t step_hash(uint32_t seed, uint32_t st)   /* a step's own chance, 0..255: the same for a seed */
+{
+    uint32_t h = (seed ^ st * 0x9E3779B9u) * 0x85EBCA6Bu;
+    h ^= h >> 13;
+    h *= 0xC2B2AE35u;
+    return h >> 24;
+}
+/* the steps as they are to be, into the pattern */
+static void seq_from_grid(const acid_grid_t *g)
+{
+    int st, any = 0;
+    for (st = 0; st < set.pattern.time_length; st++)
+        any |= g->gate[st];
+    acid_import(&set.pattern, g, set.pattern.time_length, set.pattern.seed, 3);
+    acid_sanitize_ex(&set.pattern, set.scale, 1);   /* the player's slides stay, valid or not */
+    set.locked = (uint8_t)((set.locked & ~SET_BLANK) | (any ? 0u : SET_BLANK));
+    seq_render_grid();
+}
+/* the seed's tune: a note for every step, with its accent and slide. gate: the steps the generator itself plays (tie as
+ * it holds them); the others' notes come from the same seed at full density */
+static acid_grid_t tune;
+static void tune_make(void)
+{
+    static acid_pattern_t t;
+    static acid_grid_t full;
+    acid_params_t p = gen_params();
+    int st, crom = set.scale == ACID_SCALES_LEN - 1 && gen_scale >= 0;
+    if (crom)
+        p.scale = gen_scale;
+    acid_generate(&t, &p, set.pattern.seed);
+    acid_render(&t, &tune);
+    p.density = 1.0f;
+    p.tie = 0.0f;
+    acid_generate(&t, &p, set.pattern.seed);
+    acid_render(&t, &full);
+    for (st = 0; st < ACID_MAX_STEPS; st++) {
+        if (!tune.gate[st] || tune.tie[st]) {
+            tune.deg[st] = full.deg[st];
+            tune.oct[st] = full.oct[st];
+            tune.accent[st] = (float)step_hash(set.pattern.seed, (uint32_t)st) < 230.0f * set.seqk[SQ_ACCENT];
+            tune.slide[st] = (float)step_hash(set.pattern.seed, (uint32_t)st + 64u) < 200.0f * set.seqk[SQ_SLIDE];
+        }
+        if (crom) {
+            int semi = acid_semi_of(tune.deg[st], tune.oct[st], p.scale), pc = ((semi % 12) + 12) % 12;
+            tune.deg[st] = (int8_t)pc;
+            tune.oct[st] = (int8_t)((semi - pc) / 12);
+        }
+    }
+}
+/* a pattern knob rested: DENSITY (1) grows the steps again from the seed; ACCENTS (2), SLIDES (4) and RANGE (8: the notes'
+ * pitch) change only that, on the notes there are, whoever wrote them. What the hand set stays */
+static void smk_regrow(int what)
+{
+    static acid_grid_t g;
+    int st;
+    tune_make();
+    g = sq.grid;
+    sq.undo = set.pattern;
+    sq.undo_counter = set.mutation_counter;
+    sq.has_undo = 1;
+    steps_mark();
+    for (st = 0; st < ACID_MAX_STEPS; st++) {
+        int hand = steps.hand[st];
+        if ((what & 1) && !(hand & HAND_NOTE)) {
+            g.gate[st] = tune.gate[st];
+            g.tie[st] = tune.tie[st];
+        }
+        if ((what & 9) && !(hand & HAND_NOTE)) {
+            g.deg[st] = tune.deg[st];
+            g.oct[st] = tune.oct[st];
+        }
+        if (!g.gate[st] || g.tie[st]) {
+            g.accent[st] = g.slide[st] = 0;
+            continue;
+        }
+        if ((what & 3) && !(hand & HAND_ACC) && ((what & 2) || !(hand & HAND_NOTE)))
+            g.accent[st] = tune.accent[st];
+        if ((what & 5) && !(hand & HAND_SLIDE) && ((what & 4) || !(hand & HAND_NOTE)))
+            g.slide[st] = tune.slide[st];
+    }
+    if (what & 1)
+        set.mutation_counter = 0;
+    seq_from_grid(&g);
+}
+/* EUCLID's three (EV_EUCLID): HITS and STEPS lay the loop's gates again, a step that had a note keeping it; ROTATE turns
+ * the loop as it is, notes, accents, slides, locks and all */
+enum { EUC_HITS, EUC_STEPS, EUC_ROTATE };
+static void euc_lay(acid_grid_t *g, int k, int n)
+{
+    int st;
+    tune_make();
+    for (st = 0; st < n; st++) {
+        if (!euc_hit(st, k, n, euc_rot))
+            g->gate[st] = g->tie[st] = g->accent[st] = g->slide[st] = 0;
+        else if (!g->gate[st] || g->tie[st]) {
+            g->gate[st] = 1;
+            g->tie[st] = 0;
+            g->deg[st] = tune.deg[st];
+            g->oct[st] = tune.oct[st];
+            g->accent[st] = tune.accent[st];
+            g->slide[st] = tune.slide[st];
+        }
+        steps.hand[st] = 0;
+    }
+}
+static void euc_op(int op, int v)
+{
+    static uint32_t last;
+    static acid_grid_t g, was;
+    static smk_steps_t sw;
+    int st, k, n = seq_top(), c = euc_count();
+    if (!sq.has_undo || !last || (int32_t)(sq.now - last) > (int32_t)SR) {   /* a fader's whole sweep is one change for REC */
+        sq.undo = set.pattern;
+        sq.undo_counter = set.mutation_counter;
+        steps_mark();
+        steps_undo.len = set.steps;
+        sq.has_undo = 1;
+    }
+    last = sq.now | 1u;
+    g = sq.grid;
+    if (op == EUC_ROTATE) {
+        int d = ((v - euc_rot) % n + n) % n;
+        was = g;
+        sw = steps;
+        for (st = 0; st < n; st++) {
+            int to = (st + d) % n;
+            g.gate[to] = was.gate[st];
+            g.tie[to] = was.tie[st];
+            g.accent[to] = was.accent[st];
+            g.slide[to] = was.slide[st];
+            g.deg[to] = was.deg[st];
+            g.oct[to] = was.oct[st];
+            steps.hand[to] = sw.hand[st];
+            for (k = 0; k < AT_NPARAMS; k++)
+                steps.lock[to][k] = sw.lock[st][k];
+        }
+        for (st = 0; st < n && g.tie[st]; st++)
+            g.gate[st] = g.tie[st] = 0;        /* (a note cut by the loop's start: its tail goes) */
+        euc_rot = (uint8_t)(((v % n) + n) % n);
+    } else {
+        if (op == EUC_HITS)
+            euc_k = (uint8_t)(v < 0 ? 0 : v > n ? n : v);
+        else {
+            if (c != (euc_k < n ? euc_k : n))
+                euc_k = (uint8_t)c;            /* (the steps changed by other means: their number of notes) */
+            n = v < 1 ? 1 : v > ACID_MAX_STEPS ? ACID_MAX_STEPS : v;
+            set.steps = (uint8_t)n;
+            euc_rot = (uint8_t)(euc_rot % n);
+        }
+        euc_lay(&g, euc_k < n ? euc_k : n, n);
+    }
+    seq_from_grid(&g);
+}
+/* CHORD: another sequence, always, at once: ACID, or EUCLID with hits, rotation and notes by chance */
+static void smk_new(int euclid)
+{
+    static acid_grid_t g;
+    int n = seq_top(), lo = n / 4 < 1 ? 1 : n / 4, hi = n * 11 / 16 < lo ? lo : n * 11 / 16, k = euc_count(), was = k;
+    uint32_t h;
+#ifdef PLAT_HOST
+    static acid_grid_t before;
+    before = sq.grid;
+#endif
+    pend_gen = 0;
+    seq_generate(1);
+    if (!euclid)
+        return;
+    h = step_hash(set.pattern.seed, 128u) << 8 | step_hash(set.pattern.seed, 129u);
+    k = lo + (int)(h % (uint32_t)(hi - lo + 1));
+    if (k == was && hi > lo)                   /* (not the same number twice running) */
+        k = k < hi ? k + 1 : lo;
+    euc_k = (uint8_t)k;
+    euc_rot = (uint8_t)(step_hash(set.pattern.seed, 130u) % (uint32_t)n);
+    while (!euc_hit(0, k, n, euc_rot))         /* the loop starts on a hit */
+        euc_rot = (uint8_t)((euc_rot + 1) % n);
+    g = sq.grid;
+    euc_lay(&g, k, n);
+    seq_from_grid(&g);
+#ifdef PLAT_HOST
+    sq_before = before;
+#endif
+}
+#endif
 static int seq_mutate(int layer, int lo)          /* on the page of 16 from lo, as the SEQ module's pages */
 {
     acid_pattern_t before = set.pattern;
@@ -441,8 +729,14 @@ static int seq_mutate(int layer, int lo)          /* on the page of 16 from lo, 
                                 set.scale, &last, lo, lo + 16)) {
         sq.undo = before;
         sq.undo_counter = set.mutation_counter;
+#if PLAT_SMK37
+        steps_mark();
+#endif
         set.mutation_counter = last;
         sq.has_undo = 1;
+#if PLAT_SMK37
+        set.locked &= (uint8_t)~SET_BLANK;
+#endif
         seq_render_grid();
         return 1;
     }
@@ -464,8 +758,14 @@ static int seq_mutate_all(void)
     }
     sq.undo = before;
     sq.undo_counter = before_counter;
+#if PLAT_SMK37
+    steps_mark();
+#endif
     set.mutation_counter = cursor;
     sq.has_undo = 1;
+#if PLAT_SMK37
+    set.locked &= (uint8_t)~SET_BLANK;
+#endif
     seq_render_grid();
     return 1;
 }
@@ -476,13 +776,22 @@ static int seq_undo(void)
     set.pattern = sq.undo;
     set.mutation_counter = sq.undo_counter;
     sq.has_undo = 0;
+#if PLAT_SMK37
+    steps = steps_undo;
+    set.locked = (uint8_t)((set.locked & ~SET_BLANK) | steps_undo.blank);
+    euc_rot = steps_undo.rot;
+    if (steps_undo.len)
+        set.steps = steps_undo.len;
+    if (gen_scale >= 0 && set.scale == ACID_SCALES_LEN - 1 && steps_undo.scale != set.scale) {
+        set.scale = steps_undo.scale;          /* before the note out of the scale: its degrees are in the old one */
+        gen_scale = -1;
+    }
+#endif
     seq_render_grid();
     return 1;
 }
 /* a preset chosen while the sequencer runs waits for the end of the pattern, as on a 303 (render) */
 static volatile int8_t pend_preset = -1;
-static volatile uint8_t pend_gen;              /* SEQ while running: the new pattern waits for the next bar (2: a new
-                                                  seed even with LOCK, the generator having changed) */
 static volatile int8_t sq_xpose;               /* the SMK-37's keys while it runs: semitones over the pattern, -12..+24
                                                   (C4 none); not saved, as a 303's transpose is not part of the pattern */
 static volatile uint8_t ui_event, ui_event_ok; /* the outcome of a button, for the screen (the render sets it) */
@@ -507,7 +816,15 @@ static void preset_apply(int a)                /* a preset, whole, but the page 
         fx_set(k, set.fx[k]);
     acid_sanitize_ex(&set.pattern, set.scale, 1);
     sq.has_undo = 0;
+#if PLAT_SMK37
+    steps_clear();
+    gen_scale = -1;
+    set.locked &= (uint8_t)~SET_EUCLID;
+#endif
     seq_render_grid();
+#if PLAT_SMK37
+    euc_find();
+#endif
     loaded_preset = (int8_t)a;
     loaded_n++;
 }
@@ -518,6 +835,9 @@ static void seq_play(int on)
         sq.step = 0;
         sq.step_time = 0.0f;
         sq.started = 1;
+#if PLAT_SMK37
+        lock_step = -1;
+#endif
         sq.ticks = 0;
         sq.out_ticks = 0;
         if (opt.v[OP_CLOCK_OUT] && !sq.ext)
@@ -548,7 +868,10 @@ static void seq_play(int on)
         sq.was_gate = 0;
     }
 }
-static int seq_len(void) { return set.steps < 1 ? 1 : set.steps > ACID_MAX_STEPS ? ACID_MAX_STEPS : set.steps; }
+static int seq_len(void)
+{
+    return set.steps < 1 ? 1 : set.steps > ACID_MAX_STEPS ? ACID_MAX_STEPS : set.steps;
+}
 static void seq_next_step(void)
 {
     int len = seq_len();
@@ -577,6 +900,14 @@ static void seq_apply(void)
     /* a slide into another note glides; into the same note it is legato (held, no new attack), as on a 303;
      * into a rest or a tie it does nothing. (Generated patterns never slide to the same note.) */
     int slide = active && g->slide[step] && next_active && !tie_in && !g->tie[next];
+#if PLAT_SMK37
+    if (tie_in && next_active && !g->tie[next]) {   /* the end of a held note: its slide, from where it was struck */
+        int head = step;
+        while (head > 0 && g->tie[head])
+            head--;
+        slide = g->slide[head];
+    }
+#endif
     float period = sq.period;
     float gap = fm_maxf(0.0015f, 0.03f * period);
     float normal_hold = fm_minf(set.seqk[SQ_GATE] * period, period - gap);
@@ -584,6 +915,10 @@ static void seq_apply(void)
     int gate = active && (tie_out || sq.step_time < (tie_in ? tied_hold : normal_hold));
     int note = 36 + 12 * (set.octave + 1) + set.root + sq_xpose + step_semi;
     int accent = active && g->accent[step];
+#if PLAT_SMK37
+    if (active && (!tie_in || step_locked(step)))   /* a note brings its locks (or none); a rest or a tie keeps the last */
+        lock_step = (int16_t)step;
+#endif
     if (note < 0)
         note = 0;
     if (note > 127)
@@ -730,7 +1065,20 @@ static void seq_edit(int step, int op, int val)
         sq.undo = set.pattern;
         sq.undo_counter = set.mutation_counter;
         sq.has_undo = 1;
+#if PLAT_SMK37
+        steps_mark();
+#endif
     }
+#if PLAT_SMK37
+    steps.hand[step] |= op == ED_ACC || op == ED_SETACC ? HAND_ACC : op == ED_SLIDE || op == ED_SETSLD ? HAND_SLIDE
+                      : op == ED_ARTIC || op == ED_SETART ? HAND_ACC | HAND_SLIDE : HAND_NOTE;
+    if (op == ED_SETGATE && !val) {            /* a rest: nothing of the note stays */
+        int k;
+        for (k = 0; k < AT_NPARAMS; k++)
+            steps.lock[step][k] = LOCK_NONE;
+        steps.hand[step] = HAND_NOTE;
+    }
+#endif
     if (op == ED_NOTE || op == ED_SEMI) {
         semi = op == ED_NOTE ? val - 64 : acid_semi_of(g.deg[step], g.oct[step], set.scale) + (val ? 1 : -1);
         if (semi < -24)
@@ -738,6 +1086,9 @@ static void seq_edit(int step, int op, int val)
         if (semi > 35)
             semi = 35;
         if (!degree_of(semi, &d, &o)) {
+#if PLAT_SMK37
+            gen_scale = (int8_t)set.scale;
+#endif
             grid_to_chromatic(&g);
             degree_of(semi, &d, &o);
         }
@@ -793,11 +1144,71 @@ static void seq_edit(int step, int op, int val)
             return;
         g.accent[step] = (uint8_t)(val & 1);
         g.slide[step] = (uint8_t)(val >> 1 & 1);
+    } else if (op == ED_SETACC || op == ED_SETSLD) {
+        if (!g.gate[step] || g.tie[step])
+            return;
+        *(op == ED_SETACC ? &g.accent[step] : &g.slide[step]) = (uint8_t)(val != 0);
     }
+#if PLAT_SMK37
+    seq_from_grid(&g);
+#else
     acid_import(&set.pattern, &g, set.pattern.time_length, set.pattern.seed, 3);
     acid_sanitize_ex(&set.pattern, set.scale, 1);   /* the player's slides stay, valid or not */
     seq_render_grid();
+#endif
 }
+
+#if PLAT_SMK37
+static void lock_edit(int st, int what, int val)   /* render: a step lock turned (detents + 64), set, or all cleared */
+{
+    int k = what & 0x3F, clear = k == (int)LOCK_CLEAR;
+    if (st < 0 || (st >= ACID_MAX_STEPS && st != (int)LOCK_ALL))
+        return;
+    if (!(what & (int)LOCK_KEEP)) {
+        sq.undo = set.pattern;
+        sq.undo_counter = set.mutation_counter;
+        sq.has_undo = 1;
+        steps_mark();
+    }
+    if (st == (int)LOCK_ALL) {
+        for (st = 0; k < AT_NPARAMS && st < ACID_MAX_STEPS; st++)
+            steps.lock[st][k] = LOCK_NONE;
+    } else if (clear) {
+        for (k = 0; k < AT_NPARAMS; k++)
+            steps.lock[st][k] = LOCK_NONE;
+    } else if (k < AT_NPARAMS) {
+        uint8_t was = steps.lock[st][k];
+        float x = was == LOCK_NONE ? set.param[k] : (float)was / 200.0f;
+        if (what & (int)LOCK_ABS)
+            x = (float)val / 200.0f;
+        else if (k == AT_WAVE)
+            x = (float)(at_osc_index(x) + (val > 64 ? 1 : -1)) / (float)(AT_NOSC - 1);
+        else
+            x += (float)(val - 64) * (val > 65 || val < 63 ? 0.02f : 0.01f);
+        steps.lock[st][k] = (uint8_t)(200.0f * fm_clampf(x, 0.0f, 1.0f) + 0.5f);
+    }
+}
+static volatile float whl_mod, whl_bend;   /* the wheels (main loop): 0..1, and semitones, -2..+2 */
+static void locks_apply(void)                  /* render, each chunk: the step's values, or the knobs', and the wheels */
+{
+    static float mod, bend;                    /* smoothed: about 7 ms */
+    int k, st = sq.running ? lock_step : -1;
+    float d = whl_bend - bend;
+    mod += (whl_mod - mod) * 0.1f;
+    if (mod < 0.001f && whl_mod == 0.0f)
+        mod = 0.0f;
+    bend = d < 0.002f && d > -0.002f ? whl_bend : bend + d * 0.1f;
+    voice.bend = bend;
+    for (k = 0; k < AT_NPARAMS; k++) {
+        uint8_t l = st < 0 ? LOCK_NONE : steps.lock[st][k];
+        float x = l == LOCK_NONE ? set.param[k] : (float)l / 200.0f;
+        if (k == AT_CUTOFF)                    /* MOD opens the filter from there to the top */
+            x += mod * (1.0f - x);
+        if (voice.param[k] != x)
+            at_set(&voice, k, x);
+    }
+}
+#endif
 
 static void midi_in(void)                      /* render: the packets that came in */
 {
@@ -894,19 +1305,34 @@ static void app_render_events(void)
         } else if (kind == EV_PLAY) {
             sq.ext = 0;
             seq_play(!sq.running);
-        } else if (kind == EV_GENERATE) {
+        }
+#if PLAT_SMK37
+        else if (kind == EV_CHORD) {
+            smk_new((int)a);
+            ui_event_ok = (uint8_t)(1u + a);
+            ui_event = (uint8_t)(EV_GENERATE + 1);
+        } else if (kind == EV_EUCLID)
+            euc_op((int)a, (int)b);
+#endif
+        else if (kind == EV_GENERATE) {
             if (sq.running && sq.started)
                 pend_gen = (uint8_t)(a || pend_gen == 2u ? 2u : 1u);   /* on at the next bar (16 steps) */
             else
                 seq_generate_now((int)a);
-        } else if (kind == EV_MUTATE) {
-            ui_event_ok = (uint8_t)seq_mutate((int)a, (int)b);
+        } else if (kind == EV_MUTATE) {        /* (0: every layer, the whole pattern) */
+            ui_event_ok = (uint8_t)(a ? seq_mutate((int)a, (int)b) : seq_mutate_all());
             ui_event = (uint8_t)(EV_MUTATE + 1);
         } else if (kind == EV_UNDO) {
             ui_event_ok = (uint8_t)seq_undo();
             ui_event = (uint8_t)(EV_UNDO + 1);
         } else if (kind == EV_REGROW)
+#if PLAT_SMK37
+            smk_regrow((int)a);
+        else if (kind == EV_LOCK)
+            lock_edit((int)a, (int)(b & 0xFFu), (int)(b >> 8));
+#else
             seq_generate(0);
+#endif
         else if (kind == EV_FX)
             fx_set((int)a, (float)b / 1000.0f);
         else if (kind == EV_EDIT)
@@ -919,7 +1345,15 @@ static void app_render_events(void)
                 fx_set(k, set.fx[k]);
             acid_sanitize(&set.pattern, set.scale);
             sq.has_undo = 0;
+#if PLAT_SMK37
+            steps_clear();
+            gen_scale = -1;
+            set.locked &= (uint8_t)~SET_EUCLID;
+#endif
             seq_render_grid();
+#if PLAT_SMK37
+            euc_find();
+#endif
         } else if (kind == EV_OPTION)            /* OPTIONS: a fine-tuning choice into the voice */
             at_option(&voice, (int)a, (int)b);
         else if (kind == EV_LOAD && a < NPRESETS && presets[a].used) {
@@ -941,6 +1375,9 @@ static void app_render_voice(float *out, uint32_t n)
     for (off = 0; off < n; off += CHUNK) {     /* the sequencer at 0.7 ms, the voice between */
         uint32_t c = n - off < CHUNK ? n - off : CHUNK;
         seq_chunk(c);
+#if PLAT_SMK37
+        locks_apply();
+#endif
         at_render(&voice, out + off, c);
         sq.now += c;
     }
@@ -1169,7 +1606,14 @@ void app_init(void)
     fx_init(SR);
     for (i = 0; i < FX_NPARAMS; i++)
         fx_set(i, set.fx[i]);
+#if PLAT_SMK37
+    steps_clear();
+    set.locked &= (uint8_t)~SET_EUCLID;
+#endif
     seq_render_grid();
+#if PLAT_SMK37
+    euc_find();
+#endif
     sq.period = 15.0f / (float)set.tempo;
     name_rng ^= set.pattern.seed;
     seed_entropy = set.pattern.seed;
@@ -1177,7 +1621,8 @@ void app_init(void)
 
 /* --------------------------------------------------------------------- UI --- */
 /* a knob of a page: a voice parameter (0..), or a sequencer control */
-enum { K_NONE = -1, K_SQ = 100, K_STEPS = 200, K_SCALE, K_TEMPO, K_ROOT, K_FX = 300 };
+enum { K_NONE = -1, K_SQ = 100, K_STEPS = 200, K_SCALE, K_TEMPO, K_ROOT, K_FX = 300,
+       K_EUC = 400 };                          /* the SMK-37's EUCLID faders: HITS, STEPS, ROTATE (F4: ACCENTS) */
 #define NPAGES 8
 static const char *const PAGE_TITLE[NPAGES] = {"VOICE", "VOICE", "PATTERN", "PATTERN", "DELAY", "CHORUS", "DRIVE", "REVERB"};
 static const char *const PAGE_NAME[NPAGES][4] = {{"CUTOFF", "RESO", "ENV MOD", "DECAY"},
@@ -1197,12 +1642,14 @@ static const int PAGE_KNOB[NPAGES][4] = {{AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT
                                     {K_FX + FX_DRIVE_TYPE, K_FX + FX_DRIVE, K_FX + FX_TONE, K_FX + FX_LEVEL},
                                     {K_FX + FX_REV_DECAY, K_FX + FX_REV_DAMP, K_FX + FX_REV_PRE, K_FX + FX_REV_MIX}};
 
+enum { VIEW_NONE, VIEW_EUCLID, VIEW_ROLL };
 static struct {
     char msg[2][24];
     uint32_t msg_until;
     uint32_t keys, btn;
     uint32_t regrow_at;                        /* a pattern knob turned: regrow when it rests */
     uint32_t seq_tap;                          /* SEQ's last press (ms | 1), for the second: EUCLID / ACID */
+    uint8_t view;                              /* the SMK-37's SEQ screens: 0 none, VIEW_EUCLID, VIEW_ROLL */
     uint8_t edit, cursor;                      /* the step editor, and the step it points at */
     uint8_t save;                              /* the SAVE screen: 0 none, 1 slot and name, 2 OVERWRITE? */
     int8_t save_slot;                          /* where it goes */
@@ -1271,10 +1718,9 @@ static float knob_value(int k)                 /* 0..1, for the bar */
         return set.fx[k - K_FX];
     return 0.0f;
 }
-static void knob_text(int k, char *b)
+static void knob_text_of(int k, float x, char *b)   /* as knob k says it, at x */
 {
     char t[12];
-    float x = knob_value(k);
     b[0] = 0;
     if (k == AT_CUTOFF) {
         float lo = AT_CUT_MIN_HZ[opt.v[OP_FINE + AT_OPT_CUT_MIN] % 3u];   /* (OPTIONS > CUTOFF MIN) */
@@ -1324,6 +1770,14 @@ static void knob_text(int k, char *b)
     } else
         pct_text(x, b);
 }
+static void knob_text(int k, char *b) { knob_text_of(k, knob_value(k), b); }
+#if PLAT_SMK37
+static uint8_t regrow_what;                    /* the pattern knobs turned since the last regrow (smk_regrow's bits) */
+static void regrow_note(int k)
+{
+    regrow_what |= k == K_SQ + SQ_ACCENT ? 2u : k == K_SQ + SQ_SLIDE ? 4u : k == K_SQ + SQ_RANGE ? 8u : 1u;
+}
+#endif
 
 /* the screen reader (fm1-reader, speak() below): a message went to it this frame, so speak() leaves be what it changed */
 static uint8_t sp_said;
@@ -1382,12 +1836,18 @@ static void knob_turn(int k, int32_t det)
         *x = y;
         if (k != K_SQ + SQ_GATE)
             ui.regrow_at = plat_ms() + 120u;   /* regrow from the same seed once the knob rests */
+#if PLAT_SMK37
+        regrow_note(k);
+#endif
     } else if (k == K_STEPS) {
         v = set.steps + det;
         set.steps = (uint8_t)(v < 1 ? 1 : v > ACID_MAX_STEPS ? ACID_MAX_STEPS : v);
     } else if (k == K_SCALE) {
         v = set.scale + (det > 0 ? 1 : -1);
         set.scale = (uint8_t)(v < 0 ? 0 : v >= ACID_SCALES_LEN ? ACID_SCALES_LEN - 1 : v);
+#if PLAT_SMK37
+        gen_scale = -1;                        /* (chosen: the one before a note out of it is past) */
+#endif
     } else if (k == K_TEMPO) {
         v = set.tempo + det;
         set.tempo = (uint16_t)(v < 30 ? 30 : v > 300 ? 300 : v);
@@ -1412,7 +1872,7 @@ static void knob_turn(int k, int32_t det)
         post(EV_FX, (uint32_t)p, (uint32_t)(y * 1000.0f + 0.5f));
     }
     set_dirty = 1;
-    if (ui.opts || ui.save || ui.list || ui.edit)
+    if (ui.opts || ui.save || ui.list || ui.edit || ui.view)
         ui.redraw = 1;
     else
         redraw_low = 1;                        /* the main page: the dials alone */
@@ -1612,7 +2072,8 @@ static void opt_close(void)
 static void home_pages(void)                   /* HOME: the four sound pages in turn (VCF, VOICE, PATT, SEQ); from the
                                                   editor, the list or an effect page, straight to VCF */
 {
-    set.page = (uint8_t)(ui.edit || ui.list || set.page >= 3u ? 0u : set.page + 1u);
+    set.page = (uint8_t)(ui.edit || ui.list || ui.view || set.page >= 3u ? 0u : set.page + 1u);
+    ui.view = 0;
     ui.edit = 0;
     ui.list = 0;
     set_dirty = 1;
@@ -1623,31 +2084,77 @@ static void home_pages(void)                   /* HOME: the four sound pages in 
 /* ------------------------------------------------------------ the SMK-37 --- */
 /* The SMK-37 Pro's own controls (fm1-base's smk37 board, APP_SMK_8ENC). Everything of the FM-1's panel works as on the
  * FM-1 (the 27 middle keys, the 14 buttons); on top of it:
- *   K1..K8   the 303's knobs, always, whatever the page: CUTOFF, RESO, ENV MOD, DECAY / ACCENT, TUNE, WAVE, VOLUME
- *            (the VOICE pages together; GATE stays on the VOICE page). In the editor K1..K4 edit the step and K6 moves
+ *   K1..K8   always, whatever the page: CUTOFF, RESO, ENV MOD, DECAY / ACCENT, and the pattern's DENSITY, ACCENTS,
+ *            SLIDES; with OCT- held K6..K8 are TUNE, WAVE, VOLUME. In the editor K1..K4 edit the step and K6 moves
  *            the cursor, as on the FM-1 (K6 is SELECT's role there)
- *   F1..F4   the four knobs of the page on screen, absolute; after a page change a fader takes over only once it has
- *            reached the value (pick-up), so nothing jumps
+ *   F1..F4   the four knobs of the page on screen: a fader moves its value from where it is, by the share of the way left
+ *            to it, so it answers at once and nothing jumps; at its stops, and from there on, the value is its place
  *   pads     the 16 steps on view (the top row 1..8, the bottom 9..16), lit as the road draws them: a note grey, an
  *            accent amber, a slide cyan, a tie dim, a rest dark, the step playing white. A hit turns a rest into a
- *            note (hard: an accented one) and a note into a rest; in the editor it moves the cursor there
+ *            note (hard: an accented one) and a note, let go within half a second, into a rest; in the editor it
+ *            moves the cursor there. Held, a pad is its step, for what is played or turned meanwhile (several: all):
+ *              + a key      the step's note, as that key sounds now; the pattern does not transpose
+ *              + K1..K5     a step lock: that knob's value for this step alone (OCT- + K6 / K7: TUNE, WAVE; a fader
+ *                           on a VOICE page too); its pad blinks violet
+ *              + K6 K7 K8   note / rest, accent, slide: right on, left off
+ *              + OCT- OCT+  the step's octave
+ *              + REC        its locks go
+ *            The last C (C6) held + a voice knob: that knob's locks go from every step (alone it transposes, on release)
+ *   wheels   PITCH bends the voice two semitones each way; MOD opens the filter from CUTOFF (or the step's lock) up,
+ *            and in a menu (OPTIONS, SAVE, OVERWRITE?, the presets) is the place in the list, up the first and down the last
  *   < >      the page (SELECT on the FM-1); in the editor, a page of 16 steps
+ *   SEQ      the sequence on screen: EUCLID (the steps as a ring), again the sequencer (the roll), and so on, as < >;
+ *            PATCH leaves. It changes nothing. The pads, the keys and K1..K8 go on as they are; in the roll the faders are
+ *            DENSITY, RANGE, ACCENTS, SLIDES; in EUCLID HITS, STEPS, ROTATE, ACCENTS, and K6 is HITS: they write the
+ *            sequencer's own steps, and the ring shows those
+ *            Held + a pad: STEPS, 1..16 (the pads show the length)
+ *   CHORD    a new sequence, always and at once, of the last SEQ screen's kind (EUCLID: hits, rotation and notes by
+ *            chance); held half a second, a mutation of the one there is (REC undoes it). In the editor, ACC; in the
+ *            list, delete
  *   KBANK / FBANK   the presets, one back / on (the PRESETS encoder) */
 #if !defined(APP_SMK_8ENC)
 #error "ATEK303 on the SMK-37 wants app_smk_8enc = true (fm1.toml)"
 #endif
+static void note_name(int32_t note, char *b);
 static float smk_absf(float x) { return x < 0.0f ? -x : x; }
 static const int SMK_KNOB[8] = {AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT_DECAY, AT_ACCENT, AT_TUNING, AT_WAVE, -1};
 static const uint8_t SMK_KNOB_CC[7] = {74, 75, 76, 77, 78, 79, 80};   /* as MIDI in reads them */
-static const char *const SMK_KNOB_NAME[8] = {"CUTOFF", "RESO", "ENV MOD", "DECAY", "ACCENT", "TUNE", "WAVE", "VOLUME"};
+static const int SMK_SEQ_KNOB[3] = {K_SQ + SQ_DENSITY, K_SQ + SQ_ACCENT, K_SQ + SQ_SLIDE};
+/* (the pattern's three after them: smk.said 8..10) */
+static const char *const SMK_KNOB_NAME[11] = {"CUTOFF", "RESO", "ENV MOD", "DECAY", "ACCENT", "TUNE", "WAVE", "VOLUME",
+                                              "DENSITY", "ACCENTS", "SLIDES"};
 static struct {
     int8_t fader_raw[4];                       /* the last reading, -1 none yet */
-    uint8_t fader_armed[4];                    /* 1: the fader moves its knob (it reached the value since the page came) */
     uint8_t page;                              /* the page the faders were armed on */
-    int8_t said;                               /* the knob whose value waits to be shown (0..7), -1 none */
+    int8_t said;                               /* the knob whose value waits to be shown (0..10), -1 none */
     uint32_t said_at, vol_at;                  /* when it was last shown; when VOLUME last moved (saved 2 s later) */
     uint32_t pad_rgb[NPADS];                   /* the lights as set, so only a change is sent */
-} smk = {{-1, -1, -1, -1}, {0, 0, 0, 0}, 255, -1, 0, 0, {0}};
+    uint32_t held, used, pad_t[NPADS];         /* the pads down as steps; the ones that did something; since when */
+    uint8_t pad_step[NPADS];                   /* their steps, whatever page is on view now */
+    uint8_t marked;                            /* UNDO's point is set for this hold */
+    int8_t lock_said;                          /* the lock to show (a voice knob), -1 none; its step, when turned */
+    uint8_t lock_said_step;
+    uint32_t lock_at;
+    uint8_t c6, c6_used;                       /* the last C held (it transposes on release), and used to clear locks */
+    uint8_t c6_done;                           /* the knobs cleared in this hold (a bit each) */
+    uint32_t oct_pads;                         /* the pads held when OCT- went down: the octave it lowers is theirs */
+    int16_t mod_min;                           /* the MOD wheel's lowest reading: its rest */
+    uint8_t menu, menu_cur;                    /* the menu MOD walks (0 none), and where it left its cursor */
+    int8_t menu_dir;                           /* NO / YES: the way MOD went last */
+    uint8_t mod_wait;                          /* a menu is past: the filter waits for MOD to come back to its value */
+    uint8_t seq_hold, seq_used;                /* SEQ down; with a pad meanwhile (STEPS) */
+    uint64_t outer;                            /* the keys outside the FM-1's 27 that sound */
+    uint8_t euclid;                            /* the SEQ screen last seen was EUCLID: CHORD's kind, K6 the hits */
+    uint8_t back;                              /* the SEQ screen the editor was opened from */
+    uint8_t euc_want[3];                       /* EUCLID's values just asked for, until the render has them (euc_t) */
+    uint32_t euc_t;
+    float fader_v[4], fader_q[4];              /* where each fader has its value, 0..1, and the value as it was set */
+    uint8_t fader_moving[4], fader_new[4];     /* a hand on it (a rest's tremble is none); its value to be read again */
+    uint32_t fader_t[4];                       /* its last movement */
+    uint32_t chord_t;                          /* CHORD down since (ms | 1), 0 up or done */
+    float mod_x, menu_x;                       /* MOD's last place: for the filter, for the menu */
+    uint32_t list_load_at;                     /* the preset under the cursor loads then (MOD at rest), 0 none */
+} smk = {.fader_raw = {-1, -1, -1, -1}, .page = 255, .said = -1, .lock_said = -1, .mod_min = -1};
 
 /* a page knob set to x (0..1) at once: the continuous ones directly, the stepped ones (wave, steps, scale, tempo,
  * root, the effect types) a detent at a time to the nearest choice */
@@ -1667,6 +2174,7 @@ static void knob_set(int k, float x)
         set.seqk[k - K_SQ] = y;
         if (k != K_SQ + SQ_GATE)
             ui.regrow_at = plat_ms() + 120u;
+        regrow_note(k);
     } else if (k >= K_FX && k < K_FX + FX_NPARAMS && k != K_FX + FX_DRIVE_TYPE && k != K_FX + FX_MOD_TYPE
                && k != K_FX + FX_DLY_TIME) {
         if (x == set.fx[k - K_FX])
@@ -1690,15 +2198,239 @@ static void knob_set(int k, float x)
         return;                                /* (knob_turn did the rest) */
     }
     set_dirty = 1;
-    if (ui.opts || ui.save || ui.list || ui.edit)
+    if (ui.opts || ui.save || ui.list || ui.edit || ui.view)
         ui.redraw = 1;
     else
         redraw_low = 1;
 }
 
-/* K1..K8 on the main screens: the 303's knob (its CC out with OPTIONS > KNOB CC OUT), K8 the volume */
+/* the pads held are steps: the edit, for each. The first of a hold is the one UNDO goes back to */
+static void smk_steps_edit(uint32_t pads, int op, int val)
+{
+    int i;
+    for (i = 0; i < NPADS; i++)
+        if (pads >> i & 1u) {
+            post(EV_EDIT, smk.pad_step[i], (uint32_t)op | (smk.marked ? ED_KEEP : 0u) | (uint32_t)val << 8);
+            smk.marked = 1;
+        }
+    smk.used |= pads;
+    set_dirty = 1;
+}
+static void smk_step_edit(int op, int val) { smk_steps_edit(smk.held, op, val); }
+static void smk_step_lock(int k, int val, int abs)
+{
+    int i;
+    for (i = 0; i < NPADS; i++)
+        if (smk.held >> i & 1u) {
+            post(EV_LOCK, smk.pad_step[i], (uint32_t)k | (abs ? LOCK_ABS : 0u) | (smk.marked ? LOCK_KEEP : 0u) | (uint32_t)val << 8);
+            smk.marked = 1;
+            smk.lock_said_step = smk.pad_step[i];
+        }
+    smk.used |= smk.held;
+    smk.lock_said = (int8_t)k;                 /* shown once the render has it */
+    smk.lock_at = plat_ms();
+}
+/* the last C held + a voice knob: its locks go from every step (once a hold, so REC brings them back) */
+static int smk_c6_down(void) { return !smk.held && !ui.edit && (plat_keys37() >> (NKEYS37 - 1) & 1u); }
+static void smk_unlock_all(int k)
+{
+    smk.c6_used = 1;
+    if (smk.c6_done >> k & 1u)
+        return;
+    smk.c6_done |= (uint8_t)(1u << k);
+    post(EV_LOCK, LOCK_ALL, (uint32_t)k);
+    app_say(k == AT_TUNING ? "TUNE" : k == AT_WAVE ? "WAVE" : SMK_KNOB_NAME[k - AT_CUTOFF], "LOCKS OFF");
+}
+static void smk_transpose(int i)
+{
+    char t[16];
+    sq_xpose = (int8_t)(i - 12);
+    t[0] = sq_xpose < 0 ? '-' : '+';
+    int_text(sq_xpose < 0 ? -sq_xpose : sq_xpose, t + 1);
+    text_cat(t, " ");
+    text_cat(t, ACID_NOTE_NAMES[i % 12]);
+    app_say("TRANSPOSE", t);
+    ui.redraw = 1;
+}
+static int euc_now(int k)                      /* EUCLID's hits, steps or rotation */
+{
+    if (smk.euc_t && (int32_t)(plat_ms() - smk.euc_t) < 150)
+        return smk.euc_want[k];
+    smk.euc_t = 0;
+    return k == EUC_HITS ? euc_count() : k == EUC_STEPS ? seq_top() : euc_rot;
+}
+static float euc_norm(int k, int v)            /* 0..1, as a fader */
+{
+    int n = euc_now(EUC_STEPS);
+    if (k == EUC_HITS)
+        return fm_clampf((float)v / (float)n, 0.0f, 1.0f);
+    if (k == EUC_STEPS)
+        return fm_clampf((float)(v - 1) / 15.0f, 0.0f, 1.0f);
+    return n > 1 ? fm_clampf((float)v / (float)(n - 1), 0.0f, 1.0f) : 0.0f;
+}
+static void euc_put(int k, int v)              /* one of them to v: the steps are laid at once */
+{
+    static const char *const NAME[3] = {"HITS", "STEPS", "ROTATE"};
+    int i, n, was[3];
+    char t[12], d[4];
+    for (i = 0; i < 3; i++)
+        was[i] = euc_now(i);
+    n = was[EUC_STEPS];
+    v = k == EUC_HITS ? (v < 0 ? 0 : v > n ? n : v) : k == EUC_STEPS ? (v < 1 ? 1 : v > ACID_MAX_STEPS ? ACID_MAX_STEPS : v)
+                                                    : ((v % n) + n) % n;
+    if (v == was[k])
+        return;
+    was[k] = v;
+    if (k == EUC_STEPS) {
+        was[EUC_HITS] = was[EUC_HITS] > v ? v : was[EUC_HITS];
+        was[EUC_ROTATE] %= v;
+    }
+    for (i = 0; i < 3; i++)
+        smk.euc_want[i] = (uint8_t)was[i];
+    smk.euc_t = plat_ms() | 1u;
+    post(EV_EUCLID, (uint32_t)k, (uint32_t)v);
+    int_text(v, t);
+    if (k == EUC_HITS) {
+        text_cat(t, "/");
+        int_text(n, d);
+        text_cat(t, d);
+    }
+    app_say(NAME[k], t);
+    set_dirty = 1;
+    ui.redraw = 1;
+}
+static void euc_set(int k, float x)            /* a fader */
+{
+    int n = euc_now(EUC_STEPS);
+    euc_put(k, k == EUC_HITS ? (int)(x * (float)n + 0.5f) : k == EUC_STEPS ? 1 + (int)(x * 15.0f + 0.5f)
+                                                                            : (int)(x * (float)(n - 1) + 0.5f));
+}
+static void smk_chord(uint32_t btn)            /* each frame: CHORD let go (a new sequence) or held (a mutation) */
+{
+    if (!smk.chord_t)
+        return;
+    if (btn >> B_ENV & 1u) {
+        if ((int32_t)(plat_ms() - smk.chord_t) < 500)   /* (signed: | 1 can be a millisecond ahead) */
+            return;
+        post(EV_MUTATE, 0, 0);
+    } else {
+        smk.euc_t = 0;
+        post(EV_CHORD, smk.euclid, 0);
+    }
+    smk.chord_t = 0;
+    set_dirty = 1;
+}
+static void smk_step_say(const char *what)     /* "STEP 5", what */
+{
+    char t[12];
+    int i;
+    for (i = 0; i < NPADS - 1 && !(smk.held >> i & 1u); i++)
+        ;
+    t[0] = 0;
+    text_cat(t, "STEP ");
+    int_text(smk.pad_step[i] + 1, t + 5);
+    app_say(t, what);
+}
+static void smk_steps_to(int n)                /* STEPS 1..16; on the EUCLID screen its hits are laid again in them */
+{
+    char t[4];
+    smk.seq_used = 1;
+    if (ui.view == VIEW_EUCLID) {
+        euc_put(EUC_STEPS, n);
+        return;
+    }
+    set.steps = (uint8_t)n;
+    if (ui.cursor >= n)
+        ui.cursor = (uint8_t)(n - 1);
+    int_text(n, t);
+    app_say("STEPS", t);
+    set_dirty = 1;
+    ui.redraw = 1;
+}
+/* before the keys and the knobs: the pads hit, held and let go */
+static void smk_pads(void)
+{
+    uint32_t hit = plat_pads_pressed(), down = plat_pads(), now = plat_ms();
+    int i;
+    for (i = 0; i < NPADS; i++) {
+        uint32_t bit = 1u << i;
+        int st = view_base() + i;
+        if ((smk.held & bit) && (!(down & bit) || (hit & bit))) {   /* let go (or struck again) */
+            if (!(smk.used & bit) && now - smk.pad_t[i] < 500u) {
+                post(EV_EDIT, smk.pad_step[i], (uint32_t)ED_SETGATE);
+                set_dirty = 1;
+            }
+            smk.held &= ~bit;
+            if (hit & bit)
+                continue;
+        }
+        if ((hit & bit) && (plat_buttons() >> B_SEQ & 1u) && !ui.oct_hold && !ui.opts && !ui.save) {
+            smk_steps_to(i + 1);               /* SEQ held: the pad is the pattern's length */
+            continue;
+        }
+        if (!(hit & bit) || st >= seq_len())
+            continue;
+        if (ui.edit) {
+            ui.cursor = (uint8_t)st;
+            ui.redraw = 1;
+            continue;
+        }
+        smk.pad_step[i] = (uint8_t)st;
+        smk.pad_t[i] = now;
+        smk.held |= bit;
+        smk.used &= ~bit;
+        smk.marked = 0;
+        if (!sq.grid.gate[st]) {               /* a rest: the note now; a note waits to see what the pad is for */
+            post(EV_EDIT, (uint32_t)st, (uint32_t)ED_SETGATE | 1u << 8);
+            if (plat_pad_vel(i) >= 110)
+                post(EV_EDIT, (uint32_t)st, (uint32_t)(ED_SETACC | ED_KEEP) | 1u << 8);
+            smk.used |= bit;
+            smk.marked = 1;
+            set_dirty = 1;
+        }
+        if (!(down & bit)) {                   /* down and up between two frames */
+            if (!(smk.used & bit)) {
+                post(EV_EDIT, (uint32_t)st, (uint32_t)ED_SETGATE);
+                set_dirty = 1;
+            }
+            smk.held &= ~bit;
+        }
+    }
+}
+
+/* K1..K8 on the main screens: the 303's knobs (their CC out with OPTIONS > KNOB CC OUT) and the pattern's; with OCT-
+ * TUNE, WAVE and the volume; with a pad held, its step's */
 static void smk_knob(int i, int32_t e)
 {
+    if (ui.list && i == 5) {                   /* the preset list: K6 walks it, as it does OPTIONS */
+        preset_step(e);
+        return;
+    }
+    if (ui.oct_hold && i >= 5)
+        ui.oct_used = 1;
+    if (smk_c6_down() && (i < 5 || (ui.oct_hold && i < 7))) {
+        smk_unlock_all(SMK_KNOB[i]);
+        return;
+    }
+    if (smk.held && (i < 5 || (ui.oct_hold && i < 7))) {
+        smk_step_lock(SMK_KNOB[i], (int)(e < -60 ? -60 : e > 60 ? 60 : e) + 64, 0);
+        return;
+    }
+    if (smk.held && !ui.oct_hold) {
+        static const char *const SAY[3][2] = {{"REST", "NOTE"}, {"ACCENT OFF", "ACCENT ON"}, {"SLIDE OFF", "SLIDE ON"}};
+        smk_step_edit(i == 5 ? ED_SETGATE : i == 6 ? ED_SETACC : ED_SETSLD, e > 0);
+        smk_step_say(SAY[i - 5][e > 0]);
+        return;
+    }
+    if (i >= 5 && !ui.oct_hold) {
+        if (i == 5 && ui.view == VIEW_EUCLID) {   /* EUCLID's screen: K6 is HITS, as F1 */
+            euc_put(EUC_HITS, euc_now(EUC_HITS) + (int)e);
+            return;
+        }
+        knob_turn(SMK_SEQ_KNOB[i - 5], e);
+        smk.said = (int8_t)(i + 3);
+        return;
+    }
     if (i == 7) {
         int32_t v = (int32_t)opt.volume + e;
         v = v < 0 ? 0 : v > 100 ? 100 : v;
@@ -1734,7 +2466,11 @@ static int smk_button(uint32_t k)
         if (ui.edit)
             edit_move(16 * d);
         else {
-            set.page = (uint8_t)((set.page + (d > 0 ? 1u : NPAGES - 1u)) % NPAGES);
+            if (ui.view) {                     /* (on a SEQ screen, the other one: PATCH goes back to the pages) */
+                ui.view = ui.view == VIEW_EUCLID ? VIEW_ROLL : VIEW_EUCLID;
+                smk.euclid = ui.view == VIEW_EUCLID;
+            } else
+                set.page = (uint8_t)((set.page + (d > 0 ? 1u : NPAGES - 1u)) % NPAGES);
             set_dirty = 1;
         }
         ui.redraw = 1;
@@ -1747,80 +2483,236 @@ static int smk_button(uint32_t k)
     return 0;
 }
 
+/* the menus: which is up (OPTIONS, SAVE's slots, OVERWRITE?, the presets), how long it is, its cursor there and set */
+enum { MENU_NONE, MENU_OPTS, MENU_SLOT, MENU_YES, MENU_LIST };
+static int menu_up(void) { return ui.opts ? MENU_OPTS : ui.save == 2 ? MENU_YES : ui.save ? MENU_SLOT : ui.list ? MENU_LIST : MENU_NONE; }
+static int menu_at(int m) { return m == MENU_OPTS ? ui.opt_cur : m == MENU_YES ? ui.save_yes : m == MENU_SLOT ? ui.save_slot : ui.list_cur; }
+static void menu_go(int m, int c, uint32_t now)
+{
+    if (m == MENU_OPTS)
+        ui.opt_cur = (uint8_t)c;
+    else if (m == MENU_YES)
+        ui.save_yes = (uint8_t)c;
+    else if (m == MENU_SLOT)
+        save_slot_to(c);
+    else {
+        ui.list_cur = (int8_t)c;
+        ui.del_t = 0;
+        ui.list_until = now + 6000u;
+        smk.list_load_at = (now + 250u) | 1u;  /* (not every preset on the way) */
+    }
+    ui.redraw = 1;
+}
+/* the MOD wheel, 0..127: in a menu its place is the place in the list, up the first and down the last, once it moves.
+ * Elsewhere it opens the filter; after a menu, only once it is back at the value it had (pick-up), so nothing jumps */
+static void smk_mod_wheel(int32_t raw, uint32_t now)
+{
+    static const uint8_t LEN[] = {0, OP_N, NPRESETS, 2, NPRESETS};
+    int m = menu_up(), c;
+    float x, y, was = smk.mod_x;
+    if (smk.mod_min < 0 || raw < smk.mod_min)
+        smk.mod_min = (int16_t)raw;            /* its rest is the lowest reading */
+    raw -= smk.mod_min;
+    x = (float)raw / (float)(smk.mod_min < 100 ? 127 - smk.mod_min : 27);
+    y = fm_clampf((x - 0.04f) / 0.84f, 0.0f, 1.0f);   /* (the ends are reached a little before the stops) */
+    smk.mod_x = x;
+    if (m) {
+        smk.mod_wait = 1;
+        if (m != smk.menu || menu_at(m) != smk.menu_cur) {   /* just up, or moved by a knob: from here */
+            smk.menu = (uint8_t)m;
+            smk.menu_cur = (uint8_t)menu_at(m);
+            smk.menu_x = y;
+            smk.menu_dir = 0;
+        }
+        if (m == MENU_YES) {                   /* NO / YES: a quarter of the travel changes it, whichever way; back, back */
+            float d = y - smk.menu_x;
+            if (d * (float)smk.menu_dir > 0.0f)
+                smk.menu_x = y;                /* (on the same way: nothing more) */
+            else if (smk_absf(d) >= 0.25f) {
+                smk.menu_dir = d > 0.0f ? 1 : -1;
+                smk.menu_x = y;
+                smk.menu_cur ^= 1u;
+                menu_go(m, smk.menu_cur, now);
+            }
+        } else if (smk_absf(y - smk.menu_x) >= 0.015f || ((y == 0.0f || y == 1.0f) && y != smk.menu_x)) {
+            float p = (1.0f - y) * (float)(LEN[m] - 1);   /* the wheel up the first, down the last */
+            smk.menu_x = y;
+            if (smk_absf(p - (float)smk.menu_cur) > 0.6f || y == 0.0f || y == 1.0f) {   /* (past the edge: no flicker) */
+                c = (int)(p + 0.5f);
+                if (c != smk.menu_cur) {
+                    smk.menu_cur = (uint8_t)c;
+                    menu_go(m, c, now);
+                }
+            }
+        }
+    } else {
+        smk.menu = MENU_NONE;
+        if (smk.mod_wait && (smk_absf(x - whl_mod) <= 0.04f || (was - whl_mod) * (x - whl_mod) < 0.0f))
+            smk.mod_wait = 0;
+        if (!smk.mod_wait)
+            whl_mod = x;
+    }
+    if (m != MENU_LIST)
+        smk.list_load_at = 0;
+    else if (smk.list_load_at && (int32_t)(now - smk.list_load_at) >= 0) {
+        smk.list_load_at = 0;
+        if (presets[ui.list_cur].used && ui.list_cur != cur_preset)
+            post(EV_LOAD, (uint32_t)ui.list_cur, 0);   /* running: at the end of the pattern, as the encoder's */
+    }
+}
+
 /* each frame, after the FM-1's controls: the faders, the pads and their lights, the knob shown, the volume saved */
 static void smk_controls(void)
 {
-    uint32_t hit = plat_pads_pressed(), now = plat_ms();
+    uint32_t now = plat_ms();
     uint64_t kp = plat_keys37_pressed();
+    int32_t page = ui.view == VIEW_EUCLID ? 16 : ui.view ? 2 : set.page;   /* (the roll: PATT's) */
     int32_t i, base = view_base(), len = seq_len(), play = sq.running ? sq.step : -1;
     const acid_grid_t *g = &sq.grid;
-    if (kp && sq.running && !ui.edit && !ui.list && !ui.save && !ui.opts) {
+    for (i = 0; i < NKEYS37; i = i == 4 ? 32 : i + 1) {   /* the five keys at each end, as input() plays the FM-1's 27 */
+        uint64_t bit = (uint64_t)1 << i;
+        int32_t note = 48 + i + 12 * set.octave;
+        if ((kp & bit) && !ui.list) {
+            uint32_t v = (uint32_t)plat_key_vel((int)i);
+            if (!sq.running) {
+                post(EV_NOTE_ON, (uint32_t)note, v);
+                smk.outer |= bit;
+            }
+            if (ui.edit) {
+                int32_t semi = i - set.root;
+                post(EV_EDIT, ui.cursor, (uint32_t)ED_NOTE | (uint32_t)(semi + 64) << 8);
+                edit_move(1);
+                set_dirty = 1;
+                ui.redraw = 1;
+            }
+            if (!sq.running || !smk.held) {
+                midi_note_out(note, v ? v : 1u);
+                smk.outer |= bit;
+            }
+        }
+        if ((smk.outer & bit) && !(plat_keys37() & bit)) {
+            smk.outer &= ~bit;
+            if (!sq.running)
+                post(EV_NOTE_OFF, (uint32_t)note, 0);
+            midi_note_out(note, 0);
+        }
+    }
+    if (kp && smk.held && !ui.edit) {          /* a pad held: the key is its step's note, as the key sounds */
+        char t[8];
+        int semi;
+        for (i = NKEYS37 - 1; i >= 0; i--)
+            if (kp >> i & 1u)
+                break;
+        for (semi = i - set.root - (sq.running ? sq_xpose : 0); semi < -24; semi += 12)
+            ;
+        while (semi > 35)
+            semi -= 12;
+        smk_step_edit(ED_NOTE, semi + 64);
+        note_name(48 + 12 * set.octave + i, t);
+        smk_step_say(t);
+        ui.redraw = 1;
+    } else if (kp && sq.running && !ui.edit && !ui.list && !ui.save && !ui.opts) {
         /* running: a key transposes the pattern, all 37: C4 as written, C3 an octave down, C6 two up. It stays until
          * the next key, as on a 303 (the FM-1's keys set the ROOT instead) */
         for (i = NKEYS37 - 1; i >= 0; i--)
             if (kp >> i & 1u)
                 break;                         /* (two at once: the highest) */
-        sq_xpose = (int8_t)(i - 12);
-        {
-            char t[16];
-            t[0] = sq_xpose < 0 ? '-' : '+';
-            int_text(sq_xpose < 0 ? -sq_xpose : sq_xpose, t + 1);
-            text_cat(t, " ");
-            text_cat(t, ACID_NOTE_NAMES[i % 12]);
-            app_say("TRANSPOSE", t);
-        }
-        ui.redraw = 1;
+        if (i == NKEYS37 - 1) {                /* C6 waits for its release: held, + a knob clears locks */
+            smk.c6 = 1;
+            smk.c6_used = smk.c6_done = 0;
+        } else
+            smk_transpose(i);
+    } else if (kp >> (NKEYS37 - 1) & 1u) {
+        smk.c6 = 0;
+        smk.c6_used = smk.c6_done = 0;
     }
-    if (smk.page != set.page) {                /* a new page: every fader must find its value again */
-        smk.page = set.page;
+    if (smk.c6 && !(plat_keys37() >> (NKEYS37 - 1) & 1u)) {
+        smk.c6 = 0;
+        if (!smk.c6_used && sq.running)
+            smk_transpose(NKEYS37 - 1);
+    }
+    whl_bend = (float)plat_wheel(PLAT_WHEEL_PITCH) * (2.0f / 8192.0f);
+    if (now > 1500u)                           /* (the wheels' readings have settled) */
+        smk_mod_wheel(plat_wheel(PLAT_WHEEL_MOD), now);
+    if (smk.page != page) {                    /* a new page: the faders take its values as they are */
+        smk.page = (uint8_t)page;
         for (i = 0; i < 4; i++)
-            smk.fader_armed[i] = 0;
+            smk.fader_new[i] = 1;
     }
     for (i = 0; i < 4; i++) {
-        int32_t raw = plat_fader((int)i), kn = PAGE_KNOB[set.page][i], was = smk.fader_raw[i];
-        float x, v;
+        int32_t raw = plat_fader((int)i), kn = page >= 16 ? (i < 3 ? K_EUC + i : K_SQ + SQ_ACCENT) : PAGE_KNOB[page][i], was = smk.fader_raw[i];
+        float x, xw, v;
+        if (smk.fader_moving[i] && now - smk.fader_t[i] > 400u)
+            smk.fader_moving[i] = 0;
         if (raw == was)
             continue;
+        if (was < 0) {                         /* the first reading */
+            smk.fader_raw[i] = (int8_t)raw;
+            smk.fader_new[i] = 1;
+            continue;
+        }
+        if (!smk.fader_moving[i] && raw - was < 3 && was - raw < 3 && raw > 0 && raw < 127)
+            continue;                          /* at rest: a tremble */
+        smk.fader_moving[i] = 1;
+        smk.fader_t[i] = now;
         smk.fader_raw[i] = (int8_t)raw;
-        if (was >= 0 && opt.v[OP_KNOB_CC])     /* OPTIONS > KNOB CC OUT: the faders as they are, CC 16..19 */
+        if (smk_c6_down()) {                   /* the last C held: that knob's locks go */
+            smk.fader_new[i] = 1;
+            if (kn >= 0 && kn < AT_NPARAMS)
+                smk_unlock_all(kn);
+            continue;
+        }
+        if (smk.held) {                        /* a pad held: a voice knob's lock */
+            smk.fader_new[i] = 1;
+            if (kn >= 0 && kn < AT_NPARAMS)
+                smk_step_lock(kn, (int)(200 * raw + 63) / 127, 1);
+            continue;
+        }
+        if (opt.v[OP_KNOB_CC])                 /* OPTIONS > KNOB CC OUT: the faders as they are, CC 16..19 */
             midi_cc_out(16u + (uint32_t)i, (uint32_t)raw);
-        if (kn == K_NONE || ui.opts || ui.save || ui.edit || was < 0)
+        if (kn == K_NONE || ui.opts || ui.save || ui.edit)
             continue;
+        /* the value goes from where it is, at once, by the share of the way left to the fader: no dead travel and no
+         * jump, both meet at the stops, and from there the value is the fader's place */
         x = (float)raw / 127.0f;
-        v = knob_value(kn);
-        if (!smk.fader_armed[i]) {             /* pick-up: near the value, or across it since the last reading */
-            float xw = (float)was / 127.0f;
-            if (smk_absf(x - v) <= 0.02f || (xw - v) * (x - v) <= 0.0f)
-                smk.fader_armed[i] = 1;
-            else
-                continue;
+        xw = (float)was / 127.0f;
+        if (kn >= K_EUC) {                     /* (0 and the top a little before the stops) */
+            x = fm_clampf((x - 0.03f) / 0.94f, 0.0f, 1.0f);
+            xw = fm_clampf((xw - 0.03f) / 0.94f, 0.0f, 1.0f);
         }
-        knob_set(kn, x);
-    }
-    for (i = 0; i < NPADS; i++) {
-        int32_t st = base + i;
-        if (!(hit >> i & 1u) || st >= len)
-            continue;
-        if (ui.edit) {
-            ui.cursor = (uint8_t)st;
-            ui.redraw = 1;
-        } else if (g->gate[st]) {
-            post(EV_EDIT, (uint32_t)st, (uint32_t)ED_SETGATE | 0u << 8);
-            set_dirty = 1;
-        } else {
-            post(EV_EDIT, (uint32_t)st, (uint32_t)ED_SETGATE | 1u << 8);
-            post(EV_EDIT, (uint32_t)st, (uint32_t)(ED_SETART | ED_KEEP) | (plat_pad_vel((int)i) >= 110 ? 1u : 0u) << 8);
-            set_dirty = 1;
-        }
+        v = kn >= K_EUC ? euc_norm(kn - K_EUC, euc_now(kn - K_EUC)) : knob_value(kn);
+        if (smk.fader_new[i] || smk_absf(v - smk.fader_q[i]) > 0.004f)
+            smk.fader_v[i] = v;                /* CHORD, a preset, a knob moved it since: from there */
+        smk.fader_new[i] = 0;
+        v = smk.fader_v[i];
+        if (x >= 1.0f || x <= 0.0f || smk_absf(v - xw) < 0.004f)
+            v = x;
+        else if (x > xw)
+            v += (1.0f - v) * (x - xw) / (1.0f - xw);
+        else if (x < xw)
+            v -= v * (xw - x) / xw;
+        smk.fader_v[i] = v = fm_clampf(v, 0.0f, 1.0f);
+        if (kn >= K_EUC)
+            euc_set(kn - K_EUC, v);
+        else
+            knob_set(kn, v);
+        smk.fader_q[i] = kn >= K_EUC ? euc_norm(kn - K_EUC, euc_now(kn - K_EUC)) : knob_value(kn);
     }
     for (i = 0; i < NPADS; i++) {              /* the lights: the road's colours */
-        int32_t st = base + i;
+        int32_t st = smk.seq_hold ? i : base + i;
         uint32_t c = 0x000000u;
-        if (st < len) {
-            if (st == play)
+        if (st < len || smk.seq_hold) {
+            if (smk.seq_hold) {                /* SEQ held: the steps there are, the last one bright */
+                c = i + 1 == len || (len > 16 && i == 15) ? 0xFFFFFFu : i < len ? 0x2C7FFFu : 0u;
+            }
+            else if (smk.held >> i & 1u)
+                c = 0x2C7FFFu;
+            else if (st == play)
                 c = 0xFFFFFFu;
             else if (ui.edit && st == ui.cursor)
                 c = 0x2C7FFFu;
+            else if (now % 1000u < 250u && g->gate[st] && step_locked(st))
+                c = 0x9333EAu;                 /* locked: a violet blink over its colour */
             else if (!g->gate[st])
                 c = 0x060708u;
             else if (g->tie[st])
@@ -1846,10 +2738,21 @@ static void smk_controls(void)
             int_text(opt.volume, t);
             text_cat(t, " %");
         } else
-            knob_text(SMK_KNOB[s], t);
+            knob_text(s < 7 ? SMK_KNOB[s] : SMK_SEQ_KNOB[s - 8], t);
         app_say(SMK_KNOB_NAME[s], t);
     }
-    if (smk.vol_at && now - smk.vol_at >= 2000u && !backup_hold) {   /* VOLUME rested: kept, as OPTIONS are */
+    if (smk.lock_said >= 0 && now - smk.lock_at >= 20u && now - smk.said_at >= 120u) {   /* "5 CUTOFF", its value */
+        char a[16], t[24];
+        int k = smk.lock_said, st = smk.lock_said_step;
+        smk.lock_said = -1;
+        smk.said_at = now;
+        int_text(st + 1, a);
+        text_cat(a, " ");
+        text_cat(a, k == AT_TUNING ? "TUNE" : k == AT_WAVE ? "WAVE" : SMK_KNOB_NAME[k - AT_CUTOFF]);
+        knob_text_of(k, steps.lock[st][k] == LOCK_NONE ? set.param[k] : (float)steps.lock[st][k] / 200.0f, t);
+        app_say(a, t);
+    }
+    if (smk.vol_at && (int32_t)(now - smk.vol_at) >= 2000 && !backup_hold) {   /* VOLUME rested: kept, as OPTIONS are */
         smk.vol_at = 0;
         plat_store_save(OBJ_OPTIONS, &opt, sizeof opt);
     }
@@ -1868,6 +2771,9 @@ static void input(void)
     }
     touch_poll();
     keys = touch_keys();
+#if PLAT_SMK37
+    smk_pads();
+#endif
     for (k = 0; k < NKEYS; k++) {
         uint32_t bit = 1u << k;
         int32_t note = 53 + (int32_t)k + 12 * set.octave;
@@ -1896,6 +2802,9 @@ static void input(void)
 #endif
             } else
                 post(EV_NOTE_ON, (uint32_t)note, v);
+#if PLAT_SMK37
+            if (!sq.running || !smk.held)      /* (a step's note is not played) */
+#endif
             midi_note_out(note, v ? v : 1u);
         } else if (!(keys & bit) && (ui.keys & bit)) {
             if (!sq.running)
@@ -1960,16 +2869,34 @@ static void input(void)
             ui.oct_hold = 1;                   /* on release, unless held for a combination meanwhile: + HOME
                                                   OPTIONS, + K4 in the editor STEPS */
             ui.oct_used = 0;
+#if PLAT_SMK37
+            smk.oct_pads = ui.edit ? 0u : smk.held;
+            smk.used |= smk.oct_pads;
+#endif
         }
+#if PLAT_SMK37
+        else if (k == B_OCTUP && smk.held && !ui.edit) {   /* a pad held: its step an octave up */
+            smk_step_edit(ED_OCT, 1);
+            app_say("STEP OCTAVE", "+1");
+        }
+#endif
         else if (k == B_OCTUP)
             octave_step(1);
         else if (k == B_PLAY)
             post(EV_PLAY, 0, 0);
         else if (k == B_FX) {                  /* the effect pages: in, then the next one */
+            ui.view = 0;
             set.page = (uint8_t)(set.page < 4u || set.page == NPAGES - 1u ? 4u : set.page + 1u);
             set_dirty = 1;
             ui.redraw = 1;
         }
+#if PLAT_SMK37
+        else if (k == B_SEQ && !ui.oct_hold) { /* the sequence on screen: EUCLID, then the sequencer */
+            smk.seq_hold = 1;                  /* (on release, unless a pad set STEPS meanwhile) */
+            smk.seq_used = 0;
+        } else if (k == B_ENV && !ui.edit)
+            smk.chord_t = plat_ms() | 1u;
+#endif
         else if (k == B_SEQ && ui.oct_hold) {  /* OCT- + SEQ: LOCK (GENERATE mutates instead of a new seed) */
             ui.oct_used = 1;
             set.locked ^= SET_LOCK;
@@ -1988,16 +2915,26 @@ static void input(void)
             }
             set_dirty = 1;
         } else if (k == B_EDIT) {              /* the sequence's three: the editor -> SEQ -> PATT -> the editor */
+#if PLAT_SMK37
+            if (ui.edit && smk.back) {         /* opened from a SEQ screen: back to it */
+                ui.edit = 0;
+                ui.view = smk.back;
+            } else
+#endif
             if (ui.edit) {
                 ui.edit = 0;
                 set.page = 3u;
                 set_dirty = 1;
-            } else if (set.page == 3u && !ui.list) {
+            } else if (set.page == 3u && !ui.list && !ui.view) {
                 set.page = 2u;
                 set_dirty = 1;
             } else {
+#if PLAT_SMK37
+                smk.back = ui.view;
+#endif
                 ui.edit = 1;
                 ui.list = 0;
+                ui.view = 0;
                 if (ui.cursor >= seq_len())
                     ui.cursor = 0;
             }
@@ -2016,6 +2953,13 @@ static void input(void)
             ui.redraw = 1;
         } else if (k == B_HOME)
             home_pages();
+#if PLAT_SMK37
+        else if (k == B_REC && smk.held) {     /* a pad held + REC: its locks go */
+            smk_step_lock(LOCK_CLEAR, 0, 0);
+            smk.lock_said = -1;
+            smk_step_say("NO LOCKS");
+        }
+#endif
         else if (k == B_REC)
             post(EV_UNDO, 0, 0);
         else if (k == B_SAVE) {
@@ -2025,6 +2969,12 @@ static void input(void)
     }
     if (ui.oct_hold && !(btn >> B_OCTDN & 1u)) {   /* OCT- let go: the octave, unless a combination used it */
         ui.oct_hold = 0;
+#if PLAT_SMK37
+        if (!ui.oct_used && smk.oct_pads) {    /* (with a pad held: its step's octave) */
+            smk_steps_edit(smk.oct_pads, ED_OCT, 0);
+            app_say("STEP OCTAVE", "-1");
+        } else
+#endif
         if (!ui.oct_used)
             octave_step(-1);
     }
@@ -2113,14 +3063,19 @@ static void input(void)
     }
     if (ui.regrow_at && plat_ms() >= ui.regrow_at) {
         ui.regrow_at = 0;
+#if PLAT_SMK37
+        post(EV_REGROW, regrow_what ? regrow_what : 7u, 0);
+        regrow_what = 0;
+#else
         post(EV_REGROW, 0, 0);
+#endif
     }
     if (ui_event) {                            /* what a pattern button did */
         static const char *const NAME[] = {"", "", "", "", "", "GENERATE", "MUTATE", "UNDO"};
         uint8_t ev = ui_event - 1u;
         ui_event = 0;
         if (ev < 8u)
-            say_as(NAME[ev], ui_event_ok ? ev == EV_GENERATE && (set.locked & SET_EUCLID) ? "EUCLID" : "OK" : "NO CHANGE",
+            say_as(NAME[ev], ui_event_ok ? ev == EV_GENERATE && ((set.locked & SET_EUCLID) || ui_event_ok == 2u) ? "EUCLID" : "OK" : "NO CHANGE",
                    ui_event_ok ? ANN_NOW : ANN_NOW | ANN_KEEP);
     }
     if (keys != ui.keys || btn != ui.btn)
@@ -2131,7 +3086,7 @@ static void input(void)
         /* lit: SAVE with changes, PLAY, SEQ with LOCK on, EDIT in the editor, GLOBAL in OPTIONS, SEL in the list.
          * In the list the white keys are its presets: the one loaded lit, the saved ones at the mid level */
         uint32_t b = btn | (set_dirty ? 1u << B_SAVE : 0u) | (sq.running ? 1u << B_PLAY : 0u)
-                     | (set.locked & SET_LOCK ? 1u << B_SEQ : 0u) | (ui.edit ? 1u << B_EDIT : 0u)
+                     | (set.locked & SET_LOCK || ui.view ? 1u << B_SEQ : 0u) | (ui.edit ? 1u << B_EDIT : 0u)
                      | (ui.opts ? 1u << B_GLO : 0u) | (ui.list ? 1u << B_SEL : 0u),
                  kl = keys, km = 0;
         if (ui.list) {
@@ -2149,6 +3104,19 @@ static void input(void)
         plat_lights_mid(0, km);
     }
 #if PLAT_SMK37
+    if (smk.seq_hold && !(btn >> B_SEQ & 1u)) {
+        smk.seq_hold = 0;
+        if (!smk.seq_used) {
+            if (ui.list || ui.edit)            /* (closed: the SEQ screen there was) */
+                ui.view = ui.view ? ui.view : ui.edit && smk.back ? smk.back : VIEW_EUCLID;
+            else
+                ui.view = ui.view == VIEW_EUCLID ? VIEW_ROLL : VIEW_EUCLID;
+            ui.edit = ui.list = 0;
+            smk.euclid = ui.view == VIEW_EUCLID;
+            ui.redraw = 1;
+        }
+    }
+    smk_chord(btn);
     smk_controls();
 #endif
 }
@@ -2229,12 +3197,22 @@ static int32_t step_oct(const acid_grid_t *g, int st)
     int semi = acid_semi_of(g->deg[st], g->oct[st], set.scale) + set.root;
     return (semi - (((semi % 12) + 12) % 12)) / 12;
 }
+static int32_t roll_cursor(void)               /* the SEQ screen's roll: the pad held is the column lit, -1 none */
+{
+#if PLAT_SMK37
+    int i;
+    for (i = 0; i < NPADS; i++)
+        if (smk.held >> i & 1u)
+            return smk.pad_step[i];
+#endif
+    return -1;
+}
 static void draw_editor(void)
 {
     static const uint8_t BLACK[12] = {0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0};
     static const char *const ROW[5] = {"UP", "DOWN", "GATE", "ACC", "SLIDE"};
     const acid_grid_t *g = &sq.grid;
-    int32_t n, i, r, len = seq_len(), cur = ui.cursor, base = view_base(), play = sq.running ? sq.step - base : -1;
+    int32_t n, i, r, len = seq_len(), cur = ui.edit ? ui.cursor : roll_cursor(), base = view_base(), play = sq.running ? sq.step - base : -1;
     const uint16_t NOTE = AK_NOTE, ACC = AK_ACCENT, TIE = AK_TIE;
     const uint16_t SLIDE = AK_SLIDE, ROWA = RGB(0x16, 0x18, 0x1C), ROWB = RGB(0x22, 0x25, 0x2B);
     /* the roll: 12 rows of 8 px, B at the top */
@@ -2300,6 +3278,12 @@ static void draw_editor(void)
             if (i == cur)
                 cv_rect(x, y + 14, ED_W, 1, C_WHITE);
         }
+    }
+    if (ui.view) {
+        cv_text(2, 86, &FONT_T, "PAD + KEY NOTE   + KNOB LOCK   + OCT", C_DIM);
+        cv_text(2, 97, &FONT_T, "CHORD NEW   HOLD MUTATE   REC UNDO   SEQ EUCLID", C_DIM);
+        cv_blit(0, 132);
+        return;
     }
     cv_text(2, 86, &FONT_T, "SEL STEP  K1 NOTE  K2 OCT  K3 ACC/SLD  K4 GATE", C_DIM);
     cv_text(2, 97, &FONT_T, "KEY NOTE ENV ACC LFO SLD REC UNDO OCT-+K4 LEN", C_DIM);
@@ -3182,7 +4166,7 @@ static void draw_header(void)
         int32_t x = cv_text(10, 6, &FONT_B, ui.msg[0], C_WHITE);
         cv_text(x + 8, 6, &FONT_B, ui.msg[1], C_HI);
     } else {
-        int32_t x = cv_text(10, 6, &FONT_B, ui.opts ? "OPTIONS" : ui.save ? "SAVE" : ui.list ? "PRESETS" : ui.edit ? "EDIT" : cur_preset >= 0 ? presets[cur_preset].name : APP_NAME, C_WHITE);
+        int32_t x = cv_text(10, 6, &FONT_B, ui.opts ? "OPTIONS" : ui.save ? "SAVE" : ui.list ? "PRESETS" : ui.edit ? "EDIT" : ui.view == VIEW_EUCLID ? "EUCLID" : ui.view ? "SEQUENCER" : cur_preset >= 0 ? presets[cur_preset].name : APP_NAME, C_WHITE);
         if (ui.edit) {                         /* the step under the cursor: number, note, accent, slide */
             const acid_grid_t *gg = &sq.grid;
             int st = ui.cursor;
@@ -3237,6 +4221,85 @@ static void draw_lower(void)
     draw_nav(104);
 }
 
+#if PLAT_SMK37
+static void draw_dot(float cx, float cy, float R, uint16_t c)
+{
+    int32_t x, y;
+    for (y = (int32_t)(cy - R - 1.0f); y <= (int32_t)(cy + R + 1.0f); y++)
+        for (x = (int32_t)(cx - R - 1.0f); x <= (int32_t)(cx + R + 1.0f); x++) {
+            float dx = (float)x + 0.5f - cx, dy = (float)y + 0.5f - cy;
+            if (x >= 0 && y >= 0 && y < 104)
+                px_blend(x, y, c, (uint32_t)(clamp01(R + 0.5f - fm_sqrtf(dx * dx + dy * dy)) * 255.0f));
+        }
+}
+static void draw_orbit(float cx, float cy, float R, float w, uint16_t c)   /* a circle's line, w wide */
+{
+    int32_t x, y;
+    for (y = 0; y < 104; y++) {
+        float dy = (float)y + 0.5f - cy, o2 = (R + 2.0f) * (R + 2.0f) - dy * dy, i2 = (R - 2.0f) * (R - 2.0f) - dy * dy, o, in;
+        if (o2 <= 0.0f)
+            continue;
+        o = fm_sqrtf(o2);
+        in = i2 > 0.0f ? fm_sqrtf(i2) : 0.0f;
+        for (x = (int32_t)(cx - o); x <= (int32_t)(cx + o); x++) {
+            float dx = (float)x + 0.5f - cx;
+            if (in > 0.0f && x > (int32_t)(cx - in) && x < (int32_t)(cx + in)) {
+                x = (int32_t)(cx + in) - 1;    /* the inside, in one go */
+                continue;
+            }
+            px_blend(x, y, c, (uint32_t)(clamp01(w * 0.5f + 0.5f - smk_absf(fm_sqrtf(dx * dx + dy * dy) - R)) * 255.0f));
+        }
+    }
+}
+/* the EUCLID screen (as KNOBtek's): the loop as a ring of dots, the first step on top. They are the sequencer's own steps,
+ * in the pads' colours: a note blue, accented amber, sliding cyan, held dim blue, a rest small and grey; the one playing
+ * ringed in white. The faders' values in the corners */
+static void draw_euclid(void)
+{
+    const uint16_t OFF = RGB(0x33, 0x41, 0x55), LINE = RGB(0x1E, 0x29, 0x37), HELD = RGB(0x1D, 0x3F, 0x7A), CYAN = RGB(0x22, 0xD3, 0xEE);
+    const float R = 82.0f;
+    int32_t i, band, n = seq_top(), hits = euc_count(), play = sq.running ? sq.step : -1;
+    float fit = 6.2831853f * R / (float)n * 0.42f, on = fit < 10.5f ? fit : 10.5f, off = fit < 4.5f ? fit * 0.7f : 4.5f;
+    const acid_grid_t *g = &sq.grid;
+    char t[16], d[4];
+    for (band = 0; band < 2; band++) {
+        float cy = 104.0f - (float)(band * 104);
+        cv_begin(240, 104, C_BLACK);
+        draw_orbit(120.0f, cy, R, 1.6f, LINE);
+        for (i = 0; i < n; i++) {
+            float a = 6.2831853f * (float)i / (float)n, x = 120.0f + R * fm_sinf(a), y = cy - R * fm_cosf(a);
+            int note = g->gate[i];
+            uint16_t c = !note ? OFF : g->tie[i] ? HELD : g->slide[i] ? CYAN : g->accent[i] ? AK_AMBER : C_LOGO;
+            if (y < -15.0f || y > 119.0f)
+                continue;                      /* (the other half's) */
+            if (i == play)
+                draw_dot(x, y, (note ? on : off) + 3.0f, C_WHITE);
+            draw_dot(x, y, note ? on : off, c);
+        }
+        int_text(hits, t);                     /* the middle, across both halves */
+        text_cat(t, "/");
+        int_text(n, d);
+        text_cat(t, d);
+        cv_text(120 - text_w(&FONT_M, t) / 2, (band ? -104 : 0) + 92, &FONT_M, t, C_WHITE);
+        if (!band) {                           /* the corners: F1 F2 above, F3 F4 below */
+            cv_text(3, 2, &FONT_T, "HITS", C_GRAY);
+            cv_text(237 - text_w(&FONT_T, "STEPS"), 2, &FONT_T, "STEPS", C_GRAY);
+            int_text(hits, t);
+            cv_text(3, 14, &FONT_B, t, C_WHITE);
+            cv_text(237 - text_w(&FONT_B, d), 14, &FONT_B, d, C_WHITE);
+        } else {
+            cv_text(3, 76, &FONT_T, "ROTATE", C_GRAY);
+            cv_text(237 - text_w(&FONT_T, "ACCENTS"), 76, &FONT_T, "ACCENTS", C_GRAY);
+            int_text(euc_rot, t);
+            cv_text(3, 87, &FONT_B, t, C_WHITE);
+            pct_text(set.seqk[SQ_ACCENT], t);
+            cv_text(237 - text_w(&FONT_B, t), 87, &FONT_B, t, AK_AMBER);
+        }
+        cv_blit(0, 32 + band * 104);
+    }
+}
+#endif
+
 static void draw(void)
 {
     cv_begin(240, 32, C_BLACK);
@@ -3254,7 +4317,13 @@ static void draw(void)
         draw_list();
         return;
     }
-    if (ui.edit) {
+#if PLAT_SMK37
+    if (ui.view == VIEW_EUCLID && !ui.edit) {
+        draw_euclid();
+        return;
+    }
+#endif
+    if (ui.edit || ui.view) {
         draw_editor();
         return;
     }
@@ -3839,6 +4908,9 @@ static void px_set(int k, int32_t v)
         set.seqk[k - K_SQ] = y;
         if (k != K_SQ + SQ_GATE)
             ui.regrow_at = plat_ms() + 120u;   /* regrow from the same seed once it rests, as the knob does */
+#if PLAT_SMK37
+        regrow_note(k);
+#endif
     } else if (k == K_STEPS) {
         set.steps = (uint8_t)v;
         if (ui.cursor >= set.steps)
@@ -3862,7 +4934,7 @@ static void px_set(int k, int32_t v)
         post(EV_FX, (uint32_t)(k - K_FX), (uint32_t)(y * 1000.0f + 0.5f));
     }
     set_dirty = 1;
-    if (ui.opts || ui.save || ui.list || ui.edit)
+    if (ui.opts || ui.save || ui.list || ui.edit || ui.view)
         ui.redraw = 1;
     else
         redraw_low = 1;
@@ -4399,7 +5471,7 @@ void app_frame(void)
         last_run = sq.running;
         last_seed = set.pattern.seed;
         last_count = set.mutation_counter;
-        if (ui.opts || ui.save || ui.list || ui.edit)
+        if (ui.opts || ui.save || ui.list || ui.edit || ui.view)
             ui.redraw = 1;                     /* (the main page: nothing of this shows; its header, below) */
     }
     {                                          /* the main page's header: the preset, PLAY or NEXT */
@@ -4427,7 +5499,7 @@ void app_frame(void)
                 anim_beats += (float)dt * 0.001f / (4.0f * sq.period);
                 if (anim_beats > RIDE_CYCLE)   /* (keeps the floats fine: the biomes have come round) */
                     anim_beats -= RIDE_CYCLE;
-                if (!ui.redraw && !ui.opts && !ui.save && !ui.list && !ui.edit)
+                if (!ui.redraw && !ui.opts && !ui.save && !ui.list && !ui.edit && !ui.view)
                     draw_ride();
             }
         }
@@ -4505,6 +5577,29 @@ int app_expect(const char *what, int *got)
 #if PLAT_SMK37
     else if (!strcmp(what, "volume"))
         *got = opt.volume;
+    else if (!strncmp(what, "lockcut", 7) && what[7])   /* lockcutN: step N's CUTOFF lock, 0..100, -1 none */
+        *got = steps.lock[atoi(what + 7) & 63][AT_CUTOFF] == LOCK_NONE ? -1 : steps.lock[atoi(what + 7) & 63][AT_CUTOFF] / 2;
+    else if (!strcmp(what, "voicecut"))        /* the CUTOFF that sounds, lock or knob */
+        *got = (int)(voice.param[AT_CUTOFF] * 100.0f + 0.5f);
+    else if (!strcmp(what, "saveyes"))
+        *got = ui.save_yes;
+    else if (!strcmp(what, "bend"))            /* the pitch wheel in the voice, hundredths of a semitone */
+        *got = (int)(voice.bend * 100.0f + (voice.bend < 0.0f ? -0.5f : 0.5f));
+    else if (!strcmp(what, "locks") || !strcmp(what, "blinks")) {   /* the locks there are; the pads that blink */
+        int st, k, n = 0;
+        for (st = 0; st < ACID_MAX_STEPS; st++)
+            for (k = 0; k < AT_NPARAMS; k++)
+                n += what[0] == 'l' ? steps.lock[st][k] != LOCK_NONE : !k && st < NPADS && sq.grid.gate[st] && step_locked(st);
+        *got = n;
+    }
+    else if (!strcmp(what, "accents"))
+        *got = (int)(set.seqk[SQ_ACCENT] * 100.0f + 0.5f);
+    else if (!strcmp(what, "naccents") || !strcmp(what, "nslides")) {   /* in the first 16 steps */
+        int st, n = 0;
+        for (st = 0; st < 16; st++)
+            n += what[1] == 'a' ? sq.grid.accent[st] : sq.grid.slide[st];
+        *got = n;
+    }
     else if (!strncmp(what, "padrgb", 6) && what[6])   /* padrgbN: pad N's light, 0xRRGGBB */
         *got = (int)smk.pad_rgb[atoi(what + 6) & 15];
 #endif
@@ -4528,6 +5623,24 @@ int app_expect(const char *what, int *got)
         *got = (int)(set.fx[FX_DLY_MIX] * 100.0f + 0.5f);
     else if (!strcmp(what, "edit"))
         *got = ui.edit;
+    else if (!strcmp(what, "mutgt0"))
+        *got = set.mutation_counter > 0;
+#if PLAT_SMK37
+    else if (!strcmp(what, "len"))
+        *got = seq_len();
+    else if (!strcmp(what, "rot"))
+        *got = euc_rot;
+    else if (!strcmp(what, "hits"))            /* the notes struck in the loop */
+        *got = euc_count();
+    else if (!strcmp(what, "even")) {          /* they are EUCLID's: as even as can be, at that rotation */
+        int st, n = seq_top(), k = euc_count();
+        for (*got = 1, st = 0; st < n; st++)
+            *got &= euc_hit(st, k, n, euc_rot) == (sq.grid.gate[st] && !sq.grid.tie[st]) && !sq.grid.tie[st];
+    } else if (!strcmp(what, "changed"))       /* the last change changed something in the loop */
+        *got = memcmp(&sq.grid, &sq_before, sizeof sq.grid) != 0;
+#endif
+    else if (!strcmp(what, "view"))            /* the SMK-37's SEQ screens: 1 EUCLID, 2 the sequencer */
+        *got = ui.view;
     else if (!strcmp(what, "cursor"))
         *got = ui.cursor;
     else if (!strncmp(what, "gate", 4) && what[4])   /* gateN: step N rest 0, note 1, tie 2 */

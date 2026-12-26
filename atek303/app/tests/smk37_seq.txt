@@ -14,34 +14,261 @@ fader 0 32
 wait 400
 expect density 25
 
-# SEQ dos veces seguidas: EUCLID, 4 golpes de 16 (DENSITY 25 %)
+# SEQ: la pantalla EUCLID, otra vez el secuenciador, y vuelta; mirar no cambia nada
+expect view 0
 tap SEQ
 wait 100
+expect view 1
+expect mutations 0
+wait 300
+shot smk37_euclid_acid.png
 tap SEQ
 wait 100
-expect euclid 1
-expect hits16 4
+expect view 2
+shot smk37_roll.png
+tap SEQ
+wait 100
+expect view 1
+# CHORD en EUCLID: otra secuencia euclidiana, siempre distinta, que empieza en un golpe
+tap ENV
+wait 100
+expect even 1
+expect changed 1
+expect gate0 1
+expect len 16
 wait 300
 shot smk37_euclid.png
-# una vez: otro patrón euclidiano (las notas cambian, los golpes no)
-wait 600
+tap ENV
+wait 100
+expect even 1
+expect changed 1
+tap ENV
+wait 100
+expect even 1
+expect changed 1
+# mantenido: una mutación; REC la deshace
+press ENV
+wait 700
+release ENV
+wait 100
+expect mutgt0 1
+tap REC
+wait 100
+expect mutations 0
+expect even 1
+# F1 los golpes, de 0 a todos; lo que suena es lo que se ve
+fader 0 127
+wait 50
+fader 0 0
+wait 100
+expect hits 0
+expect hits16 0
+fader 0 127
+wait 100
+expect hits 16
+fader 0 56
+wait 100
+expect hits 7
+expect even 1
+# F2 los pasos: el bucle del secuenciador, de 1 a 16, con los mismos golpes
+fader 1 127
+wait 50
+fader 1 90
+wait 100
+expect steps 12
+expect len 12
+expect hits 7
+expect even 1
+fader 1 0
+wait 100
+expect steps 1
+expect hits 1
+fader 1 127
+wait 100
+expect steps 16
+expect hits 7
+expect even 1
+# F3 gira la secuencia entera: no cambia el número de golpes
+fader 2 127
+wait 50
+fader 2 0
+wait 100
+expect rot 0
+expect gate0 1
+expect gate1 0
+fader 2 10
+wait 100
+expect rot 1
+expect gate0 0
+expect gate1 1
+expect hits 7
+expect even 1
+fader 2 0
+wait 100
+expect rot 0
+# F4 y K7, los acentos: los golpes siguen
+fader 3 0
+wait 50
+fader 3 127
+wait 50
+fader 3 0
+wait 300
+expect naccents 0
+expect hits 7
+spin K7 20
+wait 300
+expect hits 7
+expect even 1
+wait 300
+shot smk37_euclid_acc.png
+# un pad quita un golpe, y el aro (el secuenciador mismo) tiene uno menos
+pad 0 down 80
+wait 50
+pad 0 up
+wait 100
+expect gate0 0
+expect hits 6
+# un temblor del fader después de CHORD no trae el valor viejo
+fader 0 0
+wait 50
+fader 0 127
+wait 100
+expect hits 16
+wait 300
+tap ENV
+wait 100
+expect even 1
+fader 0 126
+wait 100
+fader 0 127
+wait 300
+expect even 1
+fader 0 126
+wait 300
+shot smk37_euclid_pick.png
+# K6 en EUCLID: los golpes
+fader 0 0
+wait 50
+fader 0 127
+wait 100
+spin K6 -9
+wait 300
+expect hits 7
+expect even 1
+# a cero no suena nada; un pad pone la única nota; REC vuelve al silencio
+spin K6 -20
+wait 300
+expect hits 0
+wait 1200
+pad 5 down 80
+wait 50
+pad 5 up
+wait 100
+expect hits 1
+expect gate5 1
+expect gate0 0
+tap REC
+wait 100
+expect hits 0
+tap ENV
+wait 100
+expect even 1
+expect gate0 1
+# guardar y volver a cargar
+spin K6 -20
+wait 100
+spin K6 7
+wait 1200
+expect hits 7
+tap SAVE
+wait 50
+spin K8 20
+wait 50
+tap SAVE
+wait 300
+spin K6 5
+wait 300
+expect hits 12
+tap FBANK
+wait 50
+expect listcur 28
+tap SEL
+wait 300
+expect hits 7
+expect even 1
+expect view 1
+tap FBANK
+wait 50
+expect list 1
+# SEQ cierra la lista y deja la pantalla que había
 tap SEQ
 wait 100
-expect euclid 1
-expect hits16 4
-# DENSITY 50 %: 7 golpes (el 7 de 16 clásico)
-wait 600
-fader 0 64
-wait 400
-expect density 50
-expect hits16 7
-# dos veces otra vez: ACID
-wait 600
-tap SEQ
+expect list 0
+expect view 1
+# un pad, y con una tecla le da la nota
+pad 3 down 80
+wait 50
+tapkey37 14
+wait 50
+pad 3 up
+wait 50
+expect gate3 1
+expect semi3 14
+# < > pasan de una pantalla de SEQ a la otra, sin salir
+tap RIGHT
+wait 100
+expect view 2
+tap LEFT
+wait 100
+expect view 1
+tap RIGHT
+wait 100
+expect view 2
+# CHORD en el secuenciador: otra, de ACID, aunque LOCK esté puesto
+tap ENV
+wait 100
+expect changed 1
+expect mutations 0
+press OCT-
 wait 100
 tap SEQ
+wait 60
+release OCT-
+wait 60
+expect locked 1
+tap ENV
 wait 100
-expect euclid 0
+expect changed 1
+expect mutations 0
+press OCT-
+wait 100
+tap SEQ
+wait 60
+release OCT-
+wait 60
+expect locked 0
+# sonando, CHORD es al momento: no espera al compás
+tap PLAY
+wait 700
+tap ENV
+wait 60
+expect changed 1
+expect pendgen 0
+tap PLAY
+wait 100
+# EDIT desde el secuenciador, y vuelta a él
+tap EDIT
+wait 100
+expect edit 1
+tap EDIT
+wait 100
+expect edit 0
+expect view 2
+# PATCH vuelve a las páginas
+tap HOME
+wait 100
+expect view 0
+expect page 0
 
 # en marcha, una tecla de las 37 transporta: C4 tal cual, C3 una octava abajo, C6 dos arriba
 tapkey37 19
@@ -91,3 +318,29 @@ expect knobcc 0
 spin K1 3
 wait 50
 expect knobcc 1
+
+# un toque de CHORD es siempre un toque, caiga en el milisegundo que caiga
+wait 51
+tap ENV
+wait 100
+expect mutations 0
+wait 52
+tap ENV
+wait 100
+expect mutations 0
+wait 53
+tap ENV
+wait 100
+expect mutations 0
+wait 54
+tap ENV
+wait 100
+expect mutations 0
+wait 55
+tap ENV
+wait 100
+expect mutations 0
+wait 56
+tap ENV
+wait 100
+expect mutations 0

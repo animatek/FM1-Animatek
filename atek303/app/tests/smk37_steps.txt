@@ -1,0 +1,246 @@
+# Los pasos del SMK-37 con un pad mantenido, y K6..K8 (placa smk37, como smk37.txt)
+wait 600
+expect gate5 1
+expect scale 0
+
+# K7 y K8 solo cambian acentos y slides, no las notas
+expect hits16 14
+spin K7 -60
+wait 300
+expect accents 0
+expect naccents 0
+expect hits16 14
+spin K8 -60
+wait 300
+expect slides 0
+expect nslides 0
+spin K7 100
+wait 300
+expect accents 100
+
+# pad + tecla (parado): la nota del paso; soltar el pad no la quita
+pad 5 down 80
+wait 50
+tapkey37 15
+wait 50
+pad 5 up
+wait 50
+expect gate5 1
+expect semi5 15
+expect xpose 0
+
+# en marcha: ni transporta ni cambia el patrón entero; y con la secuencia transportada, la nota suena como la tecla
+tap PLAY
+wait 100
+tapkey37 17
+wait 50
+expect xpose 5
+pad 6 down 80
+wait 50
+tapkey37 24
+wait 50
+pad 6 up
+wait 50
+expect xpose 5
+expect semi6 19
+tapkey37 12
+wait 50
+expect xpose 0
+tap PLAY
+wait 100
+
+# una nota fuera de la escala: suena esa, y deshacer devuelve la escala y las demás notas
+pad 7 down 80
+wait 50
+tapkey37 6
+wait 50
+pad 7 up
+wait 50
+expect semi7 6
+expect scale 7
+expect semi5 15
+tap REC
+wait 50
+expect scale 0
+expect semi5 15
+
+# K6: las notas puestas a mano se quedan
+spin K6 -100
+wait 300
+expect density 0
+expect gate5 1
+expect semi5 15
+expect semi6 19
+spin K6 100
+wait 300
+expect density 100
+expect semi5 15
+expect semi6 19
+
+# pad + K6 K7 K8: nota, acento y slide del paso
+pad 3 down 80
+wait 50
+spin K7 -1
+wait 30
+expect acc3 0
+spin K7 1
+wait 30
+expect acc3 1
+spin K8 1
+wait 30
+expect sld3 1
+expect accents 100
+shot smk37_step.png
+pad 3 up
+wait 50
+expect gate3 1
+expect acc3 1
+
+# pad + K1: el filtro de ese paso (step lock); el mando no se mueve
+expect cutoff 8
+expect lockcut4 -1
+pad 4 down 80
+wait 50
+spin K1 30
+wait 200
+expect lockcut4 68
+shot smk37_lock.png
+pad 4 up
+wait 50
+expect gate4 1
+expect cutoff 8
+expect lockcut4 68
+expect voicecut 8
+
+# en marcha suena solo en su paso, y girar el mando no lo pisa
+tap PLAY
+wait 510
+expect step 4
+expect voicecut 68
+wait 120
+expect step 5
+expect voicecut 8
+spin K1 2
+wait 1800
+expect step 4
+expect voicecut 68
+wait 120
+expect voicecut 12
+tap PLAY
+wait 100
+
+# pad + fader de la página VOICE: también; al soltar el pad, el fader sigue desde el valor del mando
+fader 0 100
+wait 50
+pad 4 down 80
+wait 50
+fader 0 127
+wait 100
+expect lockcut4 100
+pad 4 up
+wait 50
+fader 0 120
+wait 50
+expect cutoff 77
+
+# pad + REC: fuera los bloqueos; REC solo los devuelve
+pad 4 down 80
+wait 50
+tap REC
+wait 50
+pad 4 up
+wait 50
+expect lockcut4 -1
+expect gate4 1
+tap REC
+wait 50
+expect lockcut4 100
+
+# un toque corto quita la nota y sus bloqueos; uno largo sin usar no quita nada
+pad 4 down 80
+wait 700
+pad 4 up
+wait 50
+expect gate4 1
+pad 4 down 80
+wait 60
+pad 4 up
+wait 50
+expect gate4 0
+expect lockcut4 -1
+tap REC
+wait 50
+expect gate4 1
+expect lockcut4 100
+
+# un patrón nuevo empieza sin bloqueos
+tap ENV
+wait 100
+expect lockcut4 -1
+
+# las 37 teclas suenan con la secuencia parada, también las cinco de cada extremo
+key37 0 down 90
+wait 50
+expect note 36
+key37 0 up
+wait 50
+expect note -1
+key37 4 down 90
+wait 50
+expect note 40
+key37 5 down 90
+wait 50
+expect note 41
+key37 5 up
+wait 50
+expect note 40
+key37 4 up
+key37 36 down 90
+wait 50
+expect note 72
+key37 36 up
+wait 50
+expect note -1
+
+# SEQ + pad: el número de pasos, de 1 a 16; la pantalla no cambia, ni las notas
+expect view 0
+press SEQ
+wait 50
+pad 11 down 90
+wait 50
+expect steps 12
+expect padrgb11 16777215
+expect padrgb12 0
+pad 11 up
+wait 50
+pad 0 down 90
+pad 0 up
+wait 50
+expect steps 1
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+expect steps 16
+release SEQ
+wait 50
+expect view 0
+# en EUCLID, los golpes se reparten en ellos
+tap SEQ
+wait 50
+expect view 1
+tap ENV
+wait 100
+expect even 1
+press SEQ
+wait 50
+pad 9 down 90
+wait 50
+pad 9 up
+wait 50
+release SEQ
+wait 200
+expect view 1
+expect steps 10
+expect len 10
+expect even 1

@@ -507,7 +507,7 @@ static void update_params(at_voice_t *v)           /* Atek303::updateParams, eve
     if (v->drift)
         bend = (dac_error_cents(v, v->held_note < 0 ? 60 : v->held_note) * DAC_CENTS[v->drift]
                 + v->drift_pitch * DRIFT_CENTS[v->drift]) / 100.0f;
-    v->pitch_wheel = fm_exp2f(bend / 12.0f);
+    v->pitch_wheel = fm_exp2f((bend + v->bend) / 12.0f);
 }
 
 /* ------------------------------------------------------------- the API --- */
@@ -541,6 +541,7 @@ void at_init(at_voice_t *v, float sr)
     v->held_note = -1;
     v->idle = 1;
     v->pitch_wheel = 1.0f;
+    v->bend = 0.0f;
     v->amp_scaler = db2amp(FIXED_VOLUME_DB);
     v->osc_freq = 440.0f;
     v->tuning = 440.0f;

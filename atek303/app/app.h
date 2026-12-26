@@ -13,7 +13,8 @@
 void app_splash(void);
 
 /* the store: the app's settings, the panel calibration (the platform's), and their flash offsets */
-enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_PRESETS_A, OBJ_PRESETS_B, OBJ_PRESETS_C, OBJ_PRESETS_D, OBJ_OPTIONS, OBJ_NOBJ };   /* presets: 8 in each */
+enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_PRESETS_A, OBJ_PRESETS_B, OBJ_PRESETS_C, OBJ_PRESETS_D, OBJ_OPTIONS,
+       OBJ_NOBJ };   /* presets: 8 in each */
 /* in the main store (0x97000..0xE0000); OBJ_OPTIONS (the OPTIONS menu: colour, MIDI, fine tuning) is the unit's own,
  * apart from the settings so that no preset carries it, and not in the backup */
 /* PLAT_GLOB is the settings pair where each board's map has it: 0xFC000 on the FM-1, 0xEB000 on the SMK-37 (whose

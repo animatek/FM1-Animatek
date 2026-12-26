@@ -13,12 +13,23 @@ spin K1 1
 expect cutoff 9
 spin K2 -1
 expect reso 79
+# K6..K8: DENSITY, ACCENTS, SLIDES; con OCT- pulsado, TUNE, WAVE y VOLUME (y OCT- no baja la octava al soltarlo)
+expect octave -1
+press OCT-
+wait 30
 spin K7 -1
+wait 30
 expect wave 12
 spin K7 1
+wait 30
 expect wave 13
 spin K8 -10
+wait 30
 expect volume 70
+release OCT-
+wait 50
+expect octave -1
+expect accents 51
 tap RIGHT
 tap RIGHT
 expect page 2
@@ -56,18 +67,18 @@ wait 50
 fader 0 64
 wait 50
 expect density 50
-# otra página: el fader se suelta hasta volver a encontrar el valor
+# otra página: el fader mueve el valor desde donde está, en proporción a lo que le queda
 tap LEFT
 tap LEFT
 expect page 0
 fader 0 20
 wait 50
-expect cutoff 9
+expect cutoff 3
 fader 0 5
 wait 50
 fader 0 30
 wait 50
-expect cutoff 24
+expect cutoff 21
 
 # el editor: un pad lleva el cursor a su paso; < > de 16 en 16
 tap EDIT

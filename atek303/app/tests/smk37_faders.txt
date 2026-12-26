@@ -1,0 +1,89 @@
+# ATEK303 en el SMK-37: los faders responden desde el primer movimiento, sin esperar al valor y sin saltos
+#   app/build/host/atek303-smk37_host app/tests/smk37_faders.txt app/build/host
+wait 600
+tap SEQ
+wait 100
+expect view 1
+# 8 golpes con K6, el fader F1 abajo
+fader 0 127
+wait 50
+fader 0 0
+wait 600
+expect hits 0
+spin K6 8
+wait 600
+expect hits 8
+# subirlo un poco sube un poco: ni espera ni salta
+fader 0 20
+wait 600
+expect hits 9
+# un temblor en reposo no hace nada
+fader 0 21
+wait 100
+fader 0 19
+wait 600
+expect hits 9
+# arriba del todo, todos; de ahí abajo, cero
+fader 0 127
+wait 100
+expect hits 16
+fader 0 0
+wait 100
+expect hits 0
+# el fader arriba y el valor abajo: bajarlo baja
+fader 0 127
+wait 600
+spin K6 -10
+wait 600
+expect hits 6
+fader 0 100
+wait 600
+expect hits 5
+fader 0 0
+wait 600
+expect hits 0
+# F2: despacio, de uno en uno, recorre los pasos sin perder movimientos
+fader 1 127
+wait 600
+expect steps 16
+press SEQ
+wait 50
+pad 7 down 90
+wait 50
+pad 7 up
+wait 50
+release SEQ
+wait 600
+expect steps 8
+fader 1 120
+wait 30
+fader 1 110
+wait 30
+fader 1 90
+wait 30
+fader 1 64
+wait 600
+expect steps 5
+fader 1 0
+wait 100
+expect steps 1
+fader 1 127
+wait 600
+expect steps 16
+# en las páginas, igual: DENSITY desde donde está
+tap HOME
+wait 100
+tap RIGHT
+tap RIGHT
+wait 600
+expect page 2
+fader 0 127
+wait 50
+fader 0 64
+wait 600
+expect density 50
+spin K6 10
+wait 600
+fader 0 0
+wait 400
+expect density 0

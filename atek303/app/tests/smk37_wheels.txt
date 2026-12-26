@@ -1,0 +1,98 @@
+# Ruedas, último DO + mando y pad + OCT- / OCT+ (placa smk37)
+wait 1700
+expect voicecut 8
+expect bend 0
+wheel pitch 8191
+wait 100
+expect bend 200
+wheel pitch -8192
+wait 100
+expect bend -200
+wheel pitch 0
+wait 100
+expect bend 0
+# MOD abre el filtro desde CUTOFF; el mando no cambia
+wheel mod 127
+wait 150
+expect voicecut 100
+expect cutoff 8
+wheel mod 0
+wait 150
+expect voicecut 8
+
+# pad + OCT+ / OCT-: la octava de ese paso, no la del teclado
+pad 4 down 80
+wait 50
+tapkey37 12
+wait 50
+expect semi4 12
+tap OCT+
+wait 50
+expect semi4 24
+tap OCT-
+wait 50
+tap OCT-
+wait 50
+expect semi4 0
+expect octave -1
+# el pad se suelta antes que OCT-: sigue siendo la del paso
+press OCT-
+wait 50
+pad 4 up
+wait 50
+release OCT-
+wait 50
+expect octave -1
+expect semi4 -12
+expect gate4 1
+
+# dos pasos bloqueados; último DO + K1 los borra todos, sin transportar
+pad 4 down 80
+wait 50
+spin K1 10
+wait 50
+spin K2 -10
+wait 50
+pad 4 up
+pad 6 down 80
+wait 50
+spin K1 20
+wait 50
+pad 6 up
+wait 50
+expect lockcut4 28
+expect lockcut6 48
+expect locks 3
+tap PLAY
+wait 100
+key37 36 down 90
+wait 50
+expect xpose 0
+spin K1 1
+wait 50
+spin K1 1
+wait 50
+key37 36 up
+wait 50
+expect xpose 0
+expect cutoff 8
+expect lockcut4 -1
+expect lockcut6 -1
+expect locks 1
+# solo, transporta al soltarlo; REC devuelve los bloqueos
+tapkey37 36
+wait 50
+expect xpose 24
+tap PLAY
+wait 50
+tap REC
+wait 50
+expect locks 3
+
+# el 6 se queda sin nota y no parpadea; el 4 (puesto a mano) sigue
+spin K6 -100
+wait 300
+expect locks 3
+expect blinks 1
+expect gate6 0
+expect gate4 1

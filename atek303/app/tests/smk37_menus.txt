@@ -1,0 +1,96 @@
+# La rueda MOD en los menús (placa smk37): arriba, lo siguiente; al salir, el filtro no salta
+wait 1700
+expect voicecut 8
+tap GLO
+wait 50
+expect opts 1
+expect optcur 0
+# la posición de la rueda es la de la lista: arriba la primera, abajo la última
+wheel mod 59
+wait 50
+expect optcur 9
+expect voicecut 8
+wheel mod 0
+wait 50
+expect optcur 18
+wheel mod 127
+wait 50
+expect optcur 0
+# K6 sigue valiendo
+spin K6 1
+wait 50
+expect optcur 1
+wheel mod 90
+wait 50
+tap HOME
+wait 100
+expect opts 0
+expect voicecut 8
+wheel mod 60
+wait 150
+expect voicecut 8
+# al volver a su sitio, abre el filtro otra vez
+wheel mod 0
+wait 100
+wheel mod 127
+wait 150
+expect voicecut 100
+wheel mod 0
+wait 150
+expect voicecut 8
+
+# la lista de presets: la rueda mueve el cursor y carga al pararse; el valor de DENSITY no cambia con K6
+tap FBANK
+wait 50
+expect list 1
+expect listcur 0
+wheel mod 94
+wait 50
+expect listcur 5
+expect preset -1
+wait 400
+expect preset 5
+spin K6 1
+wait 300
+expect listcur 6
+expect preset 6
+wheel mod 127
+wait 400
+expect listcur 0
+expect preset 0
+tap HOME
+wait 100
+expect list 0
+
+# SAVE: la ranura, y NO / YES
+tap SAVE
+wait 50
+expect save 1
+expect saveslot 0
+# (BT) arriba la 1, abajo la 32
+wheel mod 0
+wait 50
+expect saveslot 31
+wheel mod 59
+wait 50
+expect saveslot 15
+wheel mod 127
+wait 50
+expect saveslot 0
+tap SAVE
+wait 50
+expect save 2
+expect saveyes 0
+wheel mod 60
+wait 50
+expect saveyes 1
+wheel mod 127
+wait 50
+expect saveyes 0
+shot smk37_yesno.png
+tap SAVE
+wait 50
+expect save 1
+tap HOME
+wait 50
+expect save 0
