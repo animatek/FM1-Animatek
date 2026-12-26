@@ -92,7 +92,7 @@ pad 7 up
 wait 50
 expect cursor 7
 spin K6 1
-expect cursor 8
+expect cursor 7
 tap EDIT
 expect edit 0
 

@@ -175,17 +175,17 @@ expect even 1
 fader 0 126
 wait 300
 shot smk37_euclid_pick.png
-# K6 en EUCLID: los golpes
+# F1: los golpes, otra vez
 fader 0 0
 wait 50
 fader 0 127
 wait 100
-spin K6 -9
+fader 0 56
 wait 300
 expect hits 7
 expect even 1
 # a cero no suena nada; un pad pone la única nota; REC vuelve al silencio
-spin K6 -20
+fader 0 0
 wait 300
 expect hits 0
 wait 1200
@@ -208,9 +208,13 @@ wait 100
 expect even 1
 expect gate0 1
 # guardar y volver a cargar
-spin K6 -20
+fader 0 0
 wait 100
-spin K6 7
+fader 0 127
+wait 100
+fader 0 0
+wait 100
+fader 0 56
 wait 1200
 expect hits 7
 tap SAVE
@@ -219,7 +223,9 @@ spin K8 20
 wait 50
 tap SAVE
 wait 300
-spin K6 5
+fader 0 127
+wait 100
+fader 0 93
 wait 300
 expect hits 12
 tap SEL

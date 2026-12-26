@@ -2388,8 +2388,8 @@ static void home_pages(void)                   /* HOME: the four sound pages in 
 /* The SMK-37 Pro's own controls (fm1-base's smk37 board, APP_SMK_8ENC). Everything of the FM-1's panel works as on the
  * FM-1 (the 27 middle keys, the 14 buttons); on top of it:
  *   K1..K8   always, whatever the page: CUTOFF, RESO, ENV MOD, DECAY / ACCENT, and the pattern's DENSITY, ACCENTS,
- *            SLIDES; with OCT- held K6..K8 are TUNE, WAVE, VOLUME. In the editor K1..K4 edit the step and K6 moves
- *            the cursor, as on the FM-1 (K6 is SELECT's role there)
+ *            SLIDES; with OCT- held K6..K8 are TUNE, WAVE, VOLUME. The same in EUCLID, the editor and SEQ REC: there
+ *            the faders, the pads and the keys do the sequence (only a menu's list has K6 walk it)
  *   F1..F4   the four knobs of the page on screen: a fader moves its value from where it is, by the share of the way left
  *            to it, so it answers at once and nothing jumps; at its stops, and from there on, the value is its place
  *   pads     the 16 steps on view (the top row 1..8, the bottom 9..16), lit as the road draws them: a note grey, an
@@ -2408,7 +2408,7 @@ static void home_pages(void)                   /* HOME: the four sound pages in 
  *   < >      the page (SELECT on the FM-1); in the editor, a page of 16 steps
  *   SEQ      the sequence on screen: EUCLID (the steps as a ring), again the sequencer (the roll), and so on, as < >;
  *            PATCH leaves. It changes nothing. The pads, the keys and K1..K8 go on as they are; in the roll the faders are
- *            DENSITY, RANGE, ACCENTS, SLIDES; in EUCLID HITS, STEPS, ROTATE, ACCENTS, and K6 is HITS: they write the
+ *            DENSITY, RANGE, ACCENTS, SLIDES; in EUCLID HITS, STEPS, ROTATE, ACCENTS: they write the
  *            sequencer's own steps, and the ring shows those
  *            Held + a pad: STEPS, 1..16 (the pads show the length)
  *   CHORD    a new sequence, always and at once, of the last SEQ screen's kind (EUCLID: hits, rotation and notes by
@@ -2448,7 +2448,7 @@ static struct {
     uint8_t mod_wait;                          /* a menu is past: the filter waits for MOD to come back to its value */
     uint8_t seq_hold, seq_used;                /* SEQ down; with a pad meanwhile (STEPS) */
     uint64_t outer;                            /* the keys outside the FM-1's 27 that sound */
-    uint8_t euclid;                            /* the SEQ screen last seen was EUCLID: CHORD's kind, K6 the hits */
+    uint8_t euclid;                            /* the SEQ screen last seen was EUCLID: CHORD's kind */
     uint8_t back;                              /* the SEQ screen the editor was opened from */
     uint8_t euc_want[3];                       /* EUCLID's values just asked for, until the render has them (euc_t) */
     uint32_t euc_t;
@@ -3071,10 +3071,6 @@ static void smk_knob(int i, int32_t e)
         return;
     }
     if (i >= 5 && !ui.oct_hold) {
-        if (i == 5 && ui.view == VIEW_EUCLID) {   /* EUCLID's screen: K6 is HITS, as F1 */
-            euc_put(EUC_HITS, euc_now(EUC_HITS) + (int)e);
-            return;
-        }
         knob_turn(SMK_SEQ_KNOB[i - 5], e);
         smk.said = (int8_t)(i + 3);
         return;
@@ -3815,10 +3811,8 @@ static void input(void)
             continue;
         }
 #if PLAT_SMK37
-        if (!ui.edit) {                        /* K1..K8: the 303's knobs (in the editor, the FM-1's roles) */
-            smk_knob((int)(k - EN_K1), e);
-            continue;
-        }
+        smk_knob((int)(k - EN_K1), e);         /* K1..K8: the same on every screen, the editor and SEQ REC too */
+        continue;
 #endif
         if (k == EN_PRESET) {                  /* through the saved presets, loading each */
             preset_step(e);
@@ -4121,8 +4115,13 @@ static void draw_editor(void)
         return;
     }
 #endif
+#if PLAT_SMK37
+    cv_text(2, 86, &FONT_T, "KEY NOTE    PAD STEP    F2 STEPS    F3 MOVE", C_DIM);
+    cv_text(2, 97, &FONT_T, "CHORD ACC    REPEAT SLD    SEQ REC RECORD", C_DIM);
+#else
     cv_text(2, 86, &FONT_T, "SEL STEP  K1 NOTE  K2 OCT  K3 ACC/SLD  K4 GATE", C_DIM);
     cv_text(2, 97, &FONT_T, "KEY NOTE ENV ACC LFO SLD REC UNDO OCT-+K4 LEN", C_DIM);
+#endif
     cv_blit(0, 132);
 }
 

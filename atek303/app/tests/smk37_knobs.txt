@@ -1,0 +1,207 @@
+# ATEK303 en el SMK-37: K1-K8 hacen lo mismo en PATCH, EUCLID, SEQ, SEQ REC y el editor
+#   app/build/host/atek303-smk37_host app/tests/smk37_knobs.txt app/build/host
+wait 1700
+press OCT-
+wait 30
+spin K8 100
+wait 30
+release OCT-
+wait 60
+expect view 0
+spin K1 -100
+wait 60
+expect cutoff 0
+spin K1 20
+wait 60
+expect cutoff 40
+spin K6 -100
+wait 250
+expect density 0
+spin K6 100
+wait 250
+expect density 100
+spin K7 -100
+wait 250
+expect accents 0
+spin K7 100
+wait 250
+expect accents 100
+spin K8 -100
+wait 250
+expect slides 0
+spin K8 100
+wait 250
+expect slides 100
+expect cursor 0
+press OCT-
+wait 30
+spin K8 -10
+wait 30
+spin K8 10
+wait 30
+release OCT-
+wait 60
+expect volume 100
+tap SEQ
+wait 80
+expect view 1
+spin K1 -100
+wait 60
+expect cutoff 0
+spin K1 20
+wait 60
+expect cutoff 40
+spin K6 -100
+wait 250
+expect density 0
+spin K6 100
+wait 250
+expect density 100
+spin K7 -100
+wait 250
+expect accents 0
+spin K7 100
+wait 250
+expect accents 100
+spin K8 -100
+wait 250
+expect slides 0
+spin K8 100
+wait 250
+expect slides 100
+expect cursor 0
+press OCT-
+wait 30
+spin K8 -10
+wait 30
+spin K8 10
+wait 30
+release OCT-
+wait 60
+expect volume 100
+tap REC
+wait 80
+expect rec 1
+spin K1 -100
+wait 60
+expect cutoff 0
+spin K1 20
+wait 60
+expect cutoff 40
+spin K6 -100
+wait 250
+expect density 0
+spin K6 100
+wait 250
+expect density 100
+spin K7 -100
+wait 250
+expect accents 0
+spin K7 100
+wait 250
+expect accents 100
+spin K8 -100
+wait 250
+expect slides 0
+spin K8 100
+wait 250
+expect slides 100
+expect cursor 0
+press OCT-
+wait 30
+spin K8 -10
+wait 30
+spin K8 10
+wait 30
+release OCT-
+wait 60
+expect volume 100
+shot smk37_knobs_rece.png
+tap REC
+wait 80
+expect rec 0
+tap HOME
+wait 80
+tap REC
+wait 80
+expect edit 1
+expect rec 1
+spin K1 1
+wait 200
+shot smk37_knobs_rec.png
+spin K1 -100
+wait 60
+expect cutoff 0
+spin K1 20
+wait 60
+expect cutoff 40
+spin K6 -100
+wait 250
+expect density 0
+spin K6 100
+wait 250
+expect density 100
+spin K7 -100
+wait 250
+expect accents 0
+spin K7 100
+wait 250
+expect accents 100
+spin K8 -100
+wait 250
+expect slides 0
+spin K8 100
+wait 250
+expect slides 100
+expect cursor 0
+press OCT-
+wait 30
+spin K8 -10
+wait 30
+spin K8 10
+wait 30
+release OCT-
+wait 60
+expect volume 100
+tap REC
+wait 80
+tap EDIT
+wait 80
+expect edit 1
+expect rec 0
+spin K1 -100
+wait 60
+expect cutoff 0
+spin K1 20
+wait 60
+expect cutoff 40
+spin K6 -100
+wait 250
+expect density 0
+spin K6 100
+wait 250
+expect density 100
+spin K7 -100
+wait 250
+expect accents 0
+spin K7 100
+wait 250
+expect accents 100
+spin K8 -100
+wait 250
+expect slides 0
+spin K8 100
+wait 250
+expect slides 100
+expect cursor 0
+press OCT-
+wait 30
+spin K8 -10
+wait 30
+spin K8 10
+wait 30
+release OCT-
+wait 60
+expect volume 100
+wait 1500
+shot smk37_knobs_edit.png
