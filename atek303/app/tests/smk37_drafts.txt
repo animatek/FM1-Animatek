@@ -1,0 +1,388 @@
+# ATEK303 en el SMK-37: borradores (cambiar de patrón no pierde lo que no se ha guardado)
+#   app/build/host/atek303-smk37_host app/tests/smk37_drafts.txt app/build/host
+wait 1700
+press KBANK
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+release KBANK
+wait 100
+expect preset 0
+expect unsaved 0
+expect drafts 0
+# mirar otro sin tocar nada no deja borrador
+press KBANK
+wait 50
+pad 1 down 90
+wait 50
+pad 1 up
+wait 50
+release KBANK
+wait 100
+press KBANK
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+release KBANK
+wait 100
+expect drafts 0
+expect unsaved 0
+# un cambio, otro patrón, y vuelta: como se dejó
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 100
+tap REC
+wait 50
+tapkey37 0
+wait 50
+tapkey37 7
+wait 50
+tapkey37 12
+wait 50
+tap REC
+wait 100
+expect unsaved 1
+expect hits 3
+press KBANK
+wait 50
+pad 1 down 90
+wait 50
+pad 1 up
+wait 50
+release KBANK
+wait 100
+expect preset 1
+expect drafts 1
+expect unsaved 0
+tap KBANK
+wait 300
+shot smk37_draft.png
+tap KBANK
+wait 100
+press KBANK
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+release KBANK
+wait 100
+expect preset 0
+expect hits 3
+expect semi1 7
+expect semi2 12
+expect unsaved 1
+# el sonido no es del patrón (SEQ ONLY): moverlo no hace borrador
+press KBANK
+wait 50
+pad 2 down 90
+wait 50
+pad 2 up
+wait 50
+release KBANK
+wait 100
+expect unsaved 0
+spin K1 -100
+wait 100
+expect unsaved 0
+press KBANK
+wait 50
+pad 3 down 90
+wait 50
+pad 3 up
+wait 50
+release KBANK
+wait 100
+expect drafts 1
+expect cutmoved 0
+# en una cadena también: 1-2-1, con los cambios de los dos
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 100
+tap REC
+wait 50
+tapkey37 5
+wait 50
+tap REC
+wait 100
+press KBANK
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+pad 3 down 90
+wait 50
+pad 3 up
+wait 50
+release KBANK
+wait 100
+expect chain 2
+expect hits 3
+tap PLAY
+wait 100
+expect hits 3
+wait 1900
+expect preset 3
+expect hits 1
+expect semi0 1
+wait 1900
+expect preset 0
+expect hits 3
+tap PLAY
+wait 100
+# tocar el pad del que ya está no lo cambia
+press KBANK
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+release KBANK
+wait 100
+expect hits 3
+expect unsaved 1
+# guardar: ya no es borrador, y vuelve guardado
+press FBANK
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+release FBANK
+wait 100
+expect unsaved 0
+expect preset 0
+press KBANK
+wait 50
+pad 1 down 90
+wait 50
+pad 1 up
+wait 50
+release KBANK
+wait 100
+expect drafts 1
+press KBANK
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+release KBANK
+wait 100
+expect hits 3
+expect unsaved 0
+# SCALE, y SCALE otra vez: como estaba guardado; el borrador se va
+press KBANK
+wait 50
+pad 3 down 90
+wait 50
+pad 3 up
+wait 50
+release KBANK
+wait 100
+expect hits 1
+expect unsaved 1
+tap SEL
+wait 50
+tap SEL
+wait 200
+expect preset 3
+expect unsaved 0
+expect hitsgt1 1
+press KBANK
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+release KBANK
+wait 100
+expect drafts 0
+# un step lock también vuelve, y como los presets no los llevan, sigue siendo borrador al guardar
+pad 0 down 90
+wait 50
+spin K1 10
+wait 50
+pad 0 up
+wait 100
+expect locks 1
+expect unsaved 1
+press KBANK
+wait 50
+pad 1 down 90
+wait 50
+pad 1 up
+wait 50
+release KBANK
+wait 100
+expect locks 0
+press KBANK
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+release KBANK
+wait 100
+expect locks 1
+press FBANK
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+release FBANK
+wait 100
+expect unsaved 1
+press KBANK
+wait 50
+pad 1 down 90
+wait 50
+pad 1 up
+wait 50
+release KBANK
+wait 100
+press KBANK
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+release KBANK
+wait 100
+expect locks 1
+# guardar los cambios en otra posición: el original vuelve a estar como se guardó, sin borrador
+press KBANK
+wait 50
+pad 5 down 90
+wait 50
+pad 5 up
+wait 50
+release KBANK
+wait 100
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 100
+expect unsaved 1
+press KBANK
+wait 50
+pad 6 down 90
+wait 50
+pad 6 up
+wait 50
+release KBANK
+wait 100
+press KBANK
+wait 50
+pad 5 down 90
+wait 50
+pad 5 up
+wait 50
+release KBANK
+wait 100
+expect unsaved 1
+expect hits 0
+press FBANK
+wait 50
+pad 12 down 90
+wait 50
+pad 12 up
+wait 50
+release FBANK
+wait 100
+expect naming 13
+tap SAVE
+wait 200
+expect preset 12
+expect unsaved 0
+expect hits 0
+expect draftat5 0
+press KBANK
+wait 50
+pad 5 down 90
+wait 50
+pad 5 up
+wait 50
+release KBANK
+wait 100
+expect hitsgt1 1
+expect unsaved 0
+press KBANK
+wait 50
+pad 12 down 90
+wait 50
+pad 12 up
+wait 50
+release KBANK
+wait 100
+expect hits 0
+# y con BT, igual
+press KBANK
+wait 50
+pad 4 down 90
+wait 50
+pad 4 up
+wait 50
+release KBANK
+wait 100
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 100
+press KBANK
+wait 50
+pad 6 down 90
+wait 50
+pad 6 up
+wait 50
+release KBANK
+wait 100
+press KBANK
+wait 50
+pad 4 down 90
+wait 50
+pad 4 up
+wait 50
+release KBANK
+wait 100
+expect draftat4 1
+tap SAVE
+wait 100
+wheel mod 60
+wait 50
+wheel mod 0
+wait 50
+expect saveslot 63
+tap SAVE
+wait 200
+expect preset 63
+expect draftat4 0
+tap HOME
+wait 100
+# apagar: los borradores se van; lo guardado sigue
+tap HOME
+wait 100

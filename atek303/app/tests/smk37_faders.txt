@@ -45,8 +45,12 @@ expect hits 0
 # F2: despacio, de uno en uno, recorre los pasos sin perder movimientos
 fader 1 127
 wait 600
-expect steps 16
+expect steps 64
 press SEQ
+wait 50
+pad 7 down 90
+wait 50
+pad 7 up
 wait 50
 pad 7 down 90
 wait 50
@@ -69,7 +73,7 @@ wait 100
 expect steps 1
 fader 1 127
 wait 600
-expect steps 16
+expect steps 64
 # en las páginas, igual: DENSITY desde donde está
 tap HOME
 wait 100

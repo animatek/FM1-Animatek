@@ -1,0 +1,297 @@
+# ATEK303 en el SMK-37: hasta 64 pasos con SEQ + el mismo pad, y los faders F2 y F3 del secuenciador
+#   app/build/host/atek303-smk37_host app/tests/smk37_len.txt app/build/host
+wait 1700
+tap SEQ
+wait 100
+tap SEQ
+wait 100
+expect view 2
+press SEQ
+wait 50
+pad 3 down 90
+wait 50
+pad 3 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 4
+press SEQ
+wait 50
+pad 3 down 90
+wait 50
+pad 3 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 20
+press SEQ
+wait 50
+pad 3 down 90
+wait 50
+pad 3 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 36
+press SEQ
+wait 50
+pad 3 down 90
+wait 50
+pad 3 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 52
+press SEQ
+wait 50
+pad 3 down 90
+wait 50
+pad 3 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 4
+press SEQ
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 16
+press SEQ
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 64
+press SEQ
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 16
+expect view 2
+# otro pad: en los 16 en los que está el último paso; y ese pad, con un color por cada 16
+press SEQ
+wait 50
+pad 7 down 90
+wait 50
+pad 7 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 8
+press SEQ
+wait 50
+pad 7 down 90
+wait 50
+pad 7 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 24
+press SEQ
+wait 50
+pad 6 down 90
+wait 50
+pad 6 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 23
+press SEQ
+wait 100
+expect padrgb6 16620032
+expect padrgb0 2916351
+expect padrgb15 2916351
+pad 6 down 90
+wait 50
+pad 6 up
+wait 50
+expect padrgb6 2285664
+pad 9 down 90
+wait 50
+pad 9 up
+wait 50
+expect padrgb9 2285664
+pad 9 down 90
+wait 50
+pad 9 up
+wait 50
+expect padrgb9 16724128
+pad 9 down 90
+wait 50
+pad 9 up
+wait 50
+expect padrgb9 16777215
+expect padrgb10 0
+release SEQ
+wait 100
+expect stepsn 10
+press SEQ
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 16
+# F2: STEPS, de 1 a 64
+fader 1 0
+wait 50
+fader 1 127
+wait 100
+expect stepsn 64
+# F3: recorre los pasos; la página le sigue, y los pads son esos
+fader 2 0
+wait 50
+fader 2 127
+wait 100
+expect cursor37 63
+expect viewbase 48
+wait 200
+shot smk37_len.png
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+wait 50
+expect viewbase 48
+fader 2 64
+wait 100
+expect cursor37 32
+expect viewbase 32
+# SEQ REC empieza ahí
+tap REC
+wait 50
+expect rec 1
+expect cursor37 32
+tapkey37 5
+wait 50
+expect semi32 5
+expect cursor37 33
+# grabando, F3 mueve el paso y F2 la longitud; el resto de faders, nada
+fader 2 0
+wait 50
+expect cursor37 0
+tapkey37 9
+wait 50
+expect semi0 9
+fader 1 0
+wait 100
+expect stepsn 1
+expect cursor37 0
+fader 1 127
+wait 100
+expect stepsn 64
+tap REC
+wait 50
+expect view 2
+# sonando, la página vuelve sola a lo que suena
+fader 2 127
+wait 100
+tap PLAY
+wait 100
+expect viewbase 48
+wait 4100
+expect viewbase 32
+tap PLAY
+wait 100
+# EUCLID: SEQ + el mismo pad y F2 también llegan a 64
+tap SEQ
+wait 100
+expect view 1
+press SEQ
+wait 50
+pad 3 down 90
+wait 50
+pad 3 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 52
+press SEQ
+wait 50
+pad 3 down 90
+wait 50
+pad 3 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 4
+press SEQ
+wait 50
+pad 3 down 90
+wait 50
+pad 3 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 20
+expect even 1
+fader 1 0
+wait 50
+fader 1 127
+wait 100
+expect stepsn 64
+expect even 1
+press SEQ
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 16
+fader 2 127
+wait 50
+fader 2 0
+wait 50
+fader 0 127
+wait 50
+fader 0 0
+wait 50
+fader 0 32
+wait 100
+expect hits 4
+expect rot 0
+# en SEQ REC, F3 mueve el círculo rojo entre los golpes, sin rotar
+tap REC
+wait 50
+expect cursor37 0
+fader 2 127
+wait 50
+expect cursor37 12
+fader 2 42
+wait 50
+expect cursor37 4
+expect rot 0
+expect gate0 1
+expect hits 4
+tapkey37 11
+wait 50
+expect semi4 11
+expect cursor37 8
+tap REC
+wait 50
+fader 2 127
+wait 100
+expect rot 15

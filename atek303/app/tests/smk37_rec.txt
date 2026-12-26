@@ -40,12 +40,12 @@ tapkey37 7
 wait 50
 expect semi2 7
 expect cursor37 3
-# una tecla fuerte lleva acento; CHORD / NOTE REPEAT: el acento y el slide de la última
-expect acc2 1
+# ninguna nota entra con acento; CHORD / NOTE REPEAT: el acento y el slide de la última
+expect acc2 0
 tap ENV
 tap LFO
 wait 50
-expect acc2 0
+expect acc2 1
 expect sld2 1
 expect cursor37 3
 wait 300
@@ -59,6 +59,28 @@ expect cursor37 15
 tapkey37 5
 wait 50
 expect semi15 5
+expect cursor37 0
+# un pad va a su paso, con nota si no la tenía; otra vez en él, la quita
+pad 3 down 127
+wait 50
+pad 3 up
+wait 50
+expect gate3 1
+expect acc3 0
+expect cursor37 3
+pad 3 down 90
+wait 50
+pad 3 up
+wait 50
+expect gate3 0
+pad 1 down 90
+wait 50
+pad 1 up
+wait 50
+expect gate1 1
+expect cursor37 1
+tap LEFT
+wait 50
 expect cursor37 0
 # OCT- + SEQ REC deshace la toma entera, sin bajar la octava
 press OCT-

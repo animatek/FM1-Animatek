@@ -10,6 +10,14 @@ fader 1 0
 wait 50
 fader 1 127
 wait 100
+press SEQ
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+release SEQ
+wait 100
 expect stepsn 16
 fader 2 127
 wait 50
@@ -56,7 +64,7 @@ expect semi12 3
 expect hits 4
 expect even 1
 expect gate1 0
-# < > de golpe en golpe, sin borrar; un pad sin golpe no hace nada, uno con golpe va a él
+# < > de golpe en golpe, sin borrar; un pad con golpe va a él; uno sin golpe lo pone, y otra vez en él lo quita
 tap RIGHT
 wait 50
 expect cursor37 4
@@ -69,8 +77,15 @@ pad 5 down 90
 wait 50
 pad 5 up
 wait 50
-expect cursor37 12
+expect cursor37 5
+expect gate5 1
+expect hits 5
+pad 5 down 90
+wait 50
+pad 5 up
+wait 50
 expect gate5 0
+expect hits 4
 pad 8 down 90
 wait 50
 pad 8 up
@@ -132,7 +147,7 @@ release OCT-
 wait 100
 expect hits 8
 expect semi4 10
-# sin golpes, SEQ REC no escribe nada
+# con el aro vacío, SEQ REC lo llena paso a paso; > deja un silencio
 press SEQ
 wait 50
 tapkey37 36
@@ -142,9 +157,54 @@ wait 100
 tap REC
 wait 50
 expect rec 1
+expect cursor37 0
 tapkey37 5
 wait 50
+tapkey37 7
+wait 50
+tap RIGHT
+wait 50
+tapkey37 3
+wait 50
+expect hits 3
+expect semi0 5
+expect semi1 7
+expect gate2 0
+expect semi3 3
+expect cursor37 4
+expect acc0 0
+# RESET en plena toma; pads primero y notas después: van a esos golpes
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 100
 expect hits 0
+expect rec 1
+pad 2 down 90
+wait 50
+pad 2 up
+wait 50
+pad 9 down 90
+wait 50
+pad 9 up
+wait 50
+expect hits 2
+tapkey37 4
+wait 50
+expect semi9 4
+expect cursor37 2
+tapkey37 6
+wait 50
+expect semi2 6
+expect hits 2
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 100
 # con F1 vuelven y ya se graban
 fader 0 96
 wait 100
