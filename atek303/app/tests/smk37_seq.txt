@@ -74,19 +74,11 @@ fader 0 56
 wait 100
 expect hits 7
 expect even 1
-# F2 los pasos: el bucle del secuenciador, de 1 a 64, con los mismos golpes
+# F2 los pasos: el bucle del secuenciador, de 1 a 16 (más, con SEQ y los pads), con los mismos golpes
 fader 1 127
 wait 100
-expect steps 64
+expect steps 16
 expect hits 7
-press SEQ
-wait 50
-pad 11 down 90
-wait 50
-pad 11 up
-wait 50
-release SEQ
-wait 100
 press SEQ
 wait 50
 pad 11 down 90
@@ -105,15 +97,7 @@ expect steps 1
 expect hits 1
 fader 1 127
 wait 100
-expect steps 64
-press SEQ
-wait 50
-pad 15 down 90
-wait 50
-pad 15 up
-wait 50
-release SEQ
-wait 100
+expect steps 16
 expect steps 16
 expect hits 7
 expect even 1

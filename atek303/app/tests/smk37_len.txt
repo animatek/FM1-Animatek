@@ -153,10 +153,41 @@ wait 50
 release SEQ
 wait 100
 expect stepsn 16
-# F2: STEPS, de 1 a 64
+# F2: STEPS, solo en los 16 en los que está el último paso; los bloques, con SEQ y los pads
 fader 1 0
 wait 50
 fader 1 127
+wait 100
+expect stepsn 16
+press SEQ
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 32
+fader 1 0
+wait 100
+expect stepsn 17
+fader 1 64
+wait 100
+expect stepsn 25
+fader 1 127
+wait 100
+expect stepsn 32
+press SEQ
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+release SEQ
 wait 100
 expect stepsn 64
 # F3: recorre los pasos; la página le sigue, y los pads son esos
@@ -196,8 +227,8 @@ wait 50
 expect semi0 9
 fader 1 0
 wait 100
-expect stepsn 1
-expect cursor37 0
+expect stepsn 49
+expect cursor37 1
 fader 1 127
 wait 100
 expect stepsn 64
@@ -214,7 +245,7 @@ wait 4100
 expect viewbase 32
 tap PLAY
 wait 100
-# EUCLID: SEQ + el mismo pad y F2 también llegan a 64
+# EUCLID: SEQ + el mismo pad también, y F2 en su bloque
 tap SEQ
 wait 100
 expect view 1
@@ -247,12 +278,22 @@ wait 100
 expect stepsn 20
 expect even 1
 fader 1 0
+wait 100
+expect stepsn 17
 wait 50
 fader 1 127
 wait 100
-expect stepsn 64
+expect stepsn 32
 expect even 1
 press SEQ
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
 wait 50
 pad 15 down 90
 wait 50

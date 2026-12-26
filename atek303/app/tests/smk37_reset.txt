@@ -10,14 +10,6 @@ fader 1 0
 wait 50
 fader 1 127
 wait 100
-press SEQ
-wait 50
-pad 15 down 90
-wait 50
-pad 15 up
-wait 50
-release SEQ
-wait 100
 expect stepsn 16
 fader 2 127
 wait 50

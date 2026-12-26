@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+- **ATEK303 en el SMK-37: F2 solo recorre 16 pasos (rama `atek303-smk37`; 26/12)**. Mueve el último paso dentro de su bloque de 16, en SEQ, el editor, SEQ REC y EUCLID; a más pasos, hasta 64, se llega solo con SEQ y los pads. Instalado y probado en el teclado el 26/12.
 - **ATEK303 en el SMK-37: K1-K8 iguales en todas las pantallas (rama `atek303-smk37`; 26/12)**. En EUCLID, SEQ REC y el editor hacen lo mismo que en PATCH; la secuencia se toca con los faders, los pads y las teclas. K6 ya no es HITS en EUCLID ni mueve el cursor en el editor (lo hace F3). Instalado y probado en el teclado el 26/12.
 - **ATEK303 en el SMK-37: SEQ + pad mantiene el bloque de 16 (rama `atek303-smk37`; 26/12)**. Con 24 pasos, el pad 7 da 23; solo el mismo pad otra vez suma 16. Con SEQ pulsado, el pad del último paso se ve blanco (1-16), ámbar (17-32), verde (33-48) o rosa (49-64). Instalado y probado en el teclado el 26/12, con lo de los step locks.
 - **ATEK303 en el SMK-37: los step locks viajan con los golpes de EUCLID (rama `atek303-smk37`; 26/12)**. Al cambiar HITS o STEPS, el bloqueo del primer golpe sigue en el primero, y así; los que se quedan sin golpe vuelven al subir HITS. Guardar los cambios de un patrón en otra posición quita el borrador del original.

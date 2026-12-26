@@ -1889,6 +1889,7 @@ void app_init(void)
 /* --------------------------------------------------------------------- UI --- */
 /* a knob of a page: a voice parameter (0..), or a sequencer control */
 enum { K_NONE = -1, K_SQ = 100, K_STEPS = 200, K_SCALE, K_TEMPO, K_ROOT, K_FX = 300,
+       K_LEN = 389,                            /* its F2 in the sequencer: the steps (EUCLID's is its own) */
        K_CUR = 390,                            /* the SMK-37's F3 where there is a step to choose: the cursor */
        K_EUC = 400 };                          /* the SMK-37's EUCLID faders: HITS, STEPS, ROTATE (F4: ACCENTS) */
 #define NPAGES 8
@@ -2665,7 +2666,7 @@ static float euc_norm(int k, int v)            /* 0..1, as a fader */
     if (k == EUC_HITS)
         return fm_clampf((float)v / (float)n, 0.0f, 1.0f);
     if (k == EUC_STEPS)
-        return fm_clampf((float)(v - 1) / (float)(ACID_MAX_STEPS - 1), 0.0f, 1.0f);
+        return (float)((v - 1) % 16) / 15.0f;  /* (its place in its sixteen) */
     return n > 1 ? fm_clampf((float)v / (float)(n - 1), 0.0f, 1.0f) : 0.0f;
 }
 static void euc_put(int k, int v)              /* one of them to v: the steps are laid at once */
@@ -2700,10 +2701,12 @@ static void euc_put(int k, int v)              /* one of them to v: the steps ar
     set_dirty = 1;
     ui.redraw = 1;
 }
+/* F2: the last step, among the sixteen it is in; more, or fewer, only by SEQ and the pads (smk_steps_to) */
+static int steps_by_fader(int n, float x) { return (n - 1) / 16 * 16 + 1 + (int)(x * 15.0f + 0.5f); }
 static void euc_set(int k, float x)            /* a fader */
 {
     int n = euc_now(EUC_STEPS);
-    euc_put(k, k == EUC_HITS ? (int)(x * (float)n + 0.5f) : k == EUC_STEPS ? 1 + (int)(x * (float)(ACID_MAX_STEPS - 1) + 0.5f)
+    euc_put(k, k == EUC_HITS ? (int)(x * (float)n + 0.5f) : k == EUC_STEPS ? steps_by_fader(n, x)
                                                                             : (int)(x * (float)(n - 1) + 0.5f));
 }
 static void smk_chord(uint32_t btn)            /* each frame: CHORD let go (a new sequence) or held (a mutation) */
@@ -2732,9 +2735,21 @@ static void smk_step_say(const char *what)     /* "STEP 5", what */
     int_text(smk.pad_step[i] + 1, t + 5);
     app_say(t, what);
 }
-static void smk_steps_to(int n)                /* the last step's pad, and 16 more each time; on the EUCLID screen its hits are laid again in them */
+static void smk_len(int n)                     /* the sequencer's steps */
 {
     char t[4];
+    if (n == seq_len())
+        return;
+    set.steps = (uint8_t)n;
+    if (ui.cursor >= n)
+        ui.cursor = (uint8_t)(n - 1);
+    int_text(n, t);
+    app_say("STEPS", t);
+    set_dirty = 1;
+    ui.redraw = 1;
+}
+static void smk_steps_to(int n)                /* the last step's pad, and 16 more each time; on the EUCLID screen its hits are laid again in them */
+{
     int was = ui.view == VIEW_EUCLID ? euc_now(EUC_STEPS) : seq_len();
     smk.seq_used = 1;
     if ((was - 1) % 16 + 1 != n)               /* another pad: in the sixteen the last step is in */
@@ -2745,13 +2760,7 @@ static void smk_steps_to(int n)                /* the last step's pad, and 16 mo
         euc_put(EUC_STEPS, n);
         return;
     }
-    set.steps = (uint8_t)n;
-    if (ui.cursor >= n)
-        ui.cursor = (uint8_t)(n - 1);
-    int_text(n, t);
-    app_say("STEPS", t);
-    set_dirty = 1;
-    ui.redraw = 1;
+    smk_len(n);
 }
 /* ------------------------------------------------------------ the pattern mode --- */
 /* KNOB BANK: the sixteen pads are the patterns (the presets) of a bank, OCT -/+ (and < >) the bank. A pad: that pattern at
@@ -3247,12 +3256,16 @@ static int smk_fader_knob(int page, int i)
     if (page < 16)
         return PAGE_KNOB[page][i];
     if (i == 1)
-        return page == 17 || page == 18 ? K_STEPS : K_EUC + EUC_STEPS;
+        return page == 17 || page == 18 ? K_LEN : K_EUC + EUC_STEPS;
     if (i == 2)
         return page == 16 ? K_EUC + EUC_ROTATE : K_CUR;
     if (page == 17)
         return K_SQ + (i ? SQ_SLIDE : SQ_DENSITY);
     return page == 18 ? K_NONE : i ? K_SQ + SQ_ACCENT : K_EUC + EUC_HITS;
+}
+static float smk_fader_value(int kn)           /* 0..1 */
+{
+    return kn >= K_EUC ? euc_norm(kn - K_EUC, euc_now(kn - K_EUC)) : kn == K_LEN ? euc_norm(EUC_STEPS, seq_len()) : knob_value(kn);
 }
 static void smk_cursor_to(float x)             /* F3: the step where the fader is (EUCLID's SEQ REC: among the hits) */
 {
@@ -3416,11 +3429,11 @@ static void smk_controls(void)
          * jump, both meet at the stops, and from there the value is the fader's place */
         x = (float)raw / 127.0f;
         xw = (float)was / 127.0f;
-        if (kn >= K_EUC) {                     /* (0 and the top a little before the stops) */
+        if (kn >= K_LEN) {                     /* (0 and the top a little before the stops) */
             x = fm_clampf((x - 0.03f) / 0.94f, 0.0f, 1.0f);
             xw = fm_clampf((xw - 0.03f) / 0.94f, 0.0f, 1.0f);
         }
-        v = kn >= K_EUC ? euc_norm(kn - K_EUC, euc_now(kn - K_EUC)) : knob_value(kn);
+        v = smk_fader_value(kn);
         if (smk.fader_new[i] || smk_absf(v - smk.fader_q[i]) > 0.004f)
             smk.fader_v[i] = v;                /* CHORD, a preset, a knob moved it since: from there */
         smk.fader_new[i] = 0;
@@ -3434,20 +3447,11 @@ static void smk_controls(void)
         smk.fader_v[i] = v = fm_clampf(v, 0.0f, 1.0f);
         if (kn >= K_EUC)
             euc_set(kn - K_EUC, v);
-        else {
-            int len0 = seq_len();
+        else if (kn == K_LEN)
+            smk_len(steps_by_fader(seq_len(), v));
+        else
             knob_set(kn, v);
-            if (page >= 16 && kn == K_STEPS && seq_len() != len0) {
-                char t[4];
-                if (ui.cursor >= seq_len())
-                    ui.cursor = (uint8_t)(seq_len() - 1);
-                int_text(seq_len(), t);
-                app_say("STEPS", t);
-                set_dirty = 1;
-                ui.redraw = 1;
-            }
-        }
-        smk.fader_q[i] = kn >= K_EUC ? euc_norm(kn - K_EUC, euc_now(kn - K_EUC)) : knob_value(kn);
+        smk.fader_q[i] = smk_fader_value(kn);
     }
     for (i = 0; i < NPADS; i++) {              /* the lights: the road's colours */
         int32_t st = smk.seq_hold ? i : base + i;
