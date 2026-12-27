@@ -173,12 +173,19 @@ static int8_t cur_preset = -1;                 /* the one loaded (or saved) last
  * saved as the menu closes). Each an index into its choices */
 #define OPT_MAGIC 0x4F505434u                  /* "OPT4": CUTOFF MIN added, the last fine tuning (OPT3 and OPT2 records move
                                                   over; older: the defaults) */
+#if PLAT_SMK37
+#undef OPT_MAGIC
+#define OPT4_MAGIC 0x4F505434u
+#define OPT_MAGIC 0x4F505435u                  /* "OPT5", the SMK-37's: SOUND MODEL after PATTERN LOADS, and SLIDE TIME's AUTO and
+                                                  23 MS (an OPT4 record is the same size: the magic tells them apart) */
+#endif
 #define OPT3_MAGIC 0x4F505433u                 /* "OPT3": KNOB CC OUT added, before CUTOFF MIN */
 #define OPT2_MAGIC 0x4F505432u                 /* "OPT2": CLK OFFSET added, before KNOB CC OUT */
 enum { OP_COLOR, OP_MIDI_IN, OP_MIDI_OUT, OP_SEQ_OUT, OP_CLOCK_OUT, OP_CLK_OFS, OP_KNOB_CC, OP_FINE,
        OP_FINE_END = OP_FINE + AT_NOPTS,
 #if PLAT_SMK37
        OP_PATT = OP_FINE_END,                  /* what a pattern changes: 0 the sequence alone, 1 the sound too */
+       OP_MODEL,                               /* the voice's sound model: 0 A, 1 B (at_model) */
        OP_N };
 #else
        OP_N = OP_FINE_END };
@@ -208,6 +215,7 @@ static void options_defaults(void)
 #if PLAT_SMK37
     opt.volume = 80;
     opt.v[OP_PATT] = 0;
+    opt.v[OP_MODEL] = 0;
 #endif
 }
 static int opt_count(int i)                    /* how many choices item i has */
@@ -216,6 +224,8 @@ static int opt_count(int i)                    /* how many choices item i has */
 #if PLAT_SMK37
     if (i == OP_PATT)
         return 2;
+    if (i == OP_MODEL)
+        return AT_NMODELS;
 #endif
     return i == OP_COLOR ? NTHEMES : i < OP_FINE ? N[i] : AT_OPT_N[i - OP_FINE];
 }
@@ -223,10 +233,23 @@ static void options_load(void)
 {
     int i, n = plat_store_load(OBJ_OPTIONS, &opt, sizeof opt), ok = n == (int)sizeof opt && opt.magic == OPT_MAGIC;
 #if PLAT_SMK37
-    if (n == (int)((4u + OP_FINE_END + 1u + 3u) & ~3u) && opt.magic == OPT_MAGIC) {   /* before PATTERN LOADS: VOLUME was in its place */
-        opt.volume = opt.v[OP_PATT];
-        opt.v[OP_PATT] = 0;
-        ok = 1;
+    if (n > 0 && opt.magic == OPT4_MAGIC) {
+        if (n == (int)((4u + OP_FINE_END + 1u + 3u) & ~3u)) {   /* before PATTERN LOADS: VOLUME was in its place */
+            opt.volume = opt.v[OP_PATT];
+            opt.v[OP_PATT] = 0;
+            ok = 1;
+        } else if (n == (int)((4u + OP_FINE_END + 2u + 3u) & ~3u)) {   /* before SOUND MODEL: VOLUME was in its place */
+            opt.volume = opt.v[OP_MODEL];
+            ok = 1;
+        }
+        if (ok) {                              /* SLIDE TIME was 60, 120, 220 MS: 120, the default, is AUTO (the same in A) */
+            static const uint8_t SLIDE[3] = {2, 0, 4};
+            uint8_t *s = &opt.v[OP_FINE + AT_OPT_SLIDE];
+            ok = *s < 3;
+            *s = ok ? SLIDE[*s] : 0;
+            opt.v[OP_MODEL] = 0;
+            opt.magic = OPT_MAGIC;
+        }
     }
 #endif
     if (n > 0 && opt.magic == OPT2_MAGIC) {    /* an OPT2 record: KNOB CC OUT goes in before the fine tuning, the rest stays */
@@ -2007,6 +2030,9 @@ void app_init(void)
     options_load();
     for (i = 0; i < AT_NOPTS; i++)
         at_option(&voice, i, opt.v[OP_FINE + i]);
+#if PLAT_SMK37
+    at_model(&voice, opt.v[OP_MODEL]);
+#endif
     store_load();
 #if PLAT_SMK37
     draft_boot();
@@ -2472,12 +2498,12 @@ static const char *const OPT_LABEL[OP_N] = {"COLOR", "MIDI IN CH", "MIDI OUT CH"
     "CLK OFFSET", "KNOB CC OUT", "PULSE WIDTH", "SQUARE DROOP", "SAW RESET", "SAW DROOP", "FILTER DRIVE", "SLIDE TIME", "AUTO LEGATO",
     "OTA SATURATION", "OUT SATURATION", "ANALOG DRIFT", "UNIT", "CUTOFF MIN",
 #if PLAT_SMK37
-    "PATTERN LOADS",
+    "PATTERN LOADS", "SOUND MODEL",
 #endif
 };
 static const char *const OPT_SECTION[OP_N] = {"DISPLAY", "MIDI", 0, 0, 0, 0, 0, "FINE TUNING", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 #if PLAT_SMK37
-    "PATTERNS",
+    "PATTERNS", "SOUND",
 #endif
 };
 static void opt_value_text(int i, char *t)
@@ -2485,13 +2511,26 @@ static void opt_value_text(int i, char *t)
     static const char *const FINE[AT_NOPTS][5] = {
         {"44 %", "47 %", "50 %", "53 %", "56 %"}, {"NONE", "8 HZ", "15 HZ", "30 HZ", "60 HZ"},
         {"1 US", "3 US", "8 US", "20 US"}, {"0.7 HZ", "3 HZ", "8 HZ", "15 HZ"}, {"0 DB", "+6 DB", "+12 DB"},
-        {"60 MS", "120 MS", "220 MS"}, {"OFF", "ON"}, {"NONE", "SOFT", "HARD"}, {"NONE", "SOFT", "HARD"},
+#if PLAT_SMK37
+        {"AUTO 120 MS", "23 MS", "60 MS", "120 MS", "220 MS"},
+#else
+        {"60 MS", "120 MS", "220 MS"},
+#endif
+        {"OFF", "ON"}, {"NONE", "SOFT", "HARD"}, {"NONE", "SOFT", "HARD"},
         {"NONE", "SUBTLE", "MARKED", "HEAVY"}, {"1", "2", "3", "4"}, {"314 HZ", "60 HZ", "30 HZ"}};
     int v = opt.v[i];
     t[0] = 0;
 #if PLAT_SMK37
     if (i == OP_PATT) {
         text_cat(t, v ? "ALL" : "SEQ ONLY");
+        return;
+    }
+    if (i == OP_MODEL) {
+        text_cat(t, v ? "B CIRCUIT" : "A CLASSIC");
+        return;
+    }
+    if (i == OP_FINE + AT_OPT_SLIDE && v == 0 && opt.v[OP_MODEL]) {
+        text_cat(t, "AUTO 23 MS");
         return;
     }
 #endif
@@ -2524,6 +2563,10 @@ static void opt_change(int i, int32_t e)       /* a step through item i's choice
         lcd_fill(0, 0, 240, 240, C_BLACK);
     } else if (i >= OP_FINE && i < OP_FINE_END)
         post(EV_OPTION, (uint32_t)(i - OP_FINE), (uint32_t)v);
+#if PLAT_SMK37
+    else if (i == OP_MODEL)
+        post(EV_OPTION, AT_OPT_MODEL, (uint32_t)v);
+#endif
 }
 static void opt_close(void)
 {
@@ -6862,6 +6905,12 @@ int app_expect(const char *what, int *got)
         *got = opt.v[ui.opt_cur];
     else if (!strcmp(what, "color"))
         *got = opt.v[OP_COLOR];
+#if PLAT_SMK37
+    else if (!strcmp(what, "model"))           /* the voice's sound model, and its slide's time constant (ms) */
+        *got = voice.model;
+    else if (!strcmp(what, "slidems"))
+        *got = (int)(-1000.0f / (voice.sr * fm_logf(voice.slew_coeff)) + 0.5f);
+#endif
     else if (!strcmp(what, "drift"))
         *got = voice.drift;
     else if (!strcmp(what, "saveslot"))

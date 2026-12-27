@@ -169,12 +169,14 @@ tap SEL
 wait 100
 expect preset 1
 expect cutmoved 1
-# en GLOBE, la última: ALL
+# en GLOBE, la penúltima: ALL
 tap GLO
 wait 50
 wheel mod 60
 wait 50
 wheel mod 0
+wait 50
+spin K6 -1
 wait 50
 expect optcur 19
 spin K1 1

@@ -27,6 +27,17 @@
 #define SAW_RESET_US 20.0f
 #define SAW_DROOP_HZ 15.0f
 #define SQUARE_SLEW_US 5.0f
+#ifdef AT_MODELS
+/* model B (see at_model): DW-303's component values */
+#define B_SLIDE_TAU_MS 23.0f
+#define B_SQUARE_DROOP_HZ 0.5f
+#define B_SAW_DROOP_HZ 0.7f
+#define B_VCA_HP_HZ 72.3f                      /* the filter's output into the VCA */
+#define B_TAP_HP_HZ 156.0f                     /* the RESONANCE pot's wiper into the VCA */
+#define B_REF 3.317f                           /* the accent network at rest, volts */
+#define B_OCT_PER_VOLT 1.188f
+#define B_LEVEL 1.24f                          /* as loud as A (three patterns, by rms) */
+#endif
 static const float CUT_DRIFT[4] = {0.0f, 0.015f, 0.045f, 0.10f};   /* the module's drift: none subtle marked heavy */
 static const float DAC_CENTS[4] = {0.0f, 1.5f, 5.0f, 12.0f};
 static const float DRIFT_CENTS[4] = {0.0f, 1.5f, 3.5f, 6.0f};
@@ -159,6 +170,13 @@ static void osc_coeffs(at_voice_t *v)
     float fc_saw = 1.0f / (FM_TWO_PI * v->saw_reset_us * 1e-6f), fc_sq = 1.0f / (FM_TWO_PI * SQUARE_SLEW_US * 1e-6f);
     v->a_lp_saw = 1.0f - fm_expf(-FM_TWO_PI * fm_minf(fc_saw, 0.45f * sr) / sr);
     v->a_lp_sq = 1.0f - fm_expf(-FM_TWO_PI * fm_minf(fc_sq, 0.45f * sr) / sr);
+#ifdef AT_MODELS
+    if (v->model) {                                /* B: the lows are lost after the filter */
+        v->a_hp_saw = fm_expf(-FM_TWO_PI * B_SAW_DROOP_HZ / sr);
+        v->a_hp_sq = fm_expf(-FM_TWO_PI * B_SQUARE_DROOP_HZ / sr);
+        return;
+    }
+#endif
     v->a_hp_saw = fm_expf(-FM_TWO_PI * v->saw_droop_hz / sr);
     v->a_hp_sq = fm_expf(-FM_TWO_PI * v->sq_droop_hz / sr);
 }
@@ -464,6 +482,10 @@ static float accent_amount(const at_voice_t *v) { return 0.5f * v->acc_fast + 0.
 static float effective_accent(const at_voice_t *v)   /* percent */
 {
     float base = 100.0f * v->param[AT_ACCENT];
+#ifdef AT_MODELS
+    if (v->model)                                  /* B: accents in a row add up in the network, not here */
+        return base;
+#endif
     return fm_minf(100.0f, base * (1.0f + ACCENT_DEPTH * accent_amount(v)));
 }
 static float decay_tau(float knob)                 /* the schematic's range: T 200 ms .. 2.5 s, as tau */
@@ -471,6 +493,59 @@ static float decay_tau(float knob)                 /* the schematic's range: T 2
     float lo = 200.0f / DECAY_T_OVER_TAU, hi = 2500.0f / DECAY_T_OVER_TAU;
     return lo * fm_powf(hi / lo, knob);
 }
+#ifdef AT_MODELS
+/* model B's accent network for a RESONANCE: the envelope through 47 k and half the pot into the wiper, 0.8 uF hanging from
+ * it through the other half, 102.2 k to the rest level. And the wiper of the pot's other gang into the VCA. */
+static void b_network(at_voice_t *v, float k)
+{
+    float ra = 47e3f + k * 50e3f, rb = (1.0f - k) * 50e3f, ld = 102.2e3f, rth = ra * ld / (ra + ld);
+    v->b.k = k;
+    v->b.off_f = ld / (rb + ld);
+    v->b.on_t = rth / ra;
+    v->b.on_r = rth / ld;
+    v->b.off_c = fm_expf(-1.0f / (v->sr * (rb + ld) * 0.8e-6f));
+    v->b.on_c = fm_expf(-1.0f / (v->sr * (rb + rth) * 0.8e-6f));
+    if (rb > 1.0f) {
+        float d = 1.0f / ra + 1.0f / ld + 1.0f / rb;
+        v->b.ws = 1.0f / (ra * d);
+        v->b.wr = 1.0f / (ld * d);
+        v->b.wc = 1.0f / (rb * d);
+    } else {                                       /* RESONANCE at the top: the wiper is the capacitor */
+        v->b.ws = v->b.wr = 0.0f;
+        v->b.wc = 1.0f;
+    }
+    v->b.tap = k * 220.0f / (95.0f + 50.0f * k * (1.0f - k));
+    v->b.norm = 1.0f / (1.0f + v->b.tap);
+}
+static inline float b_accent(at_voice_t *v, float env)   /* a sample of it: the sweep, octaves */
+{
+    float k = v->param[AT_ACCENT], w = v->accent_gain > 0.0f ? 9.9f * env * k : 0.0f, rr = 50e3f * k * (1.0f - k), src, wip;
+    if (w > 1.25f)                                 /* the ACCENT pot, loaded once the diode conducts */
+        w = (w * 72.45e3f + 1.25f * rr) / (72.45e3f + rr);
+    src = w - 0.6f;
+    if (src > B_REF + (v->b.cap - B_REF) * v->b.off_f) {
+        float t = src * v->b.on_t + B_REF * v->b.on_r;
+        v->b.cap = t + (v->b.cap - t) * v->b.on_c;
+        wip = src * v->b.ws + B_REF * v->b.wr + v->b.cap * v->b.wc;
+    } else {
+        v->b.cap = B_REF + (v->b.cap - B_REF) * v->b.off_c;
+        wip = B_REF + (v->b.cap - B_REF) * v->b.off_f;
+    }
+    return (wip - B_REF) * B_OCT_PER_VOLT;
+}
+static inline float b_vca_in(at_voice_t *v, float s)   /* the filter's output and the RESONANCE wiper, each through its capacitor */
+{
+    if (!v->b_warm) {                              /* just switched: from where the signal is, no thump */
+        v->b_warm = 1;
+        v->b.hp_x = v->b.hp_y = s;
+        v->b.tap_y = 0.0f;
+    }
+    v->b.hp_y = v->b.hp_c * (v->b.hp_y + s - v->b.hp_x);
+    v->b.tap_y = v->b.tap_c * (v->b.tap_y + s - v->b.hp_x);
+    v->b.hp_x = s;
+    return (v->b.hp_y + v->b.tap * v->b.tap_y) * v->b.norm;
+}
+#endif
 static void update_params(at_voice_t *v)           /* Atek303::updateParams, every 16 samples */
 {
     float cut_hz, x, e, dt, bend;
@@ -482,6 +557,10 @@ static void update_params(at_voice_t *v)           /* Atek303::updateParams, eve
     /* resonance: the module pre-warps the linear pot by the inverse of the filter's curve, so the
      * ATEK filter's 0..1 resonance is the knob itself */
     v->f_res = clampf(v->param[AT_RESONANCE], 0.0f, 1.0f);
+#ifdef AT_MODELS
+    if (v->model && v->f_res != v->b.k)
+        b_network(v, v->f_res);
+#endif
     x = v->param[AT_ENVMOD];
     v->env_mod = 100.0f * x * x * x;               /* the log pot VR5 */
     env_mod_scaler(v);
@@ -573,14 +652,45 @@ void at_init(at_voice_t *v, float sr)
     op_highpass(&v->hp2, 24.167f, sr);
     op_allpass(&v->allpass, 14.008f, sr);
     osc_coeffs(v);
+#ifdef AT_MODELS
+    v->b.k = -1.0f;
+    v->b.cap = B_REF;
+    v->b.hp_c = fm_expf(-FM_TWO_PI * B_VCA_HP_HZ / sr);
+    v->b.tap_c = fm_expf(-FM_TWO_PI * B_TAP_HP_HZ / sr);
+#endif
     update_params(v);
     v->div = 0;
 }
 
 /* the module's fine tuning (Atek303.cpp: its menu's tables) */
 const float AT_CUT_MIN_HZ[3] = {314.0f, 60.0f, 30.0f};
+#ifdef AT_MODELS                               /* SLIDE TIME: auto and 23 ms besides */
+const uint8_t AT_OPT_N[AT_NOPTS] = {5, 5, 4, 4, 3, 5, 2, 3, 3, 4, 4, 3};
+const uint8_t AT_OPT_DEFAULT[AT_NOPTS] = {0, 4, 3, 3, 1, 0, 1, 1, 1, 1, 0, 0};
+static void slide_coeff(at_voice_t *v)
+{
+    static const float TAU[5] = {SLIDE_TAU_MS, 23.0f, 60.0f, 120.0f, 220.0f};
+    float tau = v->slide_idx == 0 && v->model ? B_SLIDE_TAU_MS : TAU[v->slide_idx];
+    v->slew_coeff = fm_expf(-1.0f / (v->sr * 0.001f * tau));
+}
+void at_model(at_voice_t *v, int model)
+{
+    model = model == 1;
+    if (model == v->model)
+        return;
+    v->model = model;
+    v->b_warm = 0;
+    v->b.cap = B_REF;
+    v->b.k = -1.0f;
+    b_network(v, v->f_res);
+    v->hp2.x1 = v->hp2.y1 = 0.0f;
+    osc_coeffs(v);
+    slide_coeff(v);
+}
+#else
 const uint8_t AT_OPT_N[AT_NOPTS] = {5, 5, 4, 4, 3, 3, 2, 3, 3, 4, 4, 3};
 const uint8_t AT_OPT_DEFAULT[AT_NOPTS] = {0, 4, 3, 3, 1, 1, 1, 1, 1, 1, 0, 0};
+#endif
 void at_option(at_voice_t *v, int opt, int idx)
 {
     static const float PW[5] = {0.44f, 0.47f, 0.50f, 0.53f, 0.56f};
@@ -588,9 +698,17 @@ void at_option(at_voice_t *v, int opt, int idx)
     static const float SAW_RESET[4] = {1.0f, 3.0f, 8.0f, 20.0f};
     static const float SAW_DROOP[4] = {0.7f, 3.0f, 8.0f, 15.0f};
     static const float DRIVE[3] = {1.0f, 2.0f, 4.0f};
+#ifndef AT_MODELS
     static const float SLIDE_TAU[3] = {60.0f, 120.0f, 220.0f};
+#endif
     static const float OTA[3] = {0.0f, 0.6f, 0.3f};
     static const float SATS[3] = {0.0f, 7.0f, 4.5f};
+#ifdef AT_MODELS
+    if (opt == AT_OPT_MODEL) {
+        at_model(v, idx);
+        return;
+    }
+#endif
     if (opt < 0 || opt >= AT_NOPTS)
         return;
     if (idx < 0 || idx >= AT_OPT_N[opt])
@@ -601,7 +719,11 @@ void at_option(at_voice_t *v, int opt, int idx)
     case AT_OPT_SAW_RESET: v->saw_reset_us = SAW_RESET[idx]; osc_coeffs(v); break;
     case AT_OPT_SAW_DROOP: v->saw_droop_hz = SAW_DROOP[idx]; osc_coeffs(v); break;
     case AT_OPT_DRIVE: v->f_drive = DRIVE[idx]; break;
+#ifdef AT_MODELS
+    case AT_OPT_SLIDE: v->slide_idx = idx; slide_coeff(v); break;
+#else
     case AT_OPT_SLIDE: v->slew_coeff = fm_expf(-1.0f / (v->sr * 0.001f * SLIDE_TAU[idx])); break;
+#endif
     case AT_OPT_LEGATO: v->auto_legato = idx; break;
     case AT_OPT_OTA: v->ota = OTA[idx]; break;
     case AT_OPT_SAT: v->sat = SATS[idx]; break;
@@ -683,6 +805,10 @@ void at_render(at_voice_t *v, float *out, uint32_t n)
         v->rc2_y = tmp2 + v->rc2_coeff * (v->rc2_y - tmp2);
         tmp1 = v->env_scaler * (main_out - v->env_offset);
         tmp2 = v->accent_gain * v->rc2_y;
+#ifdef AT_MODELS
+        if (v->model)
+            tmp2 = b_accent(v, main_out);
+#endif
         filt_coeffs(v, v->cutoff * fm_exp2f(tmp1 + tmp2));
         /* the amplitude */
         amp_out = amp_sample(v);
@@ -697,8 +823,15 @@ void at_render(at_voice_t *v, float *out, uint32_t n)
             s = aa_run(v->aa, s);
         }
         s = op_run(&v->allpass, s);
+#ifdef AT_MODELS
+        if (v->model)
+            s = b_vca_in(v, bq_rosic(&v->notch, s));
+        else
+#endif
+        {
         s = op_run(&v->hp2, s);
         s = bq_rosic(&v->notch, s);
+        }
         if (v->ota > 0.0f)
             s = v->ota * fm_tanhf(s / v->ota);
         s *= amp_out * v->amp_scaler;
@@ -706,6 +839,10 @@ void at_render(at_voice_t *v, float *out, uint32_t n)
         s *= OUTPUT_LEVEL;
         if (v->sat > 0.0f)
             s = v->sat * fm_tanhf(s / v->sat);
+#ifdef AT_MODELS
+        if (v->model)
+            s *= B_LEVEL;
+#endif
         out[i] = clampf(s, -12.0f, 12.0f) * (1.0f / OUTPUT_LEVEL);
     }
 }

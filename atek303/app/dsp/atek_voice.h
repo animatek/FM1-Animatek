@@ -30,6 +30,9 @@
  * posts to it from the main loop through its own queue). */
 #pragma once
 #include <stdint.h>
+#if PLAT_SMK37 && !defined AT_MODELS
+#define AT_MODELS 1                   /* the SMK-37 has a second sound model (at_model); the FM-1's build is not touched */
+#endif
 
 /* the seven controls of the 303, 0..1 each. WAVE picks from the oscillator list (AT_OSC_NAME): 0 is SAW, 1 is SQUARE
  * and the combinations of the extra layer lie between, at k / (AT_NOSC - 1) */
@@ -91,6 +94,13 @@ typedef struct {
     float acc_fast_c, acc_slow_c;
     uint32_t rng;
     uint32_t div;                     /* the module updates its parameters every 16 samples */
+#ifdef AT_MODELS
+    int model, slide_idx, b_warm;     /* the sound model, 0 A or 1 B; AT_OPT_SLIDE's choice; B's output filters primed */
+    struct {                          /* model B: the accent's network (its capacitor's volts, by RESONANCE) and the VCA's input */
+        float k, cap, on_c, off_c, on_t, on_r, ws, wr, wc, off_f, tap, norm;
+        float hp_x, hp_y, hp_c, tap_y, tap_c;
+    } b;
+#endif
 } at_voice_t;
 
 void at_init(at_voice_t *v, float sr);
@@ -108,7 +118,7 @@ enum {
     AT_OPT_SAW_RESET,   /* saw reset corner: 1 3 8 20 us  [3] */
     AT_OPT_SAW_DROOP,   /* saw droop: 0.7 3 8 15 Hz  [3] */
     AT_OPT_DRIVE,       /* filter drive: 0 +6 +12 dB  [1] */
-    AT_OPT_SLIDE,       /* slide tau: 60 120 220 ms  [1] */
+    AT_OPT_SLIDE,       /* slide tau: 60 120 220 ms  [1]; AT_MODELS: auto (120 ms in A, 23 in B) 23 60 120 220  [0] */
     AT_OPT_LEGATO,      /* auto-legato: off on  [1] */
     AT_OPT_OTA,         /* OTA saturation: none soft hard  [1] */
     AT_OPT_SAT,         /* output saturation: none soft hard  [1] */
@@ -122,6 +132,16 @@ extern const uint8_t AT_OPT_N[AT_NOPTS];      /* how many choices each */
 extern const uint8_t AT_OPT_DEFAULT[AT_NOPTS];
 extern const float AT_CUT_MIN_HZ[3];           /* AT_OPT_CUT_MIN's choices, Hz */
 void at_option(at_voice_t *v, int opt, int idx);   /* between blocks */
+#ifdef AT_MODELS
+/* The sound model, between blocks: 0 A, the voice as always; 1 B, nearer the 303's circuit, with four changes taken from
+ * the component values of DW-303 (David Whiting, DJW Audio, GPL-3.0): a 23 ms slide (AT_OPT_SLIDE auto), the accent's
+ * sweep through the RESONANCE pot's second gang (dry and short with it down, slower and adding up with it up), a little of
+ * the resonance straight to the VCA, and the loss of lows after the filter, not in the oscillator (SQUARE DROOP and SAW
+ * DROOP do nothing in B). */
+#define AT_OPT_MODEL AT_NOPTS          /* at_option takes it too */
+#define AT_NMODELS 2
+void at_model(at_voice_t *v, int model);
+#endif
 void at_set(at_voice_t *v, int param, float value);   /* 0..1 */
 
 /* the gate, the note (MIDI), accent and slide, as the module's GATE, V/OCT, ACC and SLIDE inputs:

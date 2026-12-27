@@ -8,11 +8,11 @@ expect optcur 0
 # la posición de la rueda es la de la lista: arriba la primera, abajo la última
 wheel mod 59
 wait 50
-expect optcur 9
+expect optcur 10
 expect voicecut 8
 wheel mod 0
 wait 50
-expect optcur 19
+expect optcur 20
 wheel mod 127
 wait 50
 expect optcur 0

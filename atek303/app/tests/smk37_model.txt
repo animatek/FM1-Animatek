@@ -1,0 +1,125 @@
+# OPTIONS > SOUND MODEL y SLIDE TIME (placa smk37): A de fábrica, B con el slide corto, y el slide aparte
+wait 1700
+expect model 0
+expect slidems 120
+expect unsaved 0
+tap PLAY
+wait 300
+tap GLO
+wait 50
+# la rueda abajo: la última, SOUND MODEL
+wheel mod 60
+wait 50
+wheel mod 0
+wait 50
+expect optcur 20
+expect optval 0
+shot smk37_model_a.png
+# B, sonando: el slide AUTO pasa a 23 ms
+spin K1 1
+wait 100
+expect optval 1
+expect model 1
+expect slidems 23
+shot smk37_model_b.png
+# no pasa de B
+spin K1 1
+wait 50
+expect optval 1
+# SLIDE TIME (12): AUTO, y a mano 23, 60, 120 y 220 ms, con B
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+spin K6 -1
+wait 50
+expect optcur 12
+expect optval 0
+shot smk37_model_slide.png
+spin K1 1
+wait 50
+expect slidems 23
+spin K1 1
+wait 50
+expect slidems 60
+spin K1 1
+wait 50
+expect slidems 120
+expect model 1
+spin K1 1
+wait 50
+expect optval 4
+expect slidems 220
+# vuelta a A con el slide a mano: se queda
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 50
+spin K1 -1
+wait 50
+expect model 0
+expect slidems 220
+# B otra vez y el slide de 60; HOME guarda
+spin K1 1
+wait 50
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+spin K6 -1
+wait 50
+spin K1 -1
+wait 30
+spin K1 -1
+wait 50
+expect slidems 60
+tap HOME
+wait 200
+expect opts 0
+# las opciones no son del preset: nada sin guardar, y cargar otro no las cambia
+expect unsaved 0
+tap SEL
+wait 50
+spin K6 1
+wait 1000
+tap HOME
+wait 100
+expect model 1
+expect slidems 60
+# sobreviven a un reinicio
+reboot
+wait 1700
+expect model 1
+expect slidems 60
