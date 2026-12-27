@@ -229,6 +229,10 @@ en el orden que pidió Javier: 5 DELAY, 6 CHORUS, 7 DRIVE, 8 REVERB (el sonido s
 el botón FX salta a ellas. Todos salen apagados (MIX a 0). Probados solos en el ordenador
 (`tests/fx_render.c`): estables al máximo, sin NaN, y la reverb decae siempre (DECAY topa en 0,9).
 Memoria: 326 de 344 KB de la zona de buffers (delay de 0,6 s por lado en 16 bits, reverb en float).
+
+En el **SMK-37** la reverb es otra: la **ROOM de Fune**, de Leo Kuroshita (`app/dsp/room.c`, MPL-2.0; los cambios, en su
+cabecera). Estéreo, en 16 bits y 17 KB en vez de 142. Los mandos son DECAY (0,2 a 4 s), DAMP, SIZE y MIX; SIZE ocupa el sitio
+de PRE-DELAY, así que los presets cargan igual.
 CPU en el emulador con todo puesto: alrededor del 60 % de un núcleo sonando (la voz sola, ~42 %).
 
 **Editor de pasos** (botón EDIT): un piano roll de una octava con las filas UP, DOWN, GATE, ACC y

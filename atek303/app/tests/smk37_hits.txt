@@ -1,0 +1,121 @@
+# ATEK303 en el SMK-37: en EUCLID, HITS y STEPS llevan con cada golpe su acento, su slide y sus locks y no inventan acentos;
+# la nota es del paso, y vuelve con él;
+# un pad + CHORD / NOTE REPEAT le pone el acento / el slide
+#   app/build/host/atek303-smk37_host app/tests/smk37_hits.txt app/build/host
+wait 1700
+tap SEQ
+wait 100
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 100
+fader 2 127
+wait 50
+fader 2 0
+wait 50
+fader 0 127
+wait 50
+fader 0 0
+wait 50
+fader 0 64
+wait 100
+expect hits 8
+# golpes nuevos: sin acentos ni slides que nadie ha puesto
+expect naccents 0
+expect nslides 0
+# el tercero (paso 5): acento, slide, nota y lock
+pad 4 down 90
+wait 50
+tapkey37 7
+wait 50
+tap ENV
+wait 50
+tap LFO
+wait 50
+spin K1 -100
+wait 50
+pad 4 up
+wait 600
+expect hits 8
+expect acc4 1
+expect sld4 1
+expect semi4 7
+expect lockcut4 0
+expect naccents 1
+# 4 golpes: sigue siendo el tercero, ahora en el paso 9; la nota, en el suyo
+fader 0 32
+wait 100
+expect hits 4
+expect semi4 7
+expect acc8 1
+expect sld8 1
+expect lockcut8 0
+expect naccents 1
+expect nslides 1
+# 2: espera; y vuelve
+fader 0 16
+wait 100
+expect hits 2
+expect naccents 0
+fader 0 0
+wait 100
+expect hits 0
+fader 0 64
+wait 100
+expect hits 8
+expect acc4 1
+expect sld4 1
+expect semi4 7
+expect lockcut4 0
+expect naccents 1
+expect nslides 1
+fader 0 127
+wait 100
+expect hits 16
+expect acc2 1
+expect semi4 7
+expect naccents 1
+expect nslides 1
+fader 0 64
+wait 1200
+# los pasos: 32, y vuelta
+press SEQ
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 32
+expect hits 8
+expect acc8 1
+expect lockcut8 0
+expect semi4 7
+press SEQ
+wait 50
+pad 15 down 90
+wait 50
+pad 15 up
+wait 50
+release SEQ
+wait 100
+expect stepsn 48
+expect hits 8
+expect acc12 1
+expect lockcut12 0
+# el mismo pad + CHORD: el acento, fuera; NOTE REPEAT: el slide
+pad 12 down 90
+wait 50
+tap ENV
+wait 50
+expect acc12 0
+tap LFO
+wait 50
+expect sld12 0
+pad 12 up
+wait 600
+expect hits 8
+expect gate12 1

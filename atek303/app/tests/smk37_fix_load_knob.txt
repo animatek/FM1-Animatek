@@ -1,0 +1,21 @@
+# ATEK303 en el SMK-37: DENSITY y otro patron enseguida: el nuevo queda como estaba
+#   app/build/host/atek303-smk37_host app/tests/smk37_fix_load_knob.txt app/build/host
+wait 1700
+press KBANK
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+release KBANK
+wait 300
+spin K6 -5
+wait 10
+tap KBANK
+wait 10
+pad 1 down 90
+wait 30
+pad 1 up
+wait 400
+expect preset 1
+expect unsaved 0

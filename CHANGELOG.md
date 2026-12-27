@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-27
+
+- **ATEK303 en el SMK-37: la reverb es la ROOM de Fune (rama `atek303-smk37`; instalado y probado en el teclado el 27/12)**. `dsp/room.c`, de Leo Kuroshita (MPL-2.0, commit `b8e8187`), en vez de la placa de Dattorro: 17 KB de buffers en vez de 142; quedan 131 KB libres en esa zona, antes 9. Mandos: DECAY, DAMP, SIZE (donde estaba PRE-DELAY) y MIX, unos 4 dB más fuerte que antes al mismo valor. Los presets cargan igual. Suena bit a bit como la original, salvo que los tiempos van a muestras enteras. El FM-1 no cambia: binario idéntico. Prueba nueva `smk37_room`; 24 del SMK-37 y 14 del FM-1 en el simulador.
+- **ATEK303 en el SMK-37: los acentos y los slides viajan con los golpes de EUCLID, pad + CHORD es el acento, y ocho arreglos (rama `atek303-smk37`; instalado y probado en el teclado el 27/12)**. Al cambiar HITS o STEPS, el acento, el slide y los step locks siguen a su golpe y vuelven con él; un golpe nuevo entra sin acento ni slide. La nota sigue siendo del paso, y vuelve con él. Pad mantenido + CHORD: acento; + NOTE REPEAT: slide. Arreglos: un mando recién girado ya no cambia el patrón siguiente ni rellena uno recién limpiado; SEQ REC y EDIT cuentan la transposición también en parado; el último Do entra una octava más abajo también en EDIT (daba Si); un patrón que entra con un pad pulsado no pierde ese paso; mover GATE ya no hace que ACCENTS rehaga los golpes; SEQ REC graba en un aro vacío tras mover STEPS; si la flash rechaza un guardado, el patrón sigue «sin guardar». Nueve pruebas nuevas (`smk37_hits`, `smk37_fix_*`), que fallan con el código anterior; pasan todas, también las del FM-1.
+
 ## 2026-12-26
 
 - **ATEK303 en el SMK-37: F2 solo recorre 16 pasos (rama `atek303-smk37`; 26/12)**. Mueve el último paso dentro de su bloque de 16, en SEQ, el editor, SEQ REC y EUCLID; a más pasos, hasta 64, se llega solo con SEQ y los pads. Instalado y probado en el teclado el 26/12.

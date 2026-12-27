@@ -1,9 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 Javier (Animatek)
  *
- * ATEK303's effects: drive, chorus / flanger, ping-pong delay, plate reverb. See fx.h. */
+ * ATEK303's effects: drive, chorus / flanger, ping-pong delay, reverb (a plate; on the SMK-37 Fune's ROOM, room.c). See fx.h. */
 #include "fx.h"
 #include "fastmath.h"
+#if PLAT_SMK37 && !defined FX_ROOM
+#define FX_ROOM 1
+#endif
+#ifdef FX_ROOM
+#include "room.h"
+#endif
 
 #if defined PLAT_HOST || defined FX_HOST
 #define FX_POOL
@@ -128,6 +134,49 @@ float fx_delay_seconds(void)
 }
 
 /* ------------------------------------------------------------------- reverb --- */
+#ifdef FX_ROOM
+/* Fune's ROOM (room.c, MPL-2.0): integers, 17 KB of the pool where the plate takes 142. The four values are the plate's
+ * own (what a preset holds stays good): DECAY 0.2 .. 4 s, DAMP, SIZE in PRE's place, MIX. SIZE's range starts at a
+ * middling room: the smallest ones ring like a pipe under a 303 */
+#define RM_UNIT 24000.0f                       /* 1.0 in its integers: what goes in may pass 2.0 */
+#define RM_GAIN 0.77f                          /* MIX's scale: at the plate's MIX, about 4 dB over the plate */
+#define RM_CHUNK 32u
+static float rm_set[3];                        /* DECAY, DAMP, SIZE as the room has them */
+static inline int32_t rm_q15(float v) { return (int32_t)(clampf(v, 0.0f, 1.0f) * 32767.0f); }
+static void reverb_params(int all)             /* (divides: a value that moved, once a block) */
+{
+    if (all || rm_set[0] != par[FX_REV_DECAY])
+        room_set(ROOM_DECAY, rm_q15(rm_set[0] = par[FX_REV_DECAY]));
+    if (all || rm_set[1] != par[FX_REV_DAMP])
+        room_set(ROOM_TONE, rm_q15(1.0f - (rm_set[1] = par[FX_REV_DAMP])));
+    if (all || rm_set[2] != par[FX_REV_PRE])
+        room_set(ROOM_SIZE, rm_q15(0.5f + 0.5f * (rm_set[2] = par[FX_REV_PRE])));
+}
+static void reverb_init(void)
+{
+    room_init();
+    reverb_params(1);
+}
+static void reverb_run(float *l, float *r, uint32_t n, float mix)   /* the last of the chain: over the whole block */
+{
+    int32_t x[RM_CHUNK], yl[RM_CHUNK], yr[RM_CHUNK];
+    float g = mix * RM_GAIN / RM_UNIT;
+    reverb_params(0);
+    while (n) {
+        uint32_t i, c = n < RM_CHUNK ? n : RM_CHUNK;
+        for (i = 0; i < c; i++)
+            x[i] = (int32_t)clampf(0.5f * RM_UNIT * (l[i] + r[i]), -65535.0f, 65535.0f);
+        room_process(x, yl, yr, c);
+        for (i = 0; i < c; i++) {
+            l[i] += g * (float)yl[i];
+            r[i] += g * (float)yr[i];
+        }
+        l += c;
+        r += c;
+        n -= c;
+    }
+}
+#else
 /* Dattorro's plate, his lengths (at 29761 Hz) scaled to 44.1 kHz */
 #define RS(n) ((uint32_t)((float)(n) * 1.48181f + 0.5f))
 enum { R_PRE, R_IN1, R_IN2, R_IN3, R_IN4, R_AP1L, R_D1L, R_AP2L, R_D2L, R_AP1R, R_D1R, R_AP2R, R_D2R, R_NLINES };
@@ -199,6 +248,8 @@ static void reverb_init(void)
     rv_ok = off <= RV_N;                      /* (never false with these lengths: a guard for edits) */
 }
 
+#endif                                         /* FX_ROOM */
+
 /* -------------------------------------------------------------------- API --- */
 void fx_init(float rate)
 {
@@ -220,7 +271,9 @@ void fx_init(float rate)
     reverb_init();
     dr.x1 = 0.0f;
     dl.len = fx_delay_seconds() * sr;
+#ifndef FX_ROOM
     rv.bw = 0.9995f;
+#endif
 }
 
 void fx_set(int p, float v)
@@ -246,9 +299,11 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
     float base = mtype ? 0.0006f * sr : 0.007f * sr;
     float depth = (mtype ? 0.004f : 0.004f) * sr * par[FX_MOD_DEPTH];
     float mfb = mtype ? 0.6f : 0.0f;
+#ifndef FX_ROOM
     float decay = 0.25f + 0.65f * par[FX_REV_DECAY];         /* up to 0.9: long, never endless */
     float damp = onepole_c(1500.0f * fm_exp2f(3.5f * (1.0f - par[FX_REV_DAMP])));   /* 1.5 .. 17 kHz */
     uint32_t pre = (uint32_t)(par[FX_REV_PRE] * (float)(PRE_MAX - 1u));
+#endif
     dr.gain_s = 1.0f + (dtype == 3 ? 120.0f : dtype == 2 ? 60.0f : 12.0f) * par[FX_DRIVE] * par[FX_DRIVE];
     dr.tone_c = onepole_c(700.0f * fm_exp2f(4.1f * par[FX_TONE]));
     dr.pre_c = onepole_c(300.0f);
@@ -293,6 +348,7 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
             l += dmix * a;
             r += dmix * b;
         }
+#ifndef FX_ROOM
         /* REVERB */
         if (rmix > 0.0f && rv_ok) {
             float t, xl, xr, ex, yl = 0.0f, yr = 0.0f;
@@ -334,7 +390,12 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
             l += rmix * 0.5f * yl;
             r += rmix * 0.5f * yr;
         }
+#endif
         outl[i] = l;
         outr[i] = r;
     }
+#ifdef FX_ROOM
+    if (rmix > 0.0f)
+        reverb_run(outl, outr, n, rmix);
+#endif
 }

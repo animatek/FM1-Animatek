@@ -1,0 +1,25 @@
+# ATEK303 en el SMK-37: SEQ REC en un aro vacio tras mover STEPS
+#   app/build/host/atek303-smk37_host app/tests/smk37_fix_rec_steps.txt app/build/host
+wait 1700
+tap SEQ
+wait 50
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 300
+tap REC
+wait 40
+fader 1 127
+wait 50
+fader 1 64
+wait 400
+expect hits 0
+tapkey37 5
+wait 100
+tapkey37 7
+wait 100
+expect hits 2
+expect semi0 5
+expect semi1 7

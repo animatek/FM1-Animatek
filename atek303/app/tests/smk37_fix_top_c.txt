@@ -1,0 +1,20 @@
+# ATEK303 en el SMK-37: el ultimo Do: la misma nota, mas abajo, en SEQ REC y en EDIT
+#   app/build/host/atek303-smk37_host app/tests/smk37_fix_top_c.txt app/build/host
+wait 1700
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 300
+tap REC
+tapkey37 36
+wait 100
+tap REC
+wait 50
+expect semi0 24
+tap EDIT
+wait 50
+tapkey37 36
+wait 100
+expect semi1 24

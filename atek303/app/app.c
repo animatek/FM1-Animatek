@@ -36,7 +36,7 @@
  *                     6 CHORUS  TYPE (CHORUS, FLANGER), RATE, DEPTH, MIX
  *                     7 DRIVE   TYPE (OFF, OVERDRIVE, RAT, FUZZ), DRIVE, TONE, LEVEL
  *                     (the pages' order; the sound goes drive -> chorus -> delay -> reverb)
- *                     8 REVERB  DECAY, DAMP, PRE-DELAY, MIX (Dattorro's plate)
+ *                     8 REVERB  DECAY, DAMP, PRE-DELAY, MIX (Dattorro's plate; the SMK-37: SIZE for PRE-DELAY, Fune's ROOM)
  *   FX              jumps to the effect pages (again: the next one)
  *   SAVE            the SAVE screen: a PRESET is everything (pattern, voice, effects, tempo, scale, root).
  *                   It opens on the preset loaded (the list's cursor, or the first empty slot); PRESETS picks
@@ -302,7 +302,7 @@ static at_voice_t voice;
 
 /* ---------------------------------------------- main loop -> render queue --- */
 enum { EV_NOTE_ON, EV_NOTE_OFF, EV_PARAM, EV_PANIC, EV_PLAY, EV_GENERATE, EV_MUTATE, EV_UNDO, EV_REGROW,
-       EV_ROOT, EV_FX, EV_EDIT, EV_LOAD, EV_APPLY, EV_OPTION, EV_LOCK, EV_CHORD, EV_EUCLID, EV_CHAIN, EV_CLEAR, EV_SAVED, EV_DROP };
+       EV_ROOT, EV_FX, EV_EDIT, EV_LOAD, EV_APPLY, EV_OPTION, EV_LOCK, EV_CHORD, EV_EUCLID, EV_CHAIN, EV_CLEAR, EV_SAVED, EV_DROP, EV_UNSAVED };
 /* the editor's operations (EV_EDIT: a = step, b = op | value << 8). ED_SETGATE and ED_SETART set a step as given (the
  * web editor's STEP_SET); ED_KEEP on op: the same edit as the one before it, so UNDO goes back past both */
 enum { ED_NOTE, ED_GATE, ED_ACC, ED_SLIDE, ED_OCT, ED_SEMI, ED_ARTIC, ED_SETGATE, ED_SETART,
@@ -401,10 +401,12 @@ static volatile uint32_t midi_count;
 #define LOCK_CLEAR 0x3Fu                       /* EV_LOCK's param: every lock of the step goes */
 #define LOCK_ALL 0xFFu                         /* EV_LOCK's step: that param's lock goes from every step */
 #define LOCK_KEEP 0x40u                        /* the same edit as the one before (as ED_KEEP) */
-enum { HAND_NOTE = 1, HAND_ACC = 2, HAND_SLIDE = 4 };
+enum { HAND_NOTE = 1, HAND_ACC = 2, HAND_SLIDE = 4,
+       WAIT_ACC = 8, WAIT_SLIDE = 16, WAIT_HAND = 32 };   /* what waits on a rest: a hit's accent and slide, the step's note by hand */
 typedef struct {
     uint8_t hand[ACID_MAX_STEPS];
     uint8_t lock[ACID_MAX_STEPS][AT_NPARAMS];
+    uint8_t wait[ACID_MAX_STEPS];              /* the note of a step EUCLID made a rest, semitones + 25 (0: none), for when it has one again */
     uint8_t scale;                             /* (in the undo copy: the scale its pattern was in, */
     uint8_t blank, rot, len;                   /* SET_BLANK, EUCLID's rotation, and STEPS if the change moved them) */
 } smk_steps_t;
@@ -420,7 +422,7 @@ static void steps_clear(void)
 {
     int i, k;
     for (i = 0; i < ACID_MAX_STEPS; i++) {
-        steps.hand[i] = 0;
+        steps.hand[i] = steps.wait[i] = 0;
         for (k = 0; k < AT_NPARAMS; k++)
             steps.lock[i][k] = LOCK_NONE;
     }
@@ -628,6 +630,8 @@ static void smk_regrow(int what)
     steps_mark();
     for (st = 0; st < ACID_MAX_STEPS; st++) {
         int hand = steps.hand[st];
+        if (what & 1)
+            steps.wait[st] = 0;                /* (other steps: no hit to come back to) */
         if ((what & 1) && !(hand & HAND_NOTE)) {
             g.gate[st] = tune.gate[st];
             g.tie[st] = tune.tie[st];
@@ -649,8 +653,8 @@ static void smk_regrow(int what)
         set.mutation_counter = 0;
     seq_from_grid(&g);
 }
-/* EUCLID's three (EV_EUCLID): HITS and STEPS lay the loop's gates again, a step that had a note keeping it; ROTATE turns
- * the loop as it is, notes, accents, slides, locks and all */
+/* EUCLID's three (EV_EUCLID): HITS and STEPS lay the loop's gates again and deal the same hits to them, each with its
+ * note, accent, slide and locks (euc_deal); ROTATE turns the loop as it is */
 enum { EUC_HITS, EUC_STEPS, EUC_ROTATE };
 static void euc_lay(acid_grid_t *g, int k, int n)
 {
@@ -664,10 +668,9 @@ static void euc_lay(acid_grid_t *g, int k, int n)
             g->tie[st] = 0;
             g->deg[st] = tune.deg[st];
             g->oct[st] = tune.oct[st];
-            g->accent[st] = tune.accent[st];
+            g->accent[st] = tune.accent[st];   /* (CHORD's; HITS and STEPS put their own: euc_deal) */
             g->slide[st] = tune.slide[st];
         }
-        steps.hand[st] = 0;
     }
 }
 static void seq_clear(int keep)                /* SEQ + RESET: every step a rest, its note, lock and marks gone; the length stays */
@@ -700,12 +703,59 @@ static void euc_order(const acid_grid_t *g, int n, uint8_t *o)
             if ((st < n && g->gate[st] && !g->tie[st]) == !pass)
                 o[k++] = (uint8_t)st;
 }
+static int degree_of(int semi, int *d, int *o);
+/* the hits of g, as they are in n0 steps, dealt to k hits in n: a hit keeps its place in the order, and with it its accent,
+ * slide, locks and what the hand set of them. Those with no hit left wait on the rests, and come back in the same order; a
+ * hit that never was has no accent and no slide (ACCENTS and SLIDES, or the hand, put them). The notes are the steps':
+ * a step that goes on keeps its note, one that comes back has the one it had, a new one the seed's */
+static void euc_deal(acid_grid_t *g, int k, int n0, int n)
+{
+    static struct { uint8_t hit, hand, acc, slide, lock[AT_NPARAMS]; } h[ACID_MAX_STEPS];
+    static uint8_t from[ACID_MAX_STEPS], to[ACID_MAX_STEPS];
+    static acid_grid_t was;
+    int i, j, d, o;
+    was = *g;
+    euc_order(g, n0, from);
+    for (i = 0; i < ACID_MAX_STEPS; i++) {
+        int st = from[i], hand = steps.hand[st], hit = g->gate[st] && !g->tie[st];
+        /* (past the loop's end: the generator's accents are not hits' of this ring; the hand's are) */
+        h[i].acc = hit ? g->accent[st] && (st < n0 || (hand & HAND_ACC)) : (hand & WAIT_ACC) != 0;
+        h[i].slide = hit ? g->slide[st] && (st < n0 || (hand & HAND_SLIDE)) : (hand & WAIT_SLIDE) != 0;
+        h[i].hand = (uint8_t)(hand & (HAND_ACC | HAND_SLIDE));
+        for (j = 0; j < AT_NPARAMS; j++)
+            h[i].lock[j] = steps.lock[st][j];
+    }
+    euc_lay(g, k, n);
+    euc_order(g, n, to);
+    for (i = 0; i < ACID_MAX_STEPS; i++) {
+        int st = to[i], hit = was.gate[st] && !was.tie[st], own = steps.hand[st];
+        for (j = 0; j < AT_NPARAMS; j++)
+            steps.lock[st][j] = h[i].lock[j];
+        if (i < k) {
+            g->accent[st] = h[i].acc;
+            g->slide[st] = h[i].slide;
+            steps.hand[st] = (uint8_t)(h[i].hand | (hit ? own & HAND_NOTE : own & WAIT_HAND ? HAND_NOTE : 0));
+            if (!hit && steps.wait[st] && degree_of((int)steps.wait[st] - 25, &d, &o)) {
+                g->deg[st] = (int8_t)d;        /* (not in the scale there is now: the seed's) */
+                g->oct[st] = (int8_t)o;
+            }
+            steps.wait[st] = 0;
+        } else if (st >= n && st >= n0 && from[i] == st && was.gate[st])
+            ;                                  /* past the loop, before and after: the pattern's own, as it was */
+        else {
+            if (hit)
+                steps.wait[st] = (uint8_t)(acid_semi_of(was.deg[st], was.oct[st], set.scale) + 25);
+            g->gate[st] = g->tie[st] = g->accent[st] = g->slide[st] = 0;
+            steps.hand[st] = (uint8_t)(h[i].hand | ((hit ? own & HAND_NOTE : own & WAIT_HAND) ? WAIT_HAND : 0)
+                                       | (h[i].acc ? WAIT_ACC : 0) | (h[i].slide ? WAIT_SLIDE : 0));
+        }
+    }
+}
 static void euc_op(int op, int v)
 {
     static uint32_t last;
     static acid_grid_t g, was;
     static smk_steps_t sw;
-    static uint8_t from[ACID_MAX_STEPS], to[ACID_MAX_STEPS];
     int st, k, n = seq_top(), n0 = n, c = euc_count();
     if (!sq.has_undo || !last || (int32_t)(sq.now - last) > (int32_t)SR) {   /* a fader's whole sweep is one change for REC */
         sq.undo = set.pattern;
@@ -729,6 +779,7 @@ static void euc_op(int op, int v)
             g.deg[to] = was.deg[st];
             g.oct[to] = was.oct[st];
             steps.hand[to] = sw.hand[st];
+            steps.wait[to] = sw.wait[st];
             for (k = 0; k < AT_NPARAMS; k++)
                 steps.lock[to][k] = sw.lock[st][k];
         }
@@ -745,13 +796,7 @@ static void euc_op(int op, int v)
             set.steps = (uint8_t)n;
             euc_rot = (uint8_t)(euc_rot % n);
         }
-        euc_order(&g, n0, from);
-        euc_lay(&g, euc_k < n ? euc_k : n, n);
-        euc_order(&g, n, to);
-        sw = steps;
-        for (st = 0; st < ACID_MAX_STEPS; st++)
-            for (k = 0; k < AT_NPARAMS; k++)
-                steps.lock[to[st]][k] = sw.lock[from[st]][k];
+        euc_deal(&g, euc_k < n ? euc_k : n, n0, n);
     }
     seq_from_grid(&g);
 }
@@ -1311,10 +1356,13 @@ static void seq_edit(int step, int op, int val)
         for (k = 0; k < AT_NPARAMS; k++)
             steps.lock[step][k] = LOCK_NONE;
         steps.hand[step] = HAND_NOTE;
+        steps.wait[step] = 0;
     }
 #endif
     if (op == ED_NOTE || op == ED_SEMI) {
         semi = op == ED_NOTE ? val - 64 : acid_semi_of(g.deg[step], g.oct[step], set.scale) + (val ? 1 : -1);
+        while (op == ED_NOTE && semi > 35)     /* (a key past the pattern's range: the same note, lower) */
+            semi -= 12;
         if (semi < -24)
             semi = -24;
         if (semi > 35)
@@ -1554,7 +1602,10 @@ static void app_render_events(void)
             draft_base((int)a, 0);
         } else if (kind == EV_DROP)
             draft_drop((int)a);
-        else if (kind == EV_CLEAR)
+        else if (kind == EV_UNSAVED) {         /* the flash did not take it: still changes to save */
+            if (loaded_preset == (int8_t)a)
+                base_draft = 1;
+        } else if (kind == EV_CLEAR)
             seq_clear((int)a);
 #endif
         else if (kind == EV_GENERATE) {
@@ -1901,7 +1952,11 @@ static const char *const PAGE_NAME[NPAGES][4] = {{"CUTOFF", "RESO", "ENV MOD", "
                                             {"TIME", "FEEDBACK", "TONE", "MIX"},
                                             {"TYPE", "RATE", "DEPTH", "MIX"},
                                             {"TYPE", "DRIVE", "TONE", "LEVEL"},
+#if PLAT_SMK37
+                                            {"DECAY", "DAMP", "SIZE", "MIX"}};
+#else
                                             {"DECAY", "DAMP", "PRE-DELAY", "MIX"}};
+#endif
 static const int PAGE_KNOB[NPAGES][4] = {{AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT_DECAY},
                                     {AT_ACCENT, AT_TUNING, AT_WAVE, K_SQ + SQ_GATE},
                                     {K_SQ + SQ_DENSITY, K_SQ + SQ_RANGE, K_SQ + SQ_ACCENT, K_SQ + SQ_SLIDE},
@@ -2032,18 +2087,24 @@ static void knob_text_of(int k, float x, char *b)   /* as knob k says it, at x *
         int_text(d % 10, t);
         text_cat(b, t);
         text_cat(b, " HZ");
+#if !PLAT_SMK37                                /* (there it is ROOM's SIZE: a percentage) */
     } else if (k == K_FX + FX_REV_PRE) {
         int_text((int32_t)(50.0f * x + 0.5f), t);
         text_cat(b, t);
         text_cat(b, " MS");
+#endif
     } else
         pct_text(x, b);
 }
 static void knob_text(int k, char *b) { knob_text_of(k, knob_value(k), b); }
 #if PLAT_SMK37
+static uint8_t regrow_n;                       /* loaded_n then: another pattern came in since, it is not for it */
 static uint8_t regrow_what;                    /* the pattern knobs turned since the last regrow (smk_regrow's bits) */
 static void regrow_note(int k)
 {
+    if (k == K_SQ + SQ_GATE)                   /* (the notes' length: nothing to grow) */
+        return;
+    regrow_n = loaded_n;
     regrow_what |= k == K_SQ + SQ_ACCENT ? 2u : k == K_SQ + SQ_SLIDE ? 4u : k == K_SQ + SQ_RANGE ? 8u : 1u;
 }
 #endif
@@ -2565,13 +2626,16 @@ static void rec_op(int step, int op, int val)
     set_dirty = 1;
     ui.redraw = 1;
 }
+static int euc_now(int k);
 static void rec_note(int key)                  /* key 0..36, C3 = 0 */
 {
-    int semi = key - set.root - (sq.running ? sq_xpose : 0);
+    int semi = key - set.root - sq_xpose;      /* (it plays with the transpose, running or not) */
     while (semi < -24)
         semi += 12;
     while (semi > 35)
         semi -= 12;
+    if (rec_euc() && !euc_now(EUC_HITS))       /* emptied meanwhile, or STEPS moved: step after step, as an empty one */
+        smk.rec_free = 1;
     if (rec_euc() && !smk.rec_free) {
         if (ui.cursor >= seq_len() || !rec_hit(ui.cursor))   /* (HITS or ROTATE moved them) */
             rec_move(1);
@@ -2690,6 +2754,12 @@ static void euc_put(int k, int v)              /* one of them to v: the steps ar
     for (i = 0; i < 3; i++)
         smk.euc_want[i] = (uint8_t)was[i];
     smk.euc_t = plat_ms() | 1u;
+    if (ui.regrow_at) {                        /* a pattern knob still resting: first that */
+        ui.regrow_at = 0;
+        if (regrow_n == loaded_n)
+            post(EV_REGROW, regrow_what ? regrow_what : 7u, 0);
+        regrow_what = 0;
+    }
     post(EV_EUCLID, (uint32_t)k, (uint32_t)v);
     int_text(v, t);
     if (k == EUC_HITS) {
@@ -2719,10 +2789,18 @@ static void smk_chord(uint32_t btn)            /* each frame: CHORD let go (a ne
         post(EV_MUTATE, 0, 0);
     } else {
         smk.euc_t = 0;
+        ui.regrow_at = regrow_what = 0;
         post(EV_CHORD, smk.euclid, 0);
     }
     smk.chord_t = 0;
     set_dirty = 1;
+}
+static uint32_t smk_held_step(void)            /* the first of the pads held: its step */
+{
+    int i;
+    for (i = 0; i < NPADS - 1 && !(smk.held >> i & 1u); i++)
+        ;
+    return smk.pad_step[i];
 }
 static void smk_step_say(const char *what)     /* "STEP 5", what */
 {
@@ -2812,8 +2890,11 @@ static void patt_flash(int slot)
         ok = plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0;
     if (ok)
         preset_say(slot, "SAVED");
-    else
+    else {
         app_warn("SAVE", "FAILED");
+        post(EV_UNSAVED, (uint32_t)slot, 0);
+        set_dirty = 1;
+    }
     ui.redraw = 1;
 }
 static void patt_named(void)                   /* the name is settled: kept */
@@ -2998,7 +3079,12 @@ static uint32_t patt_light(int i, uint32_t now)
 static void smk_pads(void)
 {
     uint32_t hit = plat_pads_pressed(), down = plat_pads(), now = plat_ms();
+    static uint8_t of;                         /* loaded_n of the pads held */
     int i;
+    if (of != loaded_n) {                      /* another pattern came in under them: they are not its steps */
+        of = loaded_n;
+        smk.held = 0;
+    }
     for (i = 0; i < NPADS; i++) {
         uint32_t bit = 1u << i;
         int st = view_base() + i;
@@ -3305,6 +3391,7 @@ static void smk_controls(void)
     if (smk.seq_hold && (kp >> (NKEYS37 - 1) & 1u) && !ui.opts && !ui.save && !ui.list) {   /* SEQ + RESET, the last C */
         kp &= ~((uint64_t)1 << (NKEYS37 - 1));
         smk.seq_used = 1;
+        ui.regrow_at = regrow_what = 0;        /* (a knob just turned: not over the empty steps) */
         post(EV_CLEAR, rec_on() && smk.rec_kept, 0);
         smk.rec_kept = 1;
         smk.rec_last = -1;
@@ -3324,7 +3411,7 @@ static void smk_controls(void)
                 smk.outer |= bit;
             }
             if (ui.edit || rec_on()) {
-                int32_t semi = i - set.root;
+                int32_t semi = i - set.root - sq_xpose;
                 if (rec_on())
                     rec_note((int)i);
                 else {
@@ -3352,7 +3439,7 @@ static void smk_controls(void)
         for (i = NKEYS37 - 1; i >= 0; i--)
             if (kp >> i & 1u)
                 break;
-        for (semi = i - set.root - (sq.running ? sq_xpose : 0); semi < -24; semi += 12)
+        for (semi = i - set.root - sq_xpose; semi < -24; semi += 12)
             ;
         while (semi > 35)
             semi -= 12;
@@ -3565,6 +3652,7 @@ static void input(void)
             if (EDITING) {                     /* the editor: the key is the step's note; on to the next step */
                 int32_t base = 36 + 12 * (set.octave + 1) + set.root;
 #if PLAT_SMK37
+                base += sq_xpose;              /* (it plays with it) */
                 if (rec_on())
                     rec_note((int)k + 5);
                 else
@@ -3692,6 +3780,11 @@ static void input(void)
         else if (k == B_SEQ && !ui.oct_hold) { /* the sequence on screen: EUCLID, then the sequencer */
             smk.seq_hold = 1;                  /* (on release, unless a pad set STEPS meanwhile) */
             smk.seq_used = 0;
+        } else if ((k == B_ENV || k == B_LFO) && smk.held && !ui.edit && !rec_on()) {
+            const uint32_t st = smk_held_step();   /* a pad held + CHORD / NOTE REPEAT: its accent / slide, as in SEQ REC */
+            const int on = !(k == B_ENV ? sq.grid.accent[st] : sq.grid.slide[st]);
+            smk_step_edit(k == B_ENV ? ED_SETACC : ED_SETSLD, on);
+            smk_step_say(k == B_ENV ? (on ? "ACCENT ON" : "ACCENT OFF") : on ? "SLIDE ON" : "SLIDE OFF");
         } else if (k == B_ENV && !ui.edit && !rec_on())
             smk.chord_t = plat_ms() | 1u;
 #endif
@@ -3873,7 +3966,8 @@ static void input(void)
     if (ui.regrow_at && plat_ms() >= ui.regrow_at) {
         ui.regrow_at = 0;
 #if PLAT_SMK37
-        post(EV_REGROW, regrow_what ? regrow_what : 7u, 0);
+        if (regrow_n == loaded_n)
+            post(EV_REGROW, regrow_what ? regrow_what : 7u, 0);
         regrow_what = 0;
 #else
         post(EV_REGROW, 0, 0);
@@ -6563,6 +6657,10 @@ int app_expect(const char *what, int *got)
         *got = (int)set.fx[FX_DRIVE_TYPE];
     else if (!strcmp(what, "dly_mix"))
         *got = (int)(set.fx[FX_DLY_MIX] * 100.0f + 0.5f);
+    else if (!strcmp(what, "rev_mix"))
+        *got = (int)(set.fx[FX_REV_MIX] * 100.0f + 0.5f);
+    else if (!strcmp(what, "rev_size"))        /* (the FM-1's PRE-DELAY) */
+        *got = (int)(set.fx[FX_REV_PRE] * 100.0f + 0.5f);
     else if (!strcmp(what, "edit"))
         *got = ui.edit;
     else if (!strcmp(what, "mutgt0"))

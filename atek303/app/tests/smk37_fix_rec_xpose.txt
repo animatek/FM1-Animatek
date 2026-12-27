@@ -1,0 +1,24 @@
+# ATEK303 en el SMK-37: SEQ REC con transposicion, parado: suena lo que se toco
+#   app/build/host/atek303-smk37_host app/tests/smk37_fix_rec_xpose.txt app/build/host
+wait 1700
+tap PLAY
+wait 200
+tapkey37 19
+wait 100
+tap PLAY
+wait 100
+expect xpose 7
+tap REC
+wait 50
+key37 12 down 90
+wait 50
+expect note 48
+key37 12 up
+wait 50
+tap REC
+wait 50
+tap PLAY
+wait 20
+expect note 48
+tap PLAY
+wait 50

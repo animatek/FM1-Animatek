@@ -1,0 +1,19 @@
+# ATEK303 en el SMK-37: GATE y luego ACCENTS: los golpes de EUCLID siguen
+#   app/build/host/atek303-smk37_host app/tests/smk37_fix_gate_knob.txt app/build/host
+wait 1700
+tap RIGHT
+wait 50
+fader 3 127
+wait 400
+tap SEQ
+wait 50
+fader 0 127
+wait 50
+fader 0 0
+wait 100
+fader 0 32
+wait 1200
+expect hits 4
+spin K7 5
+wait 400
+expect hits 4

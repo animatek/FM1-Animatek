@@ -14,7 +14,7 @@ backup = true                  # copia y restauración de los presets por USB (t
 mirror = true                  # la pantalla y el panel en el navegador por USB (web/mirror de fm1-base, fm1_mirror.py)
 words = "words.tsv"
 include = ["dsp"]
-o2 = ["dsp/atek_voice.c", "dsp/acid_pattern.c", "dsp/fx.c"]   # el motor, el generador y los efectos, a -O2
+o2 = ["dsp/atek_voice.c", "dsp/acid_pattern.c", "dsp/fx.c", "dsp/room.c"]   # el motor, el generador y los efectos, a -O2
 # el sitio
 title = "ATEK303"              # el nombre que ve la gente (si no, firmware.json saldría como «Animatek»)
 tagline = "The ATEK303 acid voice on the M-VAVE FM-1"

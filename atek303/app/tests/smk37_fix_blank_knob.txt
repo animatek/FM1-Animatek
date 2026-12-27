@@ -1,0 +1,12 @@
+# ATEK303 en el SMK-37: limpiar justo tras girar DENSITY: no vuelven las notas
+#   app/build/host/atek303-smk37_host app/tests/smk37_fix_blank_knob.txt app/build/host
+wait 1700
+spin K6 -10
+wait 10
+press SEQ
+wait 50
+tapkey37 36
+wait 50
+release SEQ
+wait 300
+expect hits 0

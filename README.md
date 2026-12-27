@@ -47,3 +47,7 @@ Para tenerlo todo: `herramientas/clonar-terceros.sh`.
 [atek303/app/dsp/LICENSE-open303.txt](atek303/app/dsp/LICENSE-open303.txt)) y se monta sobre
 [fm1-base](https://github.com/charlesvestal/fm1-base), que es MPL-2.0 y se clona aparte: `atek303/base` es un enlace a
 `terceros/fm1-base`, así que antes de compilar hay que ejecutar `herramientas/clonar-terceros.sh`.
+
+La reverb del ATEK303 en el SMK-37 es la ROOM de [Fune](https://github.com/hugelton/Fune), de Leo Kuroshita (Hügelton
+Instruments): `atek303/app/dsp/room.c` y `room.h` siguen bajo MPL-2.0
+([licencia](atek303/app/dsp/LICENSE-room-MPL-2.0.txt)).

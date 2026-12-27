@@ -1,0 +1,26 @@
+# ATEK303 en el SMK-37: un patron que entra con un pad pulsado: no se le quita el paso
+#   app/build/host/atek303-smk37_host app/tests/smk37_fix_load_pad.txt app/build/host
+wait 1700
+press KBANK
+wait 50
+pad 0 down 90
+wait 50
+pad 0 up
+wait 50
+pad 1 down 90
+wait 50
+pad 1 up
+wait 50
+release KBANK
+wait 100
+tap PLAY
+wait 1690
+expect preset 0
+pad 0 down 90
+wait 300
+expect preset 1
+expect gate0 1
+pad 0 up
+wait 100
+expect gate0 1
+expect unsaved 0

@@ -11,7 +11,7 @@
  *   DELAY   ping-pong, synced to the tempo (1/16 .. 1/4 dotted), each repeat darker (a low-pass in
  *           the loop) and without mud (a high-pass); turning TIME bends the pitch like tape.
  *   REVERB  Dattorro's plate (J. Dattorro, "Effect Design Part 1", JAES 1997), with its modulated
- *           tank and a pre-delay.
+ *           tank and a pre-delay. On the SMK-37, Fune's ROOM instead (room.c): FX_REV_PRE is its SIZE there.
  *
  * All of it single precision, no libm (fastmath.h). The buffers live in the device's .pool RAM.
  * fx_process() runs in the audio interrupt; fx_set() and fx_tempo() between blocks. */

@@ -1,0 +1,35 @@
+# ATEK303 en el SMK-37: la reverb es la ROOM de Fune (dsp/room.c); SIZE donde el FM-1 tiene PRE-DELAY
+#   app/build/host/atek303-smk37_host app/tests/smk37_room.txt app/build/host
+wait 1700
+tap FX
+wait 60
+tap FX
+wait 60
+tap FX
+wait 60
+tap FX
+wait 60
+expect page 7
+expect rev_size 20
+fader 2 127
+wait 60
+fader 2 0
+wait 60
+expect rev_size 0
+fader 2 127
+wait 60
+expect rev_size 100
+fader 3 127
+wait 60
+expect rev_mix 100
+shot smk37_room.png
+wav smk37_room.wav
+tap PLAY
+wait 3000
+fader 2 0
+wait 1000
+fader 2 127
+wait 1000
+tap PLAY
+wait 5000
+wavstop
