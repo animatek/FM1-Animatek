@@ -1,0 +1,87 @@
+# ATEK303 en el SMK-37: DENSITY quita y devuelve notas, sin cambiar ninguna: la secuencia mutada, la de EUCLID y un preset
+#   app/build/host/atek303-smk37_host app/tests/smk37_density.txt app/build/host
+wait 1700
+# una secuencia nueva con todas las notas, y mutada
+spin K6 100
+wait 300
+press ENV
+wait 700
+release ENV
+wait 100
+press ENV
+wait 700
+release ENV
+wait 100
+expect mutgt0 1
+expect mark 1
+spin K6 -30
+wait 300
+expect inmark 1
+expect changed 1
+spin K6 -40
+wait 300
+expect inmark 1
+spin K6 -100
+wait 300
+expect density 0
+expect inmark 1
+spin K6 40
+wait 300
+expect inmark 1
+spin K6 100
+wait 300
+expect density 100
+expect asmark 1
+# en un solo gesto, bajar y volver: igual
+spin K6 -50
+spin K6 50
+wait 300
+expect asmark 1
+# REC deshace
+spin K6 -60
+wait 300
+press OCT-
+wait 20
+tap REC
+wait 20
+release OCT-
+wait 100
+expect asmark 1
+# K6 en EUCLID: lo mismo; y al volver, los mismos golpes y ninguno más (REC no movió el mando: primero, al 100 %)
+spin K6 100
+wait 300
+tap SEQ
+wait 100
+expect view 1
+tap ENV
+wait 100
+expect even 1
+expect mark 1
+spin K6 -35
+wait 300
+expect inmark 1
+expect changed 1
+spin K6 -20
+wait 300
+expect inmark 1
+spin K6 100
+wait 300
+expect asmark 1
+expect even 1
+# por debajo, con cambios de HITS en medio, y un preset
+press KBANK
+wait 50
+pad 7 down 90
+wait 50
+pad 7 up
+wait 50
+release KBANK
+wait 300
+expect preset 7
+expect mark 1
+spin K6 -50
+wait 300
+expect inmark 1
+spin K6 -50
+wait 300
+expect inmark 1

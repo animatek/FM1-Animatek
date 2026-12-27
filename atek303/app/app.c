@@ -402,11 +402,14 @@ static volatile uint32_t midi_count;
 #define LOCK_ALL 0xFFu                         /* EV_LOCK's step: that param's lock goes from every step */
 #define LOCK_KEEP 0x40u                        /* the same edit as the one before (as ED_KEEP) */
 enum { HAND_NOTE = 1, HAND_ACC = 2, HAND_SLIDE = 4,
-       WAIT_ACC = 8, WAIT_SLIDE = 16, WAIT_HAND = 32 };   /* what waits on a rest: a hit's accent and slide, the step's note by hand */
+       WAIT_ACC = 8, WAIT_SLIDE = 16, WAIT_HAND = 32,
+       WAIT_TIE = 64,        /* what waits on a rest: a hit's accent and slide, the step's note by hand, a tie (DENSITY) */
+       WAS_REST = 128 };                       /* a rest DENSITY went down over: coming back it is one */
 typedef struct {
     uint8_t hand[ACID_MAX_STEPS];
     uint8_t lock[ACID_MAX_STEPS][AT_NPARAMS];
-    uint8_t wait[ACID_MAX_STEPS];              /* the note of a step EUCLID made a rest, semitones + 25 (0: none), for when it has one again */
+    uint8_t wait[ACID_MAX_STEPS];              /* the note of a step EUCLID or DENSITY made a rest, semitones + 25 (0: none), for when it has one again */
+    uint16_t gone[ACID_MAX_STEPS];             /* DENSITY took it: from what value, per mille + 1 (0: it did not) */
     uint8_t scale;                             /* (in the undo copy: the scale its pattern was in, */
     uint8_t blank, rot, len;                   /* SET_BLANK, EUCLID's rotation, and STEPS if the change moved them) */
 } smk_steps_t;
@@ -423,6 +426,7 @@ static void steps_clear(void)
     int i, k;
     for (i = 0; i < ACID_MAX_STEPS; i++) {
         steps.hand[i] = steps.wait[i] = 0;
+        steps.gone[i] = 0;
         for (k = 0; k < AT_NPARAMS; k++)
             steps.lock[i][k] = LOCK_NONE;
     }
@@ -486,7 +490,7 @@ static acid_params_t gen_params(void)
 }
 static volatile uint32_t grid_version;
 #ifdef PLAT_HOST
-static acid_grid_t sq_before;                  /* the tests: the grid before the last change */
+static acid_grid_t sq_before, mark_grid;       /* the tests: the grid before the last change; "mark"'s */
 #endif
 static void seq_render_grid(void)
 {
@@ -616,12 +620,92 @@ static void tune_make(void)
         }
     }
 }
-/* a pattern knob rested: DENSITY (1) grows the steps again from the seed; ACCENTS (2), SLIDES (4) and RANGE (8: the notes'
- * pitch) change only that, on the notes there are, whoever wrote them. What the hand set stays */
-static void smk_regrow(int what)
+/* DENSITY never writes over a note: from was to now (per mille), the steps the seed has only over now go, and wait on their
+ * rest with their note, accent, slide and tie (their locks stay); back up, they return as they went, and those that were
+ * rests are rests: at the same value, the same steps. Past it, the seed's notes come in. The loop keeps one, always */
+static int degree_of(int semi, int *d, int *o);
+static int density_now(void) { return (int)(set.seqk[SQ_DENSITY] * 1000.0f + 0.5f); }
+static void density_less(acid_grid_t *g, const uint8_t *had, int was)
+{
+    int st, n = seq_top(), first = -1, left = 0;
+    for (st = 0; st < ACID_MAX_STEPS; st++) {
+        int hand = steps.hand[st];
+        if (!g->gate[st]) {
+            if (had[st] && !tune.gate[st] && !steps.gone[st])
+                steps.hand[st] |= WAS_REST;
+            continue;
+        }
+        if ((hand & HAND_NOTE) || (tune.gate[st] && !(g->tie[st] && (!st || !g->gate[st - 1])))) {
+            left |= st < n;
+            continue;
+        }
+        if (first < 0 && st < n && !g->tie[st])
+            first = st;
+        steps.wait[st] = (uint8_t)(acid_semi_of(g->deg[st], g->oct[st], set.scale) + 25);
+        steps.gone[st] = (uint16_t)(was + 1);
+        steps.hand[st] = (uint8_t)((hand & (HAND_ACC | HAND_SLIDE)) | (g->accent[st] ? WAIT_ACC : 0)
+                                   | (g->slide[st] ? WAIT_SLIDE : 0) | (g->tie[st] ? WAIT_TIE : 0));
+        g->gate[st] = g->tie[st] = g->accent[st] = g->slide[st] = 0;
+    }
+    if (!left && first >= 0) {                 /* (its note is still in g) */
+        int hand = steps.hand[first];
+        g->gate[first] = 1;
+        g->accent[first] = (hand & WAIT_ACC) != 0;
+        g->slide[first] = (hand & WAIT_SLIDE) != 0;
+        steps.hand[first] = (uint8_t)(hand & (HAND_ACC | HAND_SLIDE));
+        steps.wait[first] = 0;
+        steps.gone[first] = 0;
+    }
+}
+static void density_more(acid_grid_t *g, const uint8_t *had, int now)
+{
+    int st, d, o;
+    for (st = 0; st < ACID_MAX_STEPS; st++) {
+        int hand = steps.hand[st], held = st && g->gate[st - 1], gone = steps.gone[st];
+        if (g->gate[st] || (hand & HAND_NOTE))
+            continue;
+        if (gone ? !tune.gate[st] && now + 1 < gone : !tune.gate[st] || had[st])
+            continue;
+        if (!gone && (hand & WAS_REST)) {
+            steps.hand[st] = (uint8_t)(hand & ~WAS_REST);
+            continue;
+        }
+        if (steps.wait[st] && degree_of((int)steps.wait[st] - 25, &d, &o)) {
+            if ((hand & WAIT_TIE) && !held)
+                continue;                      /* (the note it held is not there) */
+            g->deg[st] = (int8_t)d;
+            g->oct[st] = (int8_t)o;
+            g->tie[st] = (hand & WAIT_TIE) != 0;
+            g->accent[st] = (hand & WAIT_ACC) != 0;
+            g->slide[st] = (hand & WAIT_SLIDE) != 0;
+        } else {
+            g->deg[st] = tune.deg[st];
+            g->oct[st] = tune.oct[st];
+            g->tie[st] = tune.tie[st] && held;
+            g->accent[st] = tune.accent[st] && !g->tie[st];
+            g->slide[st] = tune.slide[st] && !g->tie[st];
+        }
+        g->gate[st] = 1;
+        steps.wait[st] = 0;
+        steps.gone[st] = 0;
+        steps.hand[st] = (uint8_t)((hand & (HAND_ACC | HAND_SLIDE)) | (hand & WAIT_HAND ? HAND_NOTE : 0));
+    }
+}
+/* a pattern knob rested: DENSITY (1, from was) takes steps out or puts them back; ACCENTS (2), SLIDES (4) and RANGE (8: the
+ * notes' pitch) change only that, on the notes there are and those that wait, whoever wrote them. What the hand set stays */
+static void smk_regrow(int what, int was)
 {
     static acid_grid_t g;
-    int st;
+    static uint8_t had[ACID_MAX_STEPS];        /* the seed's steps at was */
+    int st, now = density_now(), moved = (what & 1) && now != was;
+    if (moved) {
+        static acid_pattern_t t;
+        acid_params_t p = gen_params();
+        p.density = fm_maxf(0.05f, (float)was / 1000.0f);
+        acid_generate(&t, &p, set.pattern.seed);
+        for (st = 0; st < ACID_MAX_STEPS; st++)
+            had[st] = t.time[st] != ACID_REST;
+    }
     tune_make();
     g = sq.grid;
     sq.undo = set.pattern;
@@ -630,13 +714,17 @@ static void smk_regrow(int what)
     steps_mark();
     for (st = 0; st < ACID_MAX_STEPS; st++) {
         int hand = steps.hand[st];
-        if (what & 1)
-            steps.wait[st] = 0;                /* (other steps: no hit to come back to) */
-        if ((what & 1) && !(hand & HAND_NOTE)) {
-            g.gate[st] = tune.gate[st];
-            g.tie[st] = tune.tie[st];
+        if (!g.gate[st] && steps.wait[st]) {
+            if ((what & 8) && !(hand & WAIT_HAND))
+                steps.wait[st] = (uint8_t)(acid_semi_of(tune.deg[st], tune.oct[st], set.scale) + 25);
+            if ((what & 2) && !(hand & (HAND_ACC | WAIT_TIE)))
+                hand = (hand & ~WAIT_ACC) | (tune.accent[st] ? WAIT_ACC : 0);
+            if ((what & 4) && !(hand & (HAND_SLIDE | WAIT_TIE)))
+                hand = (hand & ~WAIT_SLIDE) | (tune.slide[st] ? WAIT_SLIDE : 0);
+            steps.hand[st] = (uint8_t)hand;
+            continue;
         }
-        if ((what & 9) && !(hand & HAND_NOTE)) {
+        if ((what & 8) && !(hand & HAND_NOTE)) {
             g.deg[st] = tune.deg[st];
             g.oct[st] = tune.oct[st];
         }
@@ -644,13 +732,15 @@ static void smk_regrow(int what)
             g.accent[st] = g.slide[st] = 0;
             continue;
         }
-        if ((what & 3) && !(hand & HAND_ACC) && ((what & 2) || !(hand & HAND_NOTE)))
+        if ((what & 2) && !(hand & HAND_ACC))
             g.accent[st] = tune.accent[st];
-        if ((what & 5) && !(hand & HAND_SLIDE) && ((what & 4) || !(hand & HAND_NOTE)))
+        if ((what & 4) && !(hand & HAND_SLIDE))
             g.slide[st] = tune.slide[st];
     }
-    if (what & 1)
-        set.mutation_counter = 0;
+    if (moved && now < was)
+        density_less(&g, had, was);
+    else if (moved)
+        density_more(&g, had, now);
     seq_from_grid(&g);
 }
 /* EUCLID's three (EV_EUCLID): HITS and STEPS lay the loop's gates again and deal the same hits to them, each with its
@@ -740,11 +830,14 @@ static void euc_deal(acid_grid_t *g, int k, int n0, int n)
                 g->oct[st] = (int8_t)o;
             }
             steps.wait[st] = 0;
+            steps.gone[st] = 0;
         } else if (st >= n && st >= n0 && from[i] == st && was.gate[st])
             ;                                  /* past the loop, before and after: the pattern's own, as it was */
         else {
-            if (hit)
+            if (hit) {
                 steps.wait[st] = (uint8_t)(acid_semi_of(was.deg[st], was.oct[st], set.scale) + 25);
+                steps.gone[st] = 0;
+            }
             g->gate[st] = g->tie[st] = g->accent[st] = g->slide[st] = 0;
             steps.hand[st] = (uint8_t)(h[i].hand | ((hit ? own & HAND_NOTE : own & WAIT_HAND) ? WAIT_HAND : 0)
                                        | (h[i].acc ? WAIT_ACC : 0) | (h[i].slide ? WAIT_SLIDE : 0));
@@ -780,6 +873,7 @@ static void euc_op(int op, int v)
             g.oct[to] = was.oct[st];
             steps.hand[to] = sw.hand[st];
             steps.wait[to] = sw.wait[st];
+            steps.gone[to] = sw.gone[st];
             for (k = 0; k < AT_NPARAMS; k++)
                 steps.lock[to][k] = sw.lock[st][k];
         }
@@ -1357,6 +1451,7 @@ static void seq_edit(int step, int op, int val)
             steps.lock[step][k] = LOCK_NONE;
         steps.hand[step] = HAND_NOTE;
         steps.wait[step] = 0;
+        steps.gone[step] = 0;
     }
 #endif
     if (op == ED_NOTE || op == ED_SEMI) {
@@ -1621,7 +1716,7 @@ static void app_render_events(void)
             ui_event = (uint8_t)(EV_UNDO + 1);
         } else if (kind == EV_REGROW)
 #if PLAT_SMK37
-            smk_regrow((int)a);
+            smk_regrow((int)a, (int)b);
         else if (kind == EV_LOCK)
             lock_edit((int)a, (int)(b & 0xFFu), (int)(b >> 8));
 #else
@@ -2100,12 +2195,20 @@ static void knob_text(int k, char *b) { knob_text_of(k, knob_value(k), b); }
 #if PLAT_SMK37
 static uint8_t regrow_n;                       /* loaded_n then: another pattern came in since, it is not for it */
 static uint8_t regrow_what;                    /* the pattern knobs turned since the last regrow (smk_regrow's bits) */
-static void regrow_note(int k)
+static float regrow_from;                      /* DENSITY as it was at the first of its turns */
+static void regrow_note(int k, float was)
 {
     if (k == K_SQ + SQ_GATE)                   /* (the notes' length: nothing to grow) */
         return;
+    if (k == K_SQ + SQ_DENSITY && !(regrow_what & 1u))
+        regrow_from = was;
     regrow_n = loaded_n;
     regrow_what |= k == K_SQ + SQ_ACCENT ? 2u : k == K_SQ + SQ_SLIDE ? 4u : k == K_SQ + SQ_RANGE ? 8u : 1u;
+}
+static void regrow_post(void)
+{
+    post(EV_REGROW, regrow_what ? regrow_what : 6u, (uint32_t)(((regrow_what & 1u) ? regrow_from : set.seqk[SQ_DENSITY]) * 1000.0f + 0.5f));
+    regrow_what = 0;
 }
 #endif
 
@@ -2163,12 +2266,12 @@ static void knob_turn(int k, int32_t det)
         float y = fm_clampf(*x + (float)det * step, k == K_SQ + SQ_GATE ? 0.05f : 0.0f, 1.0f);
         if (y == *x)
             return;
+#if PLAT_SMK37
+        regrow_note(k, *x);
+#endif
         *x = y;
         if (k != K_SQ + SQ_GATE)
             ui.regrow_at = plat_ms() + 120u;   /* regrow from the same seed once the knob rests */
-#if PLAT_SMK37
-        regrow_note(k);
-#endif
     } else if (k == K_STEPS) {
         v = set.steps + det;
         set.steps = (uint8_t)(v < 1 ? 1 : v > ACID_MAX_STEPS ? ACID_MAX_STEPS : v);
@@ -2554,10 +2657,10 @@ static void knob_set(int k, float x)
         float y = k == K_SQ + SQ_GATE && x < 0.05f ? 0.05f : x;
         if (y == set.seqk[k - K_SQ])
             return;
+        regrow_note(k, set.seqk[k - K_SQ]);
         set.seqk[k - K_SQ] = y;
         if (k != K_SQ + SQ_GATE)
             ui.regrow_at = plat_ms() + 120u;
-        regrow_note(k);
     } else if (k >= K_FX && k < K_FX + FX_NPARAMS && k != K_FX + FX_DRIVE_TYPE && k != K_FX + FX_MOD_TYPE
                && k != K_FX + FX_DLY_TIME) {
         if (x == set.fx[k - K_FX])
@@ -2757,7 +2860,7 @@ static void euc_put(int k, int v)              /* one of them to v: the steps ar
     if (ui.regrow_at) {                        /* a pattern knob still resting: first that */
         ui.regrow_at = 0;
         if (regrow_n == loaded_n)
-            post(EV_REGROW, regrow_what ? regrow_what : 7u, 0);
+            regrow_post();
         regrow_what = 0;
     }
     post(EV_EUCLID, (uint32_t)k, (uint32_t)v);
@@ -3967,7 +4070,7 @@ static void input(void)
         ui.regrow_at = 0;
 #if PLAT_SMK37
         if (regrow_n == loaded_n)
-            post(EV_REGROW, regrow_what ? regrow_what : 7u, 0);
+            regrow_post();
         regrow_what = 0;
 #else
         post(EV_REGROW, 0, 0);
@@ -5931,12 +6034,12 @@ static void px_set(int k, int32_t v)
         float y = fm_clampf((float)v / 16383.0f, k == K_SQ + SQ_GATE ? 0.05f : 0.0f, 1.0f);
         if (y == set.seqk[k - K_SQ])
             return;
+#if PLAT_SMK37
+        regrow_note(k, set.seqk[k - K_SQ]);
+#endif
         set.seqk[k - K_SQ] = y;
         if (k != K_SQ + SQ_GATE)
             ui.regrow_at = plat_ms() + 120u;   /* regrow from the same seed once it rests, as the knob does */
-#if PLAT_SMK37
-        regrow_note(k);
-#endif
     } else if (k == K_STEPS) {
         set.steps = (uint8_t)v;
         if (ui.cursor >= set.steps)
@@ -6714,6 +6817,18 @@ int app_expect(const char *what, int *got)
         int st, n = seq_top(), k = euc_count();
         for (*got = 1, st = 0; st < n; st++)
             *got &= euc_hit(st, k, n, euc_rot) == (sq.grid.gate[st] && !sq.grid.tie[st]) && !sq.grid.tie[st];
+    } else if (!strcmp(what, "mark")) {        /* keeps the steps as they are, for the next two */
+        mark_grid = sq.grid;
+        *got = 1;
+    } else if (!strcmp(what, "asmark") || !strcmp(what, "inmark")) {   /* as then; every step that sounds as it was then */
+        int st;
+        for (*got = 1, st = 0; st < ACID_MAX_STEPS; st++) {
+            const acid_grid_t *a = &sq.grid, *b = &mark_grid;
+            if (a->gate[st] ? !b->gate[st] || a->tie[st] != b->tie[st] || a->deg[st] != b->deg[st] || a->oct[st] != b->oct[st]
+                                  || a->accent[st] != b->accent[st] || a->slide[st] != b->slide[st]
+                            : what[0] == 'a' && b->gate[st])
+                *got = 0;
+        }
     } else if (!strcmp(what, "changed"))       /* the last change changed something in the loop */
         *got = memcmp(&sq.grid, &sq_before, sizeof sq.grid) != 0;
 #endif
