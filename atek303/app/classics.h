@@ -13,7 +13,7 @@ typedef struct {
     uint8_t drive, amount, dly, rev;           /* DRIVE's type and %, the DELAY's and the REVERB's MIX in % */
 } classic_t;
 #if PLAT_SMK37
-#define NCLASSICS 34                           /* (Hardfloor's eight in 25..32, the last ten in 55..64) */
+#define NCLASSICS 34                           /* (BANK B's 1..34, in this order) */
 #else
 #define NCLASSICS 16
 #endif
@@ -66,15 +66,6 @@ static const classic_t CLASSICS[NCLASSICS] = {   /* a winking name each, and who
     {"PLASTIC BOOM", "B+a A+as A+ A+as A+ B+as A+s G#+ B+as B+s G#+s G#+s G#+s A+s A+s A+", 9, 107, {50, 24, 88, 45, 45, 65, 0}, 0, 50, 20, 25},
 #endif
 };
-static int classics_of(int b)                  /* the first of the eight in bank b, -1 none */
-{
-#if PLAT_SMK37
-    static const int8_t AT[8] = {-1, -1, -1, 16, 0, 8, 18, 26};      /* (18: only its last two, 24 and 25, in 55 and 56) */
-#else
-    static const int8_t AT[4] = {-1, -1, 0, 8};
-#endif
-    return AT[b];
-}
 static int classic_steps(const char *t, int root, acid_grid_t *g)   /* the text into a grid of degrees on the chromatic scale: its length */
 {
     static const int8_t SEMI[7] = {9, 11, 0, 2, 4, 5, 7};   /* A..G */
@@ -114,38 +105,42 @@ static int classic_steps(const char *t, int root, acid_grid_t *g)   /* the text 
     }
     return n;
 }
-static void classics_bank(int b)               /* the eight of an empty bank, where it is one of theirs */
+static int classic_make(int i, preset_t *p)    /* the i-th as a preset; 0: there is none */
 {
     static acid_grid_t g;
+    const classic_t *c = &CLASSICS[i];
     settings_t keep = set;
-    int i, k, at = b * PRESETS_PER_OBJ, first = classics_of(b);
-    if (first < 0)
-        return;
-    for (i = first; i < first + PRESETS_PER_OBJ && i < NCLASSICS; i++) {
-        const classic_t *c = &CLASSICS[i];
-        preset_t *p = &presets[at + i - first];
-        if (b == 6 && i < 24)
-            continue;                          /* 49..54 stay empty */
-        settings_defaults();
-        for (k = 0; k < 7; k++)
-            set.param[k] = (float)c->v[k] * 0.01f;
-        set.seqk[SQ_GATE] = 0.75f;
-        set.scale = ACID_SCALES_LEN - 1;       /* chromatic: the notes as they are */
-        set.root = c->root;
-        set.tempo = c->tempo;
-        set.steps = (uint8_t)classic_steps(c->steps, c->root, &g);
-        acid_import(&set.pattern, &g, set.steps, 0x303C0000u + (uint32_t)i, set.pattern.algorithm_version);
-        set.fx[FX_DRIVE_TYPE] = (float)c->drive;
-        set.fx[FX_DRIVE] = (float)c->amount * 0.01f;
-        set.fx[FX_LEVEL] = c->drive == 2 ? 0.35f : c->drive ? 0.5f : 0.6f;   /* RAT comes out much louder */
-        set.fx[FX_DLY_MIX] = (float)c->dly * 0.01f;
-        set.fx[FX_REV_MIX] = (float)c->rev * 0.01f;
-        for (k = 0; k < 15; k++)
-            p->name[k] = 0;
-        for (k = 0; k < 14 && c->name[k]; k++)
-            p->name[k] = c->name[k];
-        p->s = set;
-        p->used = 1;
-    }
+    int k;
+    if (i < 0 || i >= NCLASSICS)
+        return 0;
+    settings_defaults();
+    for (k = 0; k < 7; k++)
+        set.param[k] = (float)c->v[k] * 0.01f;
+    set.seqk[SQ_GATE] = 0.75f;
+    set.scale = ACID_SCALES_LEN - 1;           /* chromatic: the notes as they are */
+    set.root = c->root;
+    set.tempo = c->tempo;
+    set.steps = (uint8_t)classic_steps(c->steps, c->root, &g);
+    acid_import(&set.pattern, &g, set.steps, 0x303C0000u + (uint32_t)i, set.pattern.algorithm_version);
+    set.fx[FX_DRIVE_TYPE] = (float)c->drive;
+    set.fx[FX_DRIVE] = (float)c->amount * 0.01f;
+    set.fx[FX_LEVEL] = c->drive == 2 ? 0.35f : c->drive ? 0.5f : 0.6f;   /* RAT comes out much louder */
+    set.fx[FX_DLY_MIX] = (float)c->dly * 0.01f;
+    set.fx[FX_REV_MIX] = (float)c->rev * 0.01f;
+    for (k = 0; k < 15; k++)
+        p->name[k] = 0;
+    for (k = 0; k < 14 && c->name[k]; k++)
+        p->name[k] = c->name[k];
+    p->s = set;
+    p->used = 1;
     set = keep;
+    return 1;
 }
+#if !PLAT_SMK37
+static void classics_bank(int b)               /* the eight of an empty bank, where it is one of theirs: 17..32 */
+{
+    int i;
+    for (i = 0; b >= 2 && i < PRESETS_PER_OBJ; i++)
+        (void)classic_make((b - 2) * PRESETS_PER_OBJ + i, &presets[b * PRESETS_PER_OBJ + i]);
+}
+#endif

@@ -106,3 +106,16 @@ wait 480
 expect lfo1now -73
 expect step 6
 expect tempo 125
+# en su página, la onda en vez del ciclista: pasa, con el ahora en el centro; a 1/16, quieta
+tap ARP
+wait 100
+expect page 9
+shot smk37_lfo_wave.png
+fader 2 127
+wait 200
+expect lfo1rate 7
+shot smk37_lfo_fast.png
+fader 1 0
+wait 200
+expect lfo1wave 0
+shot smk37_lfo_off.png

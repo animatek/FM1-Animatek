@@ -1,19 +1,19 @@
-# ATEK303 en el SMK-37: los clásicos del acid, de fábrica en el tercer banco (33..48) y ocho más en 25..32 (classics.h)
+# ATEK303 en el SMK-37: los clásicos del acid, de fábrica en el BANK B (B1..B34; classics.h), paso a paso contra la tabla
 #   app/build/host/atek303-smk37_host app/tests/smk37_classics.txt app/build/host
 wait 600
-tap KBANK
+press KBANK
 wait 60
 tap OCT+
-wait 30
-tap OCT+
 wait 60
-expect bank 2
-# WINK WINK (35): Sol y Si, todas con acento menos una; dos ligaduras seguidas al final
+release KBANK
+wait 60
+expect bank 4
+# WINK WINK (B3): Sol y Si, todas con acento menos una; dos ligaduras seguidas al final
 pad 2 down 90
 wait 50
 pad 2 up
 wait 300
-expect preset 34
+expect preset 66
 expect steps 16
 expect scale 7
 expect semi0 0
@@ -24,7 +24,7 @@ expect semi8 4
 expect gate13 2
 expect gate14 2
 expect semi15 4
-# DOG AND RADIO (36): Sol grave, La# agudo, Sol con slide, Fa agudo
+# DOG AND RADIO (B4): Sol grave, La# agudo, Sol con slide, Fa agudo
 pad 3 down 90
 wait 50
 pad 3 up
@@ -35,7 +35,7 @@ expect semi2 0
 expect sld2 1
 expect semi3 10
 expect semi11 12
-# KORA ACID A (39): ocho pasos, y el último dos octavas por encima del primero
+# KORA ACID A (B7): ocho pasos, y el último dos octavas por encima del primero
 pad 6 down 90
 wait 50
 pad 6 up
@@ -43,7 +43,7 @@ wait 300
 expect steps 8
 expect gate3 0
 expect semi7 24
-# ANALOG FUN (41): 24 pasos, con un silencio
+# ANALOG FUN (B9): 24 pasos, con un silencio
 pad 8 down 90
 wait 50
 pad 8 up
@@ -51,50 +51,36 @@ wait 300
 expect steps 24
 expect gate14 0
 expect semi9 10
-# FAST STORM (48), el último de los dieciséis
+# FAST STORM (B16), el último de los dieciséis
 pad 15 down 90
 wait 50
 pad 15 up
 wait 300
-expect preset 47
+expect preset 79
 expect gate15 2
-# los otros ocho: SILVER CASE A (25) y BIG TOP B (32), en el segundo banco
-tap OCT-
+tap OCT+
 wait 60
-expect bank 1
-pad 8 down 90
+pad 0 down 90
 wait 50
-pad 8 up
+pad 0 up
 wait 300
-expect preset 24
+expect preset 80
 expect steps 8
 expect semi7 -14
-pad 15 down 90
+pad 7 down 90
 wait 50
-pad 15 up
+pad 7 up
 wait 300
-expect preset 31
+expect preset 87
 expect semi2 12
 expect gate13 0
 expect gate15 2
-# 49..54 vacíos; 55 y 56, y el último banco entero (57..64), paso a paso contra la tabla
-tap OCT+
-wait 30
-tap OCT+
-wait 30
-tap OCT+
-wait 60
-pad 5 down 90
+# STORM WARNING (B25)
+pad 8 down 90
 wait 50
-pad 5 up
-wait 300
-expect preset 31
-# STORM WARNING (55)
-pad 6 down 90
-wait 50
-pad 6 up
+pad 8 up
 wait 400
-expect preset 54
+expect preset 88
 expect steps 32
 expect root 6
 expect gate0 1
@@ -192,12 +178,12 @@ expect gate31 1
 expect semi31 15
 expect acc31 1
 expect sld31 0
-# TIGHT SPACE (56)
-pad 7 down 90
+# TIGHT SPACE (B26)
+pad 9 down 90
 wait 50
-pad 7 up
+pad 9 up
 wait 400
-expect preset 55
+expect preset 89
 expect steps 8
 expect root 6
 expect gate0 1
@@ -232,12 +218,12 @@ expect gate7 1
 expect semi7 -1
 expect acc7 1
 expect sld7 1
-# DING DONG (57)
-pad 8 down 90
+# DING DONG (B27)
+pad 10 down 90
 wait 50
-pad 8 up
+pad 10 up
 wait 400
-expect preset 56
+expect preset 90
 expect steps 8
 expect root 5
 expect gate0 1
@@ -260,12 +246,12 @@ expect semi6 3
 expect acc6 0
 expect sld6 0
 expect gate7 0
-# PINK CLOUDS (58)
-pad 9 down 90
+# PINK CLOUDS (B28)
+pad 11 down 90
 wait 50
-pad 9 up
+pad 11 up
 wait 400
-expect preset 57
+expect preset 91
 expect steps 64
 expect root 3
 expect gate0 1
@@ -395,12 +381,12 @@ expect sld60 0
 expect gate61 0
 expect gate62 0
 expect gate63 0
-# RED SIGNAL (59)
-pad 10 down 90
+# RED SIGNAL (B29)
+pad 12 down 90
 wait 50
-pad 10 up
+pad 12 up
 wait 400
-expect preset 58
+expect preset 92
 expect steps 16
 expect root 5
 expect gate0 1
@@ -467,12 +453,12 @@ expect gate15 1
 expect semi15 7
 expect acc15 1
 expect sld15 0
-# SPACE STAIRS A (60)
-pad 11 down 90
+# SPACE STAIRS A (B30)
+pad 13 down 90
 wait 50
-pad 11 up
+pad 13 up
 wait 400
-expect preset 59
+expect preset 93
 expect steps 8
 expect root 0
 expect gate0 1
@@ -507,12 +493,12 @@ expect gate7 1
 expect semi7 22
 expect acc7 0
 expect sld7 0
-# SPACE STAIRS B (61)
-pad 12 down 90
+# SPACE STAIRS B (B31)
+pad 14 down 90
 wait 50
-pad 12 up
+pad 14 up
 wait 400
-expect preset 60
+expect preset 94
 expect steps 12
 expect root 5
 expect gate0 1
@@ -551,12 +537,12 @@ expect gate11 1
 expect semi11 -10
 expect acc11 0
 expect sld11 0
-# MODELLING CLAY (62)
-pad 13 down 90
+# MODELLING CLAY (B32)
+pad 15 down 90
 wait 50
-pad 13 up
+pad 15 up
 wait 400
-expect preset 61
+expect preset 95
 expect steps 16
 expect root 4
 expect gate0 1
@@ -623,12 +609,14 @@ expect gate15 1
 expect semi15 24
 expect acc15 1
 expect sld15 1
-# BENDY PLASTIC (63)
-pad 14 down 90
+# BENDY PLASTIC (B33)
+tap OCT+
+wait 60
+pad 0 down 90
 wait 50
-pad 14 up
+pad 0 up
 wait 400
-expect preset 62
+expect preset 96
 expect steps 16
 expect root 6
 expect gate0 1
@@ -695,12 +683,12 @@ expect gate15 1
 expect semi15 13
 expect acc15 0
 expect sld15 0
-# PLASTIC BOOM (64)
-pad 15 down 90
+# PLASTIC BOOM (B34)
+pad 1 down 90
 wait 50
-pad 15 up
+pad 1 up
 wait 400
-expect preset 63
+expect preset 97
 expect steps 16
 expect root 9
 expect gate0 1

@@ -458,13 +458,34 @@ int acid_generate(acid_pattern_t *pat, const acid_params_t *params, uint32_t see
 /* ------------------------------------------------------------------- riffs --- */
 /* the other generator (version 6): lines as the classics are made, from what theirs add up to (riff_corpus.h). Few notes,
  * their octaves, and a short motif of 4, 8 or 16 steps that comes back with its end changed. DENSITY at 1 plays it whole and
- * less thins it, the weak steps first; RANGE is how much of the octave jumps stay */
+ * less thins it, the weak steps first; RANGE is how much of the octave jumps stay.
+ * Version 6 has one character, the classics' mean: full bars on a note or two, so its lines were much alike. Version 7 has
+ * seven, one a seed (acid_riff_character), and the caller takes care that one does not come back too soon */
+typedef struct {
+    float notes[6];                   /* how many different notes, 1 .. 6 */
+    float len[3];                     /* the motif: 4, 8, 16 steps */
+    float rest, tie, beat;            /* times as many rests, ties; rests on the beat */
+    float root, spread, leap;         /* the root's pull; 0 the classics' choice of notes, 1 any; octave jumps */
+} riff_char_t;
+static const riff_char_t RIFF_CHARS[ACID_RIFF_CHARS] = {
+    {{0, 4, 3, 0, 0, 0}, {5, 3, 2}, 0.9f, 1.0f, 1.0f, 0.9f, 0.2f, 1.6f},     /* hypnotic: a note or two more, octaves */
+    {{0, 0, 3, 4, 1, 0}, {1, 5, 4}, 5.0f, 0.8f, 0.5f, 0.40f, 0.5f, 1.0f},    /* sparse */
+    {{0, 0, 0, 1, 4, 5}, {0, 3, 7}, 1.0f, 0.8f, 1.0f, 0.15f, 0.8f, 0.6f},    /* melodic */
+    {{0, 0, 2, 4, 3, 0}, {1, 6, 3}, 0.6f, 0.6f, 1.0f, 0.28f, 0.6f, 0.4f},    /* rolling: full, in one octave */
+    {{0, 0, 4, 4, 1, 0}, {5, 4, 1}, 2.6f, 0.6f, 0.8f, 0.40f, 0.4f, 2.2f},    /* jumping */
+    {{0, 0, 1, 4, 4, 1}, {0, 4, 6}, 1.6f, 3.2f, 0.8f, 0.25f, 0.7f, 0.8f},    /* long notes */
+    {{0, 0, 3, 4, 2, 0}, {2, 5, 3}, 1.8f, 1.0f, 4.0f, 0.32f, 0.5f, 1.0f},    /* off the beat */
+};
+int acid_riff_character(uint32_t seed)
+{
+    return (int)(rng_mix(seed, 0x5249u) % ACID_RIFF_CHARS);
+}
 typedef struct {
     uint8_t kind;                     /* ACID_REST .. ACID_TIE */
     int8_t deg, oct;
     float act, uo, ua, us;            /* when DENSITY brings it in; its own chances: octave, accent, slide */
 } riff_step_t;
-typedef struct { int deg[5], n, last_deg, last_oct, last_kind; } riff_walk_t;
+typedef struct { int deg[6], n, last_deg, last_oct, last_kind; const riff_char_t *c; } riff_walk_t;
 static int riff_pick(rng_t *r, const float *w, int n)
 {
     float sum = 0.0f, u;
@@ -479,9 +500,16 @@ static int riff_pick(rng_t *r, const float *w, int n)
 }
 static void riff_step(riff_step_t *t, riff_walk_t *k, int s, int scale, rng_t *time_rng, rng_t *pitch_rng)
 {
-    float w[5];
+    const riff_char_t *c = k->c;      /* (0: version 6) */
+    float w[6];
     int i, o;
-    t->kind = (uint8_t)riff_pick(time_rng, RIFF_RHYTHM[k->last_kind][s % 4], 3);
+    for (i = 0; i < 3; i++)
+        w[i] = RIFF_RHYTHM[k->last_kind][s % 4][i];
+    if (c) {
+        w[ACID_REST] *= s % 4 ? c->rest : c->rest * c->beat;
+        w[ACID_TIE] *= c->tie;
+    }
+    t->kind = (uint8_t)riff_pick(time_rng, w, 3);
     if (s == 0 && t->kind != ACID_NOTE)
         t->kind = rng_unit(time_rng) < 0.85f ? ACID_NOTE : ACID_REST;
     t->act = s % 16 == 0 ? 0.02f : 0.10f + 0.50f * rng_unit(time_rng) + (s % 4 == 0 ? 0.0f : s % 2 == 0 ? 0.20f : 0.35f);
@@ -493,16 +521,20 @@ static void riff_step(riff_step_t *t, riff_walk_t *k, int s, int scale, rng_t *t
         for (i = 0; i < k->n; i++) {
             int to = ACID_SCALES[scale].s[k->deg[i]];
             w[i] = RIFF_NEXT[from][to] + 0.25f * RIFF_NOTE[to] + 0.01f;
+            if (c)
+                w[i] = (w[i] + 0.25f * c->spread) * (to ? 1.0f : c->root) * (to == from ? 0.6f : 1.0f);
         }
         k->last_deg = k->deg[riff_pick(pitch_rng, w, k->n)];
-        o = riff_pick(pitch_rng, RIFF_OCTAVE[k->last_oct + 1], 3) - 1;
+        for (i = 0; i < 3; i++)
+            w[i] = RIFF_OCTAVE[k->last_oct + 1][i] * (c && i != 1 ? c->leap : 1.0f);
+        o = riff_pick(pitch_rng, w, 3) - 1;
         k->last_oct = o;
     }
     t->deg = (int8_t)k->last_deg;     /* (a tie, a rest: the note before's) */
     t->oct = (int8_t)k->last_oct;
     k->last_kind = t->kind;
 }
-int acid_generate_riff(acid_pattern_t *pat, const acid_params_t *params, uint32_t seed)
+int acid_generate_riff(acid_pattern_t *pat, const acid_params_t *params, uint32_t seed, int version)
 {
     static const float LEN_W[3] = {0.15f, 0.45f, 0.40f};
     int length = imax(1, imin(params->steps, ACID_MAX_STEPS)), scale = imax(0, imin(params->scale, ACID_SCALES_LEN - 1));
@@ -512,25 +544,27 @@ int acid_generate_riff(acid_pattern_t *pat, const acid_params_t *params, uint32_
     uint8_t on[ACID_MAX_STEPS];
     rng_t style, time_rng, pitch_rng;
     riff_walk_t k;
-    int s, i, m, bar, forced = 0, notes, tries, event = 0;
+    const riff_char_t *c = version >= 7 ? &RIFF_CHARS[acid_riff_character(seed)] : 0;
+    int s, i, m, bar, forced = 0, notes, used, tries, event = 0;
 
     rng_init(&style, rng_mix(seed, S_STYLE));
     rng_init(&time_rng, rng_mix(seed, S_TIME));
     rng_init(&pitch_rng, rng_mix(seed, S_PITCH));
     acid_clear(pat);
     pat->seed = seed ? seed : 1u;
-    pat->algorithm_version = 6;
+    pat->algorithm_version = (uint8_t)(c ? 7 : 6);
+    k.c = c;
     pat->time_length = (uint8_t)length;
     /* the notes: the root and a few more of the scale */
-    k.n = imin(1 + riff_pick(&style, RIFF_NCLASS, 5), ACID_SCALES[scale].n);
+    k.n = imin(1 + riff_pick(&style, c ? c->notes : RIFF_NCLASS, c ? 6 : 5), ACID_SCALES[scale].n);
     k.deg[0] = 0;
     for (i = 0; i < ACID_SCALES[scale].n; i++)
-        w[i] = i ? RIFF_NOTE[ACID_SCALES[scale].s[i]] + 0.004f : 0.0f;
+        w[i] = i ? RIFF_NOTE[ACID_SCALES[scale].s[i]] + 0.004f + (c ? 0.04f * c->spread : 0.0f) : 0.0f;
     for (m = 1; m < k.n; m++) {
         k.deg[m] = riff_pick(&style, w, ACID_SCALES[scale].n);
         w[k.deg[m]] = 0.0f;
     }
-    m = 4 << riff_pick(&style, LEN_W, 3);
+    m = 4 << riff_pick(&style, c ? c->len : LEN_W, 3);
     /* a bar: the motif, and its returns */
     for (tries = 0; tries < 8; tries++) {
         k.last_deg = k.last_oct = 0;
@@ -546,12 +580,15 @@ int acid_generate_riff(acid_pattern_t *pat, const acid_params_t *params, uint32_
             } else
                 riff_step(&t[s], &k, s, scale, &time_rng, &pitch_rng);
         }
-        for (s = notes = i = 0; s < 16; s++)
+        for (s = notes = i = used = 0; s < 16; s++)
             if (t[s].kind == ACID_NOTE) {
                 notes++;
                 i += t[s].deg != 0;
+                used |= 1 << t[s].deg;
             }
-        if (notes >= 5 && (i || k.n == 1))   /* (more than the root, when there is more) */
+        for (s = 0; used; used &= used - 1)
+            s++;                      /* (as many different notes as it says, but one of them if many) */
+        if (notes >= 5 && (c ? s >= k.n - (k.n > 3) : i || k.n == 1))   /* (more than the root, when there is more) */
             break;
     }
     /* the four bars: the same one, the last with another end (the second too, now and then) */

@@ -1,0 +1,240 @@
+# ATEK303 en el SMK-37: BANK A (1..64, del usuario) y BANK B (1..64, los clásicos en 1..34); KNOB BANK o FADER BANK mantenido + OCT
+#   app/build/host/atek303-smk37_host app/tests/smk37_banks.txt app/build/host
+wait 600
+expect npresets 42
+expect octave -1
+# KNOB BANK solo: BANK A; OCT+ cambia de dieciséis y no pasa de A a B
+tap KBANK
+wait 60
+expect bank 0
+tap OCT+
+wait 30
+tap OCT+
+wait 30
+tap OCT+
+wait 30
+tap OCT+
+wait 60
+expect bank 3
+shot banco_a.png
+# KNOB BANK + OCT+: BANK B, los mismos dieciséis; al soltar se queda la pantalla
+press KBANK
+wait 60
+tap OCT+
+wait 60
+expect bank 7
+release KBANK
+wait 600
+expect bank 7
+tap OCT+
+wait 60
+expect bank 7
+# OCT- (y < ) no salen de B
+tap OCT-
+wait 40
+tap OCT-
+wait 40
+tap OCT-
+wait 40
+tap OCT-
+wait 60
+expect bank 4
+expect octave -1
+shot banco_b.png
+# un vacío de B no carga; un clásico, sí
+pad 0 down 90
+wait 50
+pad 0 up
+wait 300
+expect preset 64
+expect nam0 71
+# KNOB BANK + OCT-: A; y desde fuera del modo, con KNOB BANK mantenido un rato, también se queda la pantalla
+press KBANK
+wait 60
+tap OCT-
+wait 60
+expect bank 0
+release KBANK
+wait 200
+tap KBANK
+wait 100
+press KBANK
+wait 700
+tap OCT-
+wait 60
+release KBANK
+wait 200
+expect bank 0
+pad 1 down 90
+wait 50
+pad 1 up
+wait 300
+expect preset 1
+expect octave -1
+# guardar en B: FADER BANK + OCT+ y el pad, en un vacío (B50)
+tap OCT+
+wait 30
+tap OCT+
+wait 30
+tap OCT+
+wait 60
+press FBANK
+wait 60
+tap OCT+
+wait 60
+release FBANK
+wait 100
+expect bank 7
+pad 1 down 90
+wait 50
+pad 1 up
+wait 200
+expect naming 114
+tap SAVE
+wait 300
+expect naming 0
+expect preset 113
+expect npresets 43
+expect unsaved 0
+# sobrescribir un clásico (B2) pide el mismo pad dos veces
+tap OCT-
+wait 40
+tap OCT-
+wait 40
+tap OCT-
+wait 60
+expect bank 4
+press FBANK
+wait 60
+pad 1 down 90
+wait 50
+pad 1 up
+wait 200
+expect over 65
+pad 1 down 90
+wait 50
+pad 1 up
+wait 300
+release FBANK
+wait 100
+expect preset 65
+expect npresets 43
+expect nam0 70
+# los demás de su grupo siguen: B1 y B3 (WINK WINK)
+pad 2 down 90
+wait 50
+pad 2 up
+wait 300
+expect preset 66
+expect semi0 0
+expect acc0 1
+expect semi6 4
+expect semi8 4
+# cadena de A y B: A1, B4 y B34
+tap PLAY
+wait 200
+press KBANK
+wait 60
+tap OCT-
+wait 60
+pad 0 down 90
+wait 50
+pad 0 up
+wait 60
+tap OCT+
+wait 60
+pad 3 down 90
+wait 50
+pad 3 up
+wait 60
+release KBANK
+wait 100
+expect chain 2
+wait 2400
+expect preset 0
+wait 2100
+expect preset 67
+wait 2100
+expect preset 0
+tap KBANK
+wait 60
+shot cadena.png
+tap PLAY
+wait 200
+# apagar y encender: siguen el nuevo de B50, el sobrescrito y los clásicos
+power
+wait 900
+expect npresets 43
+tap KBANK
+wait 60
+press KBANK
+wait 60
+tap OCT+
+wait 60
+release KBANK
+wait 60
+expect bank 4
+pad 1 down 90
+wait 50
+pad 1 up
+wait 300
+expect preset 65
+pad 3 down 90
+wait 50
+pad 3 up
+wait 300
+expect preset 67
+expect semi1 15
+expect semi3 10
+# varias escrituras seguidas en el mismo grupo (van y vienen entre sus dos sectores), y otra vez apagar
+press FBANK
+wait 60
+pad 0 down 90
+wait 50
+pad 0 up
+wait 200
+pad 0 down 90
+wait 50
+pad 0 up
+wait 300
+pad 2 down 90
+wait 50
+pad 2 up
+wait 200
+pad 2 down 90
+wait 50
+pad 2 up
+wait 300
+pad 4 down 90
+wait 50
+pad 4 up
+wait 200
+pad 4 down 90
+wait 50
+pad 4 up
+wait 300
+release FBANK
+wait 100
+power
+wait 900
+expect npresets 43
+tap KBANK
+wait 60
+press KBANK
+wait 60
+tap OCT+
+wait 60
+release KBANK
+wait 60
+pad 2 down 90
+wait 50
+pad 2 up
+wait 300
+expect preset 66
+expect semi1 15
+expect semi3 10
+pad 5 down 90
+wait 50
+pad 5 up
+wait 300
+expect preset 69

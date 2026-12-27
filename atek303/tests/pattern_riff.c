@@ -13,7 +13,7 @@ int main(void)
     uint32_t k;
     int bad = 0, copies = 0, back = 0, total = 0, notes = 0, few = 0, sc, i, s, l, D;
     static acid_grid_t full, g;
-    for (k = 1; k <= 4000; k++) {
+    for (k = 1; k <= 8000; k++) {
         acid_params_t p;
         acid_pattern_t a;
         int on = 0, same = 0;
@@ -22,13 +22,13 @@ int main(void)
         sc = p.scale = (int)(k % ACID_SCALES_LEN);
         p.density = 1.0f;
         p.range = 0.8f;
-        acid_generate_riff(&a, &p, seed);
+        acid_generate_riff(&a, &p, seed, 7);
         acid_render(&a, &full);
         for (D = 0; D <= 10; D++) {
             p.density = 0.05f + 0.095f * (float)D;
             p.accent = 0.1f * (float)D;
             p.slide = 1.0f - p.accent;
-            acid_generate_riff(&a, &p, seed);
+            acid_generate_riff(&a, &p, seed, 7);
             acid_render(&a, &g);
             for (s = 0; s < 64; s++)
                 if (g.gate[s] && !g.tie[s] && (!full.gate[s] || semi(&g, s, sc) != semi(&full, s, sc)))

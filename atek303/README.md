@@ -25,17 +25,25 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
   PITCH; el 2 empieza en RESO). Arrancan con PLAY y van clavados a los pasos, también con reloj MIDI; suman sobre el mando
   o el step lock, y dos al mismo destino se suman. DEPTH al 100 % es medio recorrido del mando a cada lado (PITCH, una
   octava). Van con el sonido del preset, en bytes libres del registro: los de antes entran apagados, y apagados el sonido
-  sale bit a bit igual. Mutar slides y acentos pasa a **OCT- + ARP**. El editor web no los enseña. Prueba
-  `app/tests/smk37_lfo.txt`.
-- **Dos generadores**: de cada tres semillas nuevas, más o menos una sale del de siempre (v5, el de VCV) y dos del nuevo
-  (v6, `acid_generate_riff`), que hace líneas repetitivas: pocas notas, saltos de octava y un motivo de 4, 8 o 16 pasos que
-  vuelve con el final cambiado. Sus probabilidades son sumas sobre las 34 líneas de `classics.h`
-  (`tools/riff_corpus.py` → `app/dsp/riff_corpus.h`). Cada patrón guarda con cuál se hizo, y los de antes no cambian.
-  Pruebas `app/tests/riff.txt` y `tests/pattern_riff.c`.
-- **Clásicos del acid** de fábrica (`app/classics.h`), con nombres guiño: dieciséis en 17–32 en el FM-1 y en 33–48 en el
-  SMK-37, que lleva además ocho líneas de Hardfloor en 25–32. Solo donde no hay nada guardado. Los acabados en A y B son
+  sale bit a bit igual. Mutar slides y acentos pasa a **OCT- + ARP**. En sus páginas la onda va en
+  el sitio del ciclista, con el ahora en el centro (a 1/16 se queda quieta y se mueve el punto) y el otro LFO detrás, en
+  gris. El editor web no los enseña. Prueba `app/tests/smk37_lfo.txt`.
+- **Dos generadores, por turnos**: una línea del de siempre (v5, el de VCV) y otra del nuevo (v7, `acid_generate_riff`), que
+  hace líneas con un motivo de 4, 8 o 16 pasos que vuelve con el final cambiado. Tiene siete caracteres (hipnótica, con
+  huecos, melódica, rodada, saltarina, de notas largas y a contratiempo), y ninguno se repite hasta pasadas cuatro líneas
+  suyas. Sus probabilidades parten de sumas sobre las 34 líneas de `classics.h` (`tools/riff_corpus.py` →
+  `app/dsp/riff_corpus.h`). La primera versión (v6) salía dos de cada tres veces y el 61 % de las líneas quedaba en una o
+  dos notas distintas; ahora, el 21 %, y con el v5 solo, el 33 %. Cada patrón guarda con cuál se hizo, y los de antes no
+  cambian. Pruebas `app/tests/riff.txt`, `tests/pattern_riff.c` y `tests/pattern_variety.c`.
+- **Clásicos del acid** de fábrica (`app/classics.h`), con nombres guiño: dieciséis en 17–32 en el FM-1, donde no hay nada
+  guardado, y 34 en el SMK-37, en su BANK B (B1–B34). Los acabados en A y B son
   las dos líneas de un mismo tema. Los pasos salen de tablas publicadas; el sonido es nuestro. Qué es cada uno y de dónde
-  sale, en `docs/clasicos.md`. El SMK-37 suma diez en 55–64: The Prodigy, Jeff Mills, Nathan Fake, Aphex Twin y Plastikman. Prueba `app/tests/smk37_classics.txt`. **Nadie los ha comparado aún con los discos.**
+  sale, en `docs/clasicos.md`. El SMK-37 suma ocho de Hardfloor y diez más: The Prodigy, Jeff Mills, Nathan Fake, Aphex Twin y Plastikman. Prueba `app/tests/smk37_classics.txt`. **Nadie los ha comparado aún con los discos.**
+- **BANK A y BANK B** (solo SMK-37): 64 patrones cada uno. Con KNOB BANK mantenido, OCT- es A y OCT+ es B, y al soltar se
+  queda la pantalla; con FADER BANK mantenido, igual, para guardar. OCT± sueltos cambian de dieciséis dentro del banco. El A
+  es el de siempre, del usuario; el B trae los clásicos y también se puede grabar. El B se lee directamente de la flash
+  (`0xA1000`–`0xB1FFF`, dos copias por grupo de ocho), así que solo gasta 1 KB de RAM. La copia de seguridad por USB y el
+  editor web solo ven el A. Prueba `app/tests/smk37_banks.txt`.
 - **fm1-base** pasa de `e07ebca` a `d5d27c6`, con la pantalla de los FM-1 más nuevos.
 - Medido en el emulador estricto a 360 MHz, con todos los efectos puestos: 60 % de CPU, frente al 68 % de la 1.6.1.
 

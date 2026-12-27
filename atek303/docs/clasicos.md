@@ -1,8 +1,9 @@
 # Los clásicos del acid
 
 Presets de fábrica con las líneas más pedidas a una 303 (`app/classics.h`), con nombres guiño por decisión de Javier
-(27/12): el tema de verdad se dice aquí y en el código, no en la pantalla. Dieciséis van en 17–32 (FM-1) o 33–48 (SMK-37,
-tercer banco de pads); el SMK-37 suma ocho en 25–32 y diez en 55–64. Solo aparecen donde no hay nada guardado.
+(27/12): el tema de verdad se dice aquí y en el código, no en la pantalla. En el FM-1, los
+dieciséis primeros van en 17–32, donde no hay nada guardado. En el SMK-37, los 34 van en el BANK B (B1–B34), en el orden de la
+tabla; se escriben en la flash la primera vez que arranca y desde entonces se pueden cambiar o borrar.
 
 Son **los pasos**, pasados de tablas de aficionados; el sonido es nuestro. Nadie los ha comparado con el disco de oído.
 

@@ -46,7 +46,7 @@
  *   PRESETS         the encoder opens the PRESET LIST (the 32 slots) and moves through it; a saved preset
  *                   loads as the cursor reaches it (running: at the end of the pattern, as on a 303; NEXT
  *                   until then). A fresh FM-1 comes with Javier's in slots 1..15 and sixteen acid classics
- *                   (classics.h) in 17..32; on the SMK-37 in 33..48, and eight more in 25..32. Only where nothing was saved yet.
+ *                   (classics.h) in 17..32; on the SMK-37, 34 of them in BANK B. Only where nothing was saved yet.
  *                   In the list (SEL lit): SEL loads the one selected at once (running too); the white keys are
  *                   the presets of the cursor's half (1..16 or 17..32: the one loaded lit, the saved ones dim) and load
  *                   at once; ENV twice deletes the one selected, SAVE opens the SAVE screen on it, HOME closes it (it closes by itself after 6 s untouched)
@@ -190,9 +190,11 @@ static void lfo_put(int l, int f, int v)
     int at = 12 * l + LFO_AT[f];
     lfo_bits_put(&set, (lfo_bits(&set) & ~((uint32_t)LFO_MASK[f] << at)) | ((uint32_t)v ^ lfo_zero(l, f)) << at);
 }
-#define NPRESETS 64                            /* four banks of sixteen pads, as a TB-303's four pattern groups */
+#define NPRESETS 64                            /* four groups of sixteen pads, as a TB-303's pattern groups: BANK A */
+#define NSLOTS 128                             /* ... and BANK B, 64 more, read in place from the flash (bank B, below) */
 #else
 #define NPRESETS 32
+#define NSLOTS NPRESETS
 #endif
 #define PRESETS_PER_OBJ 8
 typedef struct {
@@ -207,6 +209,46 @@ typedef char preset_fits[sizeof(preset_t) * PRESETS_PER_OBJ <= PLAT_STORE_MAX ? 
 #else
 #define PRESET_OBJ(b) ((uint32_t)(OBJ_PRESETS_A + (b)))
 #endif
+#if PLAT_SMK37
+/* BANK B (slots 64..127) is not in RAM: each eight presets have a pair of sectors in PLAT_XDATA1, one of them current, and
+ * are read where they are (the render too: a write only masks it a page at a time, and never touches the current one). A
+ * sector: the header, written last, and the eight presets, up to 0xF00 (plat.h: from there on these sectors stay erased).
+ * The slot being changed is in b_ed until it is written */
+#define B_AT(g, c) (0xA1000u + ((uint32_t)(g) * 2u + (uint32_t)(c)) * 0x1000u + ((g) > 6 ? 0x1000u : 0u))   /* (over the owner's) */
+#define B_MAGIC 0x42333033u                    /* "303B" */
+#define B_GROUPS ((NSLOTS - NPRESETS) / PRESETS_PER_OBJ)
+typedef struct { uint32_t magic, size, seq, hash, rsv[12]; } b_hdr_t;
+typedef char b_fits[sizeof(b_hdr_t) + sizeof(preset_t) * PRESETS_PER_OBJ <= 0xF00u ? 1 : -1];
+static int8_t b_cur[B_GROUPS] = {-1, -1, -1, -1, -1, -1, -1, -1};   /* the current sector of each, -1 none */
+static preset_t b_ed, b_tmp;
+static volatile int8_t b_ed_slot = -1;
+static const preset_t *pre_at(int slot)
+{
+    static const preset_t NONE;
+    int g = (slot - NPRESETS) / PRESETS_PER_OBJ;
+    if (slot < NPRESETS)
+        return &presets[slot];
+    if (slot == b_ed_slot)
+        return &b_ed;
+    return b_cur[g] < 0 ? &NONE : (const preset_t *)(const void *)(plat_data(B_AT(g, b_cur[g])) + sizeof(b_hdr_t)) + slot % PRESETS_PER_OBJ;
+}
+static preset_t *pre_edit(int slot)            /* to change it; preset_flash keeps it */
+{
+    if (slot < NPRESETS)
+        return &presets[slot];
+    if (slot != b_ed_slot) {
+        b_tmp = *pre_at(slot);
+        b_ed_slot = -1;
+        b_ed = b_tmp;
+        b_ed_slot = (int8_t)slot;
+    }
+    return &b_ed;
+}
+#else
+#define pre_at(slot) ((const preset_t *)&presets[slot])
+#define pre_edit(slot) (&presets[slot])
+#endif
+static int preset_flash(int slot);             /* its eight into the flash; 1 = done */
 static int8_t cur_preset = -1;                 /* the one loaded (or saved) last, -1 none */
 
 /* the OPTIONS menu (OCT- + HOME): the unit's own choices, apart from the settings so no preset carries them (OBJ_OPTIONS,
@@ -630,11 +672,11 @@ static void euclid_apply(acid_pattern_t *pat, const acid_params_t *p, uint32_t s
     acid_sanitize(pat, set.scale);
 }
 #endif
-/* the two generators: the acid one of the ATEK303 SEQ and the riffs, two in three (the seed says); a pattern stays with its own */
+/* the two generators: the acid one of the ATEK303 SEQ and the riffs, by turns; a pattern stays with its own */
 static void gen_line(acid_pattern_t *pat, const acid_params_t *p, uint32_t seed, int version)
 {
-    if (version == 6)
-        acid_generate_riff(pat, p, seed);
+    if (version >= 6)
+        acid_generate_riff(pat, p, seed, version);
     else
         acid_generate(pat, p, seed);
 }
@@ -643,11 +685,24 @@ static volatile uint8_t pend_gen;              /* SEQ while running: the new pat
                                                   seed even with LOCK, the generator having changed) */
 static void seq_generate(int new_seed)
 {
+    static uint32_t last_chars;                /* the characters of the last riffs, + 1, four bits each */
+    static uint8_t riff_next = 1;
     acid_params_t p = gen_params();
     uint32_t seed = set.pattern.seed;
+    int version = set.pattern.algorithm_version, i, c = 0;
     if (new_seed) {
-        seed_entropy = seed_entropy * 1664525u + 1013904223u + sq.now;
-        seed = seed_entropy ? seed_entropy : 1u;
+        version = riff_next ? 7 : 5;
+        riff_next ^= 1u;
+        for (i = 0; i < 40; i++) {
+            seed_entropy = seed_entropy * 1664525u + 1013904223u + sq.now;
+            seed = seed_entropy ? seed_entropy : 1u;
+            c = acid_riff_character(seed) + 1;
+            if (version == 5 || (c != (int)(last_chars & 15u) && c != (int)(last_chars >> 4 & 15u) && c != (int)(last_chars >> 8 & 15u)
+                                 && c != (int)(last_chars >> 12 & 15u)))
+                break;                         /* (a riff: not of the character of any of the four before it) */
+        }
+        if (version != 5)
+            last_chars = last_chars << 4 | (uint32_t)c;
     }
 #if SEQ_KEEPS
     if (gen_scale >= 0 && set.scale == ACID_SCALES_LEN - 1) {   /* the scale back, for the new pattern */
@@ -657,7 +712,7 @@ static void seq_generate(int new_seed)
     gen_scale = -1;
     steps_clear();
 #endif
-    gen_line(&set.pattern, &p, seed, !new_seed ? set.pattern.algorithm_version : (seed ^ seed >> 13) % 3u ? 6 : 5);
+    gen_line(&set.pattern, &p, seed, version);
 #if PLAT_SMK37
     set.locked &= (uint8_t)~(SET_EUCLID | SET_BLANK);
     euc_rot = 0;
@@ -683,7 +738,7 @@ static void seq_from_grid(const acid_grid_t *g)
     int st, any = 0;
     for (st = 0; st < set.pattern.time_length; st++)
         any |= g->gate[st];
-    acid_import(&set.pattern, g, set.pattern.time_length, set.pattern.seed, set.pattern.algorithm_version == 6 ? 6 : 3);
+    acid_import(&set.pattern, g, set.pattern.time_length, set.pattern.seed, set.pattern.algorithm_version >= 6 ? set.pattern.algorithm_version : 3);
     acid_sanitize_ex(&set.pattern, set.scale, 1);   /* the player's slides stay, valid or not */
     set.locked = (uint8_t)((set.locked & ~SET_BLANK) | (any ? 0u : SET_BLANK));
     seq_render_grid();
@@ -1180,10 +1235,10 @@ static void draft_keep(int next)               /* the pattern there is, before `
     static settings_t was;
     int i, k, n = 0, slot = loaded_preset;
     draft_t *d;
-    if (slot < 0 || slot == next || !presets[slot].used || !draft_dirty())
+    if (slot < 0 || slot == next || !pre_at(slot)->used || !draft_dirty())
         return;
     d = draft_of(slot);
-    was = d ? d->s : presets[slot].s;
+    was = d ? d->s : pre_at(slot)->s;
     for (i = 0; i < NDRAFTS && !d; i++)
         if (!draft[i].slot)
             d = &draft[i];
@@ -1222,8 +1277,8 @@ static void draft_boot(void)                   /* the state at power-on is a pre
 {
     int i;
     loaded_preset = -1;
-    for (i = 0; i < NPRESETS; i++)
-        if (presets[i].used && hash_seq(&presets[i].s, 0) == hash_seq(&set, 0) && hash_snd(&presets[i].s) == hash_snd(&set)) {
+    for (i = 0; i < NSLOTS; i++)
+        if (pre_at(i)->used && hash_seq(&pre_at(i)->s, 0) == hash_seq(&set, 0) && hash_snd(&pre_at(i)->s) == hash_snd(&set)) {
             draft_base(i, 0);
             cur_preset = (int8_t)i;
             return;
@@ -1242,7 +1297,7 @@ static void preset_apply(int a, int keep)      /* a preset, whole, but the page 
     uint8_t page = set.page;
     uint16_t tempo = set.tempo;
     int k;
-    if (a < 0 || a >= NPRESETS || !presets[a].used)
+    if (a < 0 || a >= NSLOTS || !pre_at(a)->used)
         return;
 #if PLAT_SMK37
     for (k = 0; k < AT_NPARAMS; k++)
@@ -1258,9 +1313,9 @@ static void preset_apply(int a, int keep)      /* a preset, whole, but the page 
         draft_drop(a);
     d = draft_of(a);
     keep &= 1;
-    set = d ? d->s : presets[a].s;
+    set = d ? d->s : pre_at(a)->s;
 #else
-    set = presets[a].s;
+    set = pre_at(a)->s;
 #endif
     set.page = page;
     if (keep)
@@ -1302,7 +1357,7 @@ static void preset_apply(int a, int keep)      /* a preset, whole, but the page 
 static void chain_to(int pos)                  /* (the same pattern again: as it is, with what was done to it meanwhile) */
 {
     chain.pos = (int8_t)pos;
-    if (chain.slot[pos] != loaded_preset && presets[chain.slot[pos]].used)   /* (deleted meanwhile: it goes on as it is) */
+    if (chain.slot[pos] != loaded_preset && pre_at(chain.slot[pos])->used)   /* (deleted meanwhile: it goes on as it is) */
         preset_apply(chain.slot[pos], 1);
 }
 #endif
@@ -1646,7 +1701,7 @@ static void seq_edit(int step, int op, int val)
 #if SEQ_KEEPS
     seq_from_grid(&g);
 #else
-    acid_import(&set.pattern, &g, set.pattern.time_length, set.pattern.seed, set.pattern.algorithm_version == 6 ? 6 : 3);
+    acid_import(&set.pattern, &g, set.pattern.time_length, set.pattern.seed, set.pattern.algorithm_version >= 6 ? set.pattern.algorithm_version : 3);
     acid_sanitize_ex(&set.pattern, set.scale, 1);   /* the player's slides stay, valid or not */
     seq_render_grid();
 #endif
@@ -1690,10 +1745,10 @@ static float lfo_rand(uint32_t n, uint32_t l)  /* -1..1, the same for the same c
     h ^= h >> 13;
     return (float)(h >> 8 & 0xFFFFu) * (2.0f / 65535.0f) - 1.0f;
 }
-static float lfo_now(int l)                    /* -1..1 */
+static float lfo_when(int l, uint32_t n, float at)   /* -1..1: at sixteenth n since PLAY, and `at` of the next */
 {
-    uint32_t len = 128u >> lfo_get(l, LFO_RATE), cyc = lfo_n / len;
-    float p = ((float)(lfo_n % len) + lfo_at) / (float)len, a;
+    uint32_t len = 128u >> lfo_get(l, LFO_RATE), cyc = n / len;
+    float p = ((float)(n % len) + at) / (float)len, a;
     switch (lfo_get(l, LFO_WAVE)) {
     case 1:
         return fm_sinf(6.2831853f * p);
@@ -1720,7 +1775,7 @@ static void lfo_apply(float *mod, uint32_t n)  /* render, each chunk: what they 
     if (!(set.locked & SET_LFO))
         return;
     for (l = 0; l < 2; l++) {
-        float v = lfo_now(l), d = (float)lfo_get(l, LFO_DEPTH) / (float)(LFO_DEPTHS - 1);
+        float v = lfo_when(l, lfo_n, lfo_at), d = (float)lfo_get(l, LFO_DEPTH) / (float)(LFO_DEPTHS - 1);
         int to = lfo_get(l, LFO_DEST);
         lfo_said[l] = (int)(v * 100.0f);
         mod[to] += v * (to == 5 ? 12.0f * d * d : 0.5f * d);   /* PITCH: up to an octave each way; the knobs: half their way */
@@ -1917,7 +1972,7 @@ static void app_render_events(void)
 #endif
         } else if (kind == EV_OPTION)            /* OPTIONS: a fine-tuning choice into the voice */
             at_option(&voice, (int)a, (int)b);
-        else if (kind == EV_LOAD && a < NPRESETS && presets[a].used) {
+        else if (kind == EV_LOAD && a < NSLOTS && pre_at(a)->used) {
             if (b & 1u)                        /* SEL or a key in the list: at once, running or not */
                 pend_preset = -1;
             pend_keep = (uint8_t)(b >> 1 & 1u);
@@ -2136,6 +2191,72 @@ static int settings_ok(const settings_t *t)
         ok = t->fx[i] >= 0.0f && t->fx[i] <= 6.0f;
     return ok;
 }
+#if PLAT_SMK37
+static void bytes_zero(void *d, uint32_t n)
+{
+    uint8_t *b = d;
+    while (n--)
+        *b++ = 0;
+}
+static uint32_t b_hash(const uint8_t *d) { return hash_of(2166136261u, d + sizeof(b_hdr_t), sizeof(preset_t) * PRESETS_PER_OBJ); }
+static int b_seen(int g, int c)                /* that sector is whole */
+{
+    const uint8_t *d = plat_data(B_AT(g, c));
+    const b_hdr_t *h = (const b_hdr_t *)(const void *)d;
+    return d && h->magic == B_MAGIC && h->size == sizeof(preset_t) && h->hash == b_hash(d);
+}
+static int b_write(int g, int classics)        /* the eight as they are (or the classics) into the other sector, then that one is current */
+{
+    int i, to = b_cur[g] == 0, first = NPRESETS + g * PRESETS_PER_OBJ;
+    uint32_t at = B_AT(g, to);
+    const uint8_t *d = plat_data(at), *old = b_cur[g] < 0 ? 0 : plat_data(B_AT(g, !to));
+    b_hdr_t h;
+    if (!d || plat_data_erase(at))
+        return 0;
+    for (i = 0; i < PRESETS_PER_OBJ; i++) {
+        if (!classics)
+            b_tmp = *pre_at(first + i);
+        else if (!classic_make(g * PRESETS_PER_OBJ + i, &b_tmp))
+            bytes_zero(&b_tmp, sizeof b_tmp);
+        if (plat_data_write(at + sizeof h + (uint32_t)i * sizeof b_tmp, &b_tmp, sizeof b_tmp))
+            return 0;
+        if (hash_of(1u, d + sizeof h + (uint32_t)i * sizeof b_tmp, sizeof b_tmp) != hash_of(1u, &b_tmp, sizeof b_tmp))
+            return 0;                          /* read back: not what was written */
+    }
+    bytes_zero(&h, sizeof h);
+    h.magic = B_MAGIC;
+    h.size = sizeof(preset_t);
+    h.seq = old ? ((const b_hdr_t *)(const void *)old)->seq + 1u : 1u;
+    h.hash = b_hash(d);
+    if (plat_data_write(at, &h, sizeof h) || !b_seen(g, to))
+        return 0;
+    b_cur[g] = (int8_t)to;
+    if (b_ed_slot >= first && b_ed_slot < first + PRESETS_PER_OBJ)
+        b_ed_slot = -1;
+    return 1;
+}
+static void b_load(void)                       /* at power-on; a group never written gets its classics, once */
+{
+    int g, c;
+    for (g = 0; g < B_GROUPS; g++) {
+        for (c = 0; c < 2; c++)
+            if (b_seen(g, c) && (b_cur[g] < 0 || (int32_t)(((const b_hdr_t *)(const void *)plat_data(B_AT(g, c)))->seq
+                                                          - ((const b_hdr_t *)(const void *)plat_data(B_AT(g, 0)))->seq) > 0))
+                b_cur[g] = (int8_t)c;
+        if (b_cur[g] < 0 && g * PRESETS_PER_OBJ < NCLASSICS)
+            (void)b_write(g, 1);
+    }
+}
+#endif
+static int preset_flash(int slot)
+{
+    int b = slot / PRESETS_PER_OBJ;
+#if PLAT_SMK37
+    if (slot >= NPRESETS)
+        return b_write((slot - NPRESETS) / PRESETS_PER_OBJ, 0);
+#endif
+    return plat_store_save(PRESET_OBJ(b), &presets[b * PRESETS_PER_OBJ], sizeof(preset_t) * PRESETS_PER_OBJ) == 0;
+}
 /* the settings and the presets from the store. What is missing (a fresh FM-1) comes from the factory: Javier's own
  * (factory_presets.h, made from a backup by tools/factory_from_backup.py) or, without it, the table above */
 static void store_load(void)
@@ -2156,7 +2277,7 @@ static void store_load(void)
             if (b == 0)
                 factory_presets();
 #endif
-#ifdef CLASSICS_IN
+#if defined CLASSICS_IN && !PLAT_SMK37
             classics_bank(b);
 #endif
         }
@@ -2164,6 +2285,9 @@ static void store_load(void)
     for (i = 0; i < NPRESETS; i++)              /* a preset from another layout is not loaded */
         if (presets[i].used && (presets[i].used != 1u || !settings_ok(&presets[i].s)))
             presets[i].used = 0;
+#if PLAT_SMK37
+    b_load();
+#endif
     if (!ok) {
         settings_defaults();
 #ifdef FACTORY_BANKS
@@ -2561,14 +2685,22 @@ static void octave_step(int32_t d)
     app_say("OCTAVE", t);
 }
 
+static void slot_text(int i, char *t)          /* "07"; on the SMK-37, with its bank: "A07", "B34" */
+{
+#if PLAT_SMK37
+    *t++ = i < NPRESETS ? 'A' : 'B';
+    i %= NPRESETS;
+#endif
+    t[0] = (char)('0' + (i + 1) / 10);
+    t[1] = (char)('0' + (i + 1) % 10);
+    t[2] = 0;
+}
 static void preset_say(int i, const char *what)
 {
     char t[24];
-    t[0] = (char)('0' + (i + 1) / 10);
-    t[1] = (char)('0' + (i + 1) % 10);
-    t[2] = ' ';
-    t[3] = 0;
-    text_cat(t, presets[i].name);
+    slot_text(i, t);
+    text_cat(t, " ");
+    text_cat(t, pre_at(i)->name);
     app_say(what, t);
 }
 /* the state at power-on. The ninth page is saved as the first: the firmwares of before take a state on it for a broken one */
@@ -2585,16 +2717,14 @@ static int state_save(void)
 /* the preset, whole, into a slot under a name */
 static void preset_save(int slot, const char *name)
 {
-    int i, bank, ok;
+    int i, ok;
     for (i = 0; i < 15; i++)
-        presets[slot].name[i] = name[i];
-    presets[slot].s = set;
+        pre_edit(slot)->name[i] = name[i];
+    pre_edit(slot)->s = set;
     if (set.page > 7u)
-        presets[slot].s.page = 0;              /* (as state_save) */
-    presets[slot].used = 1;
-    bank = slot / PRESETS_PER_OBJ;
-    ok = plat_store_save(PRESET_OBJ(bank), &presets[bank * PRESETS_PER_OBJ],
-                         sizeof(preset_t) * PRESETS_PER_OBJ) == 0;
+        pre_edit(slot)->s.page = 0;              /* (as state_save) */
+    pre_edit(slot)->used = 1;
+    ok = preset_flash(slot);
     ok = ok && state_save();   /* and the state at power-on */
     if (!ok) {
         app_warn("SAVE", "FAILED");
@@ -2626,9 +2756,9 @@ static void save_slot_to(int slot)             /* the slot's own name follows, u
     ui.save_slot = (int8_t)slot;
     if (ui.save_named)
         return;
-    if (presets[slot].used)
+    if (pre_at(slot)->used)
         for (i = 0; i < 15; i++)
-            ui.save_name[i] = presets[slot].name[i];
+            ui.save_name[i] = pre_at(slot)->name[i];
     else
         save_new_name();
 }
@@ -2637,9 +2767,9 @@ static void save_open(void)
 {
     int i, slot = ui.list ? ui.list_cur : cur_preset;
     if (slot < 0) {
-        for (i = 0; i < NPRESETS && presets[i].used; i++)
+        for (i = 0; i < NSLOTS && pre_at(i)->used; i++)
             ;
-        slot = i < NPRESETS ? i : 0;
+        slot = i < NSLOTS ? i : 0;
     }
     ui.save = 1;
     ui.save_yes = 0;
@@ -2659,9 +2789,9 @@ static void preset_step(int32_t d)
         ui.list = 1;
         ui.list_cur = (int8_t)(cur_preset >= 0 ? cur_preset : 0);
     } else {
-        int c = ((ui.list_cur + d) % NPRESETS + NPRESETS) % NPRESETS;
+        int c = ((ui.list_cur + d) % NSLOTS + NSLOTS) % NSLOTS;
         ui.list_cur = (int8_t)c;
-        if (presets[c].used)
+        if (pre_at(c)->used)
             post(EV_LOAD, (uint32_t)c, 0);     /* running: it waits for the end of the pattern (NEXT) */
     }
     ui.del_t = 0;
@@ -2676,7 +2806,7 @@ static void preset_load_now(int c)
     ui.list_cur = (int8_t)c;
     ui.list_until = plat_ms() + 6000u;
     ui.del_t = 0;
-    if (presets[c].used)
+    if (pre_at(c)->used)
         post(EV_LOAD, (uint32_t)c, 1);
     else
         app_warn("EMPTY", "NOT LOADED");
@@ -2684,13 +2814,12 @@ static void preset_load_now(int c)
 }
 static void preset_delete(int slot)
 {
-    int bank = slot / PRESETS_PER_OBJ;
+    preset_t *p = pre_edit(slot);
     uint32_t i;
-    presets[slot].used = 0;
-    for (i = 0; i < sizeof presets[slot].name; i++)
-        presets[slot].name[i] = 0;
-    if (plat_store_save(PRESET_OBJ(bank), &presets[bank * PRESETS_PER_OBJ],
-                        sizeof(preset_t) * PRESETS_PER_OBJ) != 0) {
+    p->used = 0;
+    for (i = 0; i < sizeof p->name; i++)
+        p->name[i] = 0;
+    if (!preset_flash(slot)) {
         app_warn("DELETE", "FAILED");
         return;
     }
@@ -2889,6 +3018,7 @@ static struct {
     uint8_t rec_free;                          /* EUCLID's, from an empty ring: step after step, as there are no hits to go by */
     uint8_t bank, patt_back;                   /* the pattern mode: the sixteen on the pads; the view it was entered from */
     uint8_t kb_hold, kb_used, kb_in;           /* KNOB BANK down; with pads meanwhile; the mode was already on */
+    uint8_t letter;                            /* ... with OCT: A / B was chosen, and the screen stays */
     uint8_t chain_n;                           /* the chain being tapped */
     uint8_t fb_hold, fb_used, fb_in;           /* FADER BANK down: a pad keeps the pattern there; as KNOB BANK's */
     uint8_t fb_latch;                          /* ... tapped: the next pad does */
@@ -3205,7 +3335,8 @@ static void smk_steps_to(int n)                /* the last step's pad, and 16 mo
     smk_len(n);
 }
 /* ------------------------------------------------------------ the pattern mode --- */
-/* KNOB BANK: the sixteen pads are the patterns (the presets) of a bank, OCT -/+ (and < >) the bank. A pad: that pattern at
+/* KNOB BANK: the sixteen pads are the patterns (the presets) of a bank, OCT -/+ (and < >) its
+ * sixteens, 1..64; KNOB BANK or FADER BANK held + OCT -/+: BANK A (the user's) or BANK B (the classics'). A pad: that pattern at
  * the end of the one playing. KNOB BANK held + pads: a chain, in the order they are tapped, round and round. FADER BANK
  * held + a pad: the pattern there is kept in it; in use, the same pad again writes over it. A new one gets a name by
  * chance: MOD walks through others, or the 37 keys write it (C3 A .. C#5 Z, D5 0 .. B5 9, C6 a space; < deletes). The
@@ -3230,11 +3361,21 @@ static void patt_enter(void)
 }
 static void patt_bank(int32_t d)
 {
-    int b = smk.bank + (d > 0 ? 1 : -1);
-    if (b < 0 || b >= NPRESETS / 16)
+    int b = smk.bank % 4 + (d > 0 ? 1 : -1);
+    if (b < 0 || b > 3)
         return;
-    smk.bank = (uint8_t)b;
+    smk.bank = (uint8_t)(smk.bank / 4 * 4 + b);
     ui.redraw = 1;
+}
+static int patt_letter(int b)                  /* KNOB BANK or FADER BANK held + OCT -/+: BANK A / B; 1: it was that */
+{
+    if (!patt_on() || !(smk.kb_hold || smk.fb_hold))
+        return 0;
+    smk.bank = (uint8_t)(smk.bank % 4 + 4 * b);
+    smk.letter = 1;
+    app_say("BANK", b ? "B" : "A");
+    ui.redraw = 1;
+    return 1;
 }
 static void patt_name(int c)                   /* the c-th name by chance: the same place, the same name */
 {
@@ -3248,8 +3389,7 @@ static void patt_name(int c)                   /* the c-th name by chance: the s
 }
 static void patt_flash(int slot)
 {
-    int bank = slot / PRESETS_PER_OBJ;
-    int ok = plat_store_save(PRESET_OBJ(bank), &presets[bank * PRESETS_PER_OBJ], sizeof(preset_t) * PRESETS_PER_OBJ) == 0;
+    int ok = preset_flash(slot);
     if (ok && !sq.running)                     /* (playing: one write, not two: each silences the sound a moment) */
         ok = state_save();
     if (ok)
@@ -3272,12 +3412,12 @@ static void patt_named(void)                   /* the name is settled: kept */
     if (i == 15 || !ui.save_name[i])
         patt_name(smk.name_c);
     for (i = 0; i < 15; i++)
-        presets[slot].name[i] = ui.save_name[i];
+        pre_edit(slot)->name[i] = ui.save_name[i];
     patt_flash(slot);
 }
 static void patt_store(int slot)
 {
-    int i, was = presets[slot].used, was_at;
+    int i, was = pre_at(slot)->used, was_at;
     smk.over = -1;
     if (backup_hold) {
         app_warn("SAVE", "BACKUP RUNNING");
@@ -3287,12 +3427,12 @@ static void patt_store(int slot)
         smk.name_seed = plat_ms() * 2654435761u ^ set.pattern.seed;
         patt_name(0);
         for (i = 0; i < 15; i++)
-            presets[slot].name[i] = ui.save_name[i];
+            pre_edit(slot)->name[i] = ui.save_name[i];
     }
-    presets[slot].s = set;
+    pre_edit(slot)->s = set;
     if (set.page > 7u)
-        presets[slot].s.page = 0;              /* (as state_save) */
-    presets[slot].used = 1;
+        pre_edit(slot)->s.page = 0;              /* (as state_save) */
+    pre_edit(slot)->used = 1;
     was_at = loaded_preset;
     cur_preset = loaded_preset = (int8_t)slot;
     set_dirty = 0;
@@ -3315,10 +3455,10 @@ static void patt_pad(int i)
     char t[4];
     patt_named();
     ui.redraw = 1;
-    int_text(slot + 1, t);
+    slot_text(slot, t);
     if (patt_saving() || smk.over >= 0) {
         smk.fb_used = 1;
-        if (slot == smk.over || (patt_saving() && !presets[slot].used)) {
+        if (slot == smk.over || (patt_saving() && !pre_at(slot)->used)) {
             patt_store(slot);
             patt_unlatch();
         } else if (smk.fb_hold || (smk.fb_latch && smk.over < 0)) {
@@ -3332,7 +3472,7 @@ static void patt_pad(int i)
         return;
     }
     smk.kb_used = smk.kb_hold;
-    if (!presets[slot].used) {
+    if (!pre_at(slot)->used) {
         app_warn(t, "EMPTY");
         return;
     }
@@ -3355,12 +3495,12 @@ static void patt_frame(uint32_t btn)           /* each frame: the banks let go, 
         else if (smk.chain_n)
             post(EV_CHAIN, smk.chain_n, 0);
         smk.chain_n = 0;
-        smk.patt_leave = smk.kb_in ? !smk.kb_used : smk.kb_used || now - smk.kb_t >= PATT_TAP;
+        smk.patt_leave = smk.letter && !smk.kb_used ? 0 : smk.kb_in ? !smk.kb_used : smk.kb_used || now - smk.kb_t >= PATT_TAP;
         ui.redraw = 1;
     }
     if (smk.fb_hold && !(btn >> B_FBANK & 1u)) {
         smk.fb_hold = 0;
-        if (!smk.fb_used && now - smk.fb_t < PATT_TAP)
+        if (!smk.fb_used && (smk.letter || now - smk.fb_t < PATT_TAP))
             smk.fb_latch = 1;
         else
             smk.patt_leave = !smk.fb_in;
@@ -3439,7 +3579,7 @@ static uint32_t patt_light(int i, uint32_t now)
             return 0x22D3EEu;
     if (draft_of(slot))
         return 0x5A1F90u;
-    return presets[slot].used ? 0x10306Cu : patt_saving() ? 0x101216u : 0u;
+    return pre_at(slot)->used ? 0x10306Cu : patt_saving() ? 0x101216u : 0u;
 }
 /* before the keys and the knobs: the pads hit, held and let go */
 static void smk_pads(void)
@@ -3593,7 +3733,7 @@ static int smk_button(uint32_t k)
         smk.kb_in = ui.view == VIEW_PATT && !ui.edit && !ui.list;
         smk.kb_hold = 1;
         smk.kb_t = plat_ms();
-        smk.kb_used = smk.chain_n = smk.fb_latch = 0;
+        smk.kb_used = smk.chain_n = smk.fb_latch = smk.letter = 0;
         patt_enter();
         return 1;
     }
@@ -3606,7 +3746,7 @@ static int smk_button(uint32_t k)
             smk.fb_in = ui.view == VIEW_PATT && !ui.edit && !ui.list;
         smk.fb_hold = 1;
         smk.fb_t = plat_ms();
-        smk.fb_used = 0;
+        smk.fb_used = smk.letter = 0;
         patt_enter();
         return 1;
     }
@@ -3620,7 +3760,7 @@ static int smk_button(uint32_t k)
 /* the menus: which is up (OPTIONS, SAVE's slots, OVERWRITE?, the presets), how long it is, its cursor there and set */
 enum { MENU_NONE, MENU_OPTS, MENU_SLOT, MENU_YES, MENU_LIST, MENU_NAME };
 static int menu_up(void) { return ui.opts ? MENU_OPTS : ui.save == 2 ? MENU_YES : ui.save ? MENU_SLOT : ui.list ? MENU_LIST : smk.naming ? MENU_NAME : MENU_NONE; }
-static int menu_at(int m) { return m == MENU_OPTS ? ui.opt_cur : m == MENU_YES ? ui.save_yes : m == MENU_SLOT ? ui.save_slot : m == MENU_NAME ? smk.name_c : ui.list_cur; }
+static int menu_at(int m) { return m == MENU_OPTS ? ui.opt_cur : m == MENU_YES ? ui.save_yes : m == MENU_SLOT ? ui.save_slot % NPRESETS : m == MENU_NAME ? smk.name_c : ui.list_cur % NPRESETS; }   /* (MOD: over the bank the cursor is in) */
 static void menu_go(int m, int c, uint32_t now)
 {
     if (m == MENU_OPTS)
@@ -3628,11 +3768,11 @@ static void menu_go(int m, int c, uint32_t now)
     else if (m == MENU_YES)
         ui.save_yes = (uint8_t)c;
     else if (m == MENU_SLOT)
-        save_slot_to(c);
+        save_slot_to(ui.save_slot / NPRESETS * NPRESETS + c);
     else if (m == MENU_NAME)
         patt_name(c);
     else {
-        ui.list_cur = (int8_t)c;
+        ui.list_cur = (int8_t)(ui.list_cur / NPRESETS * NPRESETS + c);
         ui.del_t = 0;
         ui.list_until = now + 6000u;
         smk.list_load_at = (now + 250u) | 1u;  /* (not every preset on the way) */
@@ -3692,7 +3832,7 @@ static void smk_mod_wheel(int32_t raw, uint32_t now)
         smk.list_load_at = 0;
     else if (smk.list_load_at && (int32_t)(now - smk.list_load_at) >= 0) {
         smk.list_load_at = 0;
-        if (presets[ui.list_cur].used && ui.list_cur != cur_preset)
+        if (pre_at(ui.list_cur)->used && ui.list_cur != cur_preset)
             post(EV_LOAD, (uint32_t)ui.list_cur, 0);   /* running: at the end of the pattern, as the encoder's */
     }
 }
@@ -4069,7 +4209,7 @@ static void input(void)
         }
 #endif
         if (ui.save) {                         /* the SAVE screen: SAVE goes on, any other button cancels */
-            if (k == B_SAVE && (ui.save == 1 && presets[ui.save_slot].used)) {
+            if (k == B_SAVE && (ui.save == 1 && pre_at(ui.save_slot)->used)) {
                 ui.save = 2;                   /* a slot in use: OVERWRITE? NO / YES */
                 ui.save_yes = 0;
             } else if (k == B_SAVE && (ui.save == 1 || ui.save_yes)) {
@@ -4103,7 +4243,7 @@ static void input(void)
         if (ui.list && k == B_ENV) {           /* delete: twice, within two seconds */
             int c = ui.list_cur;
             ui.list_until = plat_ms() + 6000u;
-            if (!presets[c].used)
+            if (!pre_at(c)->used)
                 app_warn("EMPTY", "NOT DELETED");
             else if (ui.del_t && plat_ms() - ui.del_t < 2000u) {
                 ui.del_t = 0;
@@ -4119,10 +4259,16 @@ static void input(void)
             ui.oct_used = 0;
 #if PLAT_SMK37
             smk.oct_pads = ui.edit ? 0u : smk.held;
+            if (patt_letter(0)) {
+                smk.oct_pads = 0;
+                ui.oct_used = 1;
+            }
             smk.used |= smk.oct_pads;
 #endif
         }
 #if PLAT_SMK37
+        else if (k == B_OCTUP && patt_letter(1))
+            ;
         else if (k == B_OCTUP && smk.held && !ui.edit) {   /* a pad held: its step an octave up */
             smk_step_edit(ED_OCT, 1);
             app_say("STEP OCTAVE", "+1");
@@ -4264,7 +4410,7 @@ static void input(void)
             if (ui.save == 2)
                 ui.save_yes = (uint8_t)(e > 0);
             else if (k == EN_PRESET)
-                save_slot_to(((ui.save_slot + e) % NPRESETS + NPRESETS) % NPRESETS);
+                save_slot_to(((ui.save_slot + e) % NSLOTS + NSLOTS) % NSLOTS);
             else if (k == EN_SELECT || k == EN_K1) {
                 ui.save_named = 1;
                 save_new_name();
@@ -4377,7 +4523,7 @@ static void input(void)
                 uint32_t bit = 1u << WHITE_KEY[w];
                 if (half + w == cur_preset)
                     kl |= bit;
-                else if (presets[half + w].used)
+                else if (pre_at(half + w)->used)
                     km |= bit;
             }
         }
@@ -4609,8 +4755,8 @@ static void draw_list(void)
     char t[24];
     if (top < 0)
         top = 0;
-    if (top > NPRESETS - 8)
-        top = NPRESETS - 8;
+    if (top > NSLOTS - 8)
+        top = NSLOTS - 8;
     for (band = 0; band < 2; band++) {
         cv_begin(240, band ? 124 : 84, C_BLACK);   /* the whole area: 32 .. 240 */
         for (r = band ? 4 : 0; r < (band ? 8 : 4); r++) {
@@ -4618,16 +4764,14 @@ static void draw_list(void)
             int cur = i == ui.list_cur;
             if (cur)
                 cv_rect(4, y, 232, 19, RGB(0x22, 0x25, 0x2B));
-            t[0] = (char)('0' + (i + 1) / 10);
-            t[1] = (char)('0' + (i + 1) % 10);
-            t[2] = 0;
-            cv_text(10, y + 2, &FONT_B, t, cur ? C_WHITE : C_DIM);
-            if (presets[i].used) {
-                cv_text(40, y + 2, &FONT_B, presets[i].name, i == cur_preset ? C_HI : cur ? C_WHITE : C_GRAY);
+            slot_text(i, t);
+            cv_text(PLAT_SMK37 ? 8 : 10, y + 2, &FONT_B, t, cur ? C_WHITE : C_DIM);
+            if (pre_at(i)->used) {
+                cv_text(PLAT_SMK37 ? 46 : 40, y + 2, &FONT_B, pre_at(i)->name, i == cur_preset ? C_HI : cur ? C_WHITE : C_GRAY);
                 if (i == pend_preset)          /* chosen, on at the end of the pattern */
                     cv_text(196, y + 3, &FONT_XS, "NEXT", AK_AMBER);
             } else
-                cv_text(40, y + 3, &FONT_XS, "- EMPTY -", C_DIM);
+                cv_text(PLAT_SMK37 ? 46 : 40, y + 3, &FONT_XS, "- EMPTY -", C_DIM);
         }
         if (band) {
             cv_text(4, 84, &FONT_T, "PRESETS MOVE  SEL / WHITE KEYS LOAD NOW", C_DIM);
@@ -4676,7 +4820,7 @@ static void draw_save(void)
 {
     char t[24];
     int32_t band, x;
-    int used = presets[ui.save_slot].used;
+    int used = pre_at(ui.save_slot)->used;
     for (band = 0; band < 2; band++) {
         cv_begin(240, band ? 124 : 84, C_BLACK);
         cv_rect(4, 0, 2, band ? 120 : 84, C_LOGO);   /* a frame down the sides */
@@ -4686,9 +4830,13 @@ static void draw_save(void)
         else
             cv_rect(4, 0, 232, 2, C_LOGO);
         if (ui.save == 1 && !band) {
+#if PLAT_SMK37
+            slot_text(ui.save_slot, t);
+#else
             t[0] = (char)('0' + (ui.save_slot + 1) / 100);
             t[1] = (char)('0' + (ui.save_slot + 1) / 10 % 10);
             t[2] = (char)('0' + (ui.save_slot + 1) % 10);
+#endif
             t[3] = 0;
             cv_text(120 - text_w(&FONT_B, "SAVE PRESET") / 2, 8, &FONT_B, "SAVE PRESET", C_WHITE);
             x = cv_text(18, 40, &FONT_B, t, C_WHITE);
@@ -4704,12 +4852,16 @@ static void draw_save(void)
             cv_text(16, 60, &FONT_T, "SAVE = NEXT", C_GRAY);
             cv_text(130, 60, &FONT_T, "OTHER = CANCEL", C_GRAY);
         } else if (!band) {
+#if PLAT_SMK37
+            slot_text(ui.save_slot, t);
+#else
             t[0] = (char)('0' + (ui.save_slot + 1) / 100);
             t[1] = (char)('0' + (ui.save_slot + 1) / 10 % 10);
             t[2] = (char)('0' + (ui.save_slot + 1) % 10);
+#endif
             t[3] = ' ';
             t[4] = 0;
-            text_cat(t, presets[ui.save_slot].name);
+            text_cat(t, pre_at(ui.save_slot)->name);
             cv_text(120 - text_w(&FONT_B, "OVERWRITE?") / 2, 12, &FONT_B, "OVERWRITE?", C_WHITE);
             cv_text(120 - text_w(&FONT_XS, t) / 2, 50, &FONT_XS, t, C_GRAY);
         } else {
@@ -4997,6 +5149,9 @@ static float rd_hill(float u, float p1, float p2)  /* jagged peaks: two triangle
     return a * 0.65f + b * 0.35f;
 }
 static uint16_t ride_sl, ride_sr;           /* the sky's two colours in the last frame drawn */
+#if PLAT_SMK37
+static void draw_dot(float cx, float cy, float R, uint16_t c);
+#endif
 static void draw_ride_at(int32_t at_y, float bike_x, int with_oct)
 {
     /* the sky of each biome, left and right, and whether it is night (moon and stars) */
@@ -5412,7 +5567,89 @@ static void draw_ride_at(int32_t at_y, float bike_x, int with_oct)
     cv_text(234 - text_w(&FONT_T, t), (int32_t)GY - 1, &FONT_T, t, C_HI);
     cv_blit(0, (uint32_t)at_y);
 }
-static void draw_ride(void) { draw_ride_at(ANIM_Y, 112.0f, 1); }
+#if PLAT_SMK37
+/* ARP's pages: the LFO in place of the ride. A window of one bar, or of its whole cycle if it is longer */
+#define LFO_MID 40.0f                          /* the band's middle line, and the way from it at DEPTH 100 % */
+#define LFO_AMP 32.0f
+static float lfo_y(int l, uint32_t n, float at)
+{
+    return LFO_MID - lfo_when(l, n, at) * LFO_AMP * (float)lfo_get(l, LFO_DEPTH) / (float)(LFO_DEPTHS - 1);
+}
+static void draw_lfo_wave(int l, int32_t n0, uint32_t w, float off, uint16_t c, int fill)
+{
+    float k = (float)w / 240.0f, y0 = 0.0f, y1;
+    int32_t x, y, any = 0;
+    for (x = 0; x <= 240; x++) {
+        float t = (float)x * k + off, lo, hi;
+        int32_t i = (int32_t)t;
+        if (n0 + i < 0)                        /* (before PLAY) */
+            continue;
+        y1 = lfo_y(l, (uint32_t)(n0 + i), t - (float)i);
+        if (any) {
+            lo = fm_minf(y0, y1) - (fill ? 1.2f : 0.7f);
+            hi = fm_maxf(y0, y1) + (fill ? 1.2f : 0.7f);
+            if (fill)
+                for (y = (int32_t)fm_minf(lo, LFO_MID); y < (int32_t)fm_maxf(hi, LFO_MID); y++) {
+                    float d = (float)y - LFO_MID;
+                    px_blend(x - 1, y, c, 24u + (uint32_t)((d < 0.0f ? -d : d) * 2.6f));
+                }
+            for (y = (int32_t)lo; y <= (int32_t)hi; y++)
+                px_blend(x - 1, y, c, (uint32_t)(clamp01(fm_minf((float)y + 1.0f, hi) - fm_maxf((float)y, lo)) * 255.0f));
+        }
+        y0 = y1;
+        any = 1;
+    }
+}
+static void draw_lfo(void)
+{
+    int l = set.page - PG_LFO, o = 1 - l;
+    uint32_t n = lfo_n, len = 128u >> lfo_get(l, LFO_RATE), w = len < 16u ? 16u : len, i, beat = w > 32u ? 16u : 4u;
+    float at = lfo_at, off = 0.0f, x = ((float)(n % w) + at) * 240.0f / (float)w, y;
+    int32_t n0 = (int32_t)(n - n % w);
+    int on = lfo_get(l, LFO_WAVE) != 0;
+    if (len > 1u) {                            /* it goes by, now in the middle; at 1/16, too fast for the screen's frames, it
+                                                * stands and the dot goes along it */
+        n0 = (int32_t)n - (int32_t)(w / 2u);
+        off = at;
+        x = 120.0f;
+    }
+    cv_begin(240, ANIM_H, RGB(0x08, 0x0B, 0x12));
+    for (i = 0; i <= w; i += 1u) {
+        uint32_t q = (uint32_t)(n0 + (int32_t)i + 1024);
+        float gx = ((float)i - off) * 240.0f / (float)w;
+        if (q % beat == 0u && gx >= 0.0f && gx < 240.0f)
+            cv_rect((int32_t)gx, 0, 1, ANIM_H, q % (4u * beat) ? RGB(0x16, 0x1C, 0x28) : RGB(0x2C, 0x36, 0x48));
+    }
+    for (i = 0; i < 240u; i += 6u)
+        cv_rect((int32_t)i, (int32_t)LFO_MID, 3, 1, RGB(0x2C, 0x36, 0x48));
+    if (lfo_get(o, LFO_WAVE))
+        draw_lfo_wave(o, n0, w, off, C_DIM, 0);
+    if (on)
+        draw_lfo_wave(l, n0, w, off, C_LOGO, 1);
+    else
+        cv_text(120 - text_w(&FONT_B, "OFF") / 2, 12, &FONT_B, "OFF", C_GRAY);
+    y = on ? lfo_y(l, n, at) : LFO_MID;
+    for (i = 0; i < ANIM_H; i++)
+        px_blend((int32_t)x, (int32_t)i, C_HI, 60u);
+    if (on) {
+        draw_dot(x, y, 6.0f, RGB(0x08, 0x0B, 0x12));
+        draw_dot(x, y, 4.2f, RGB(0xFF, 0xFF, 0xFF));
+    }
+    cv_rect(0, 0, 240, 1, RGB(0x2C, 0x36, 0x48));
+    cv_rect(0, ANIM_H - 1, 240, 1, RGB(0x2C, 0x36, 0x48));
+    cv_blit(0, ANIM_Y);
+}
+#endif
+static void draw_ride(void)
+{
+#if PLAT_SMK37
+    if (set.page >= PG_LFO) {
+        draw_lfo();
+        return;
+    }
+#endif
+    draw_ride_at(ANIM_Y, 112.0f, 1);
+}
 
 /* the intro, after the splash: the rider comes in from the left while the four biomes rush past, slowing to a stop
  * in the mountains (a whole round: the ride then starts where it ends), and the name appears. Any key skips it */
@@ -5489,7 +5726,7 @@ static void draw_header(void)
         int32_t x = cv_text(10, 6, &FONT_B, ui.msg[0], C_WHITE);
         cv_text(x + 8, 6, &FONT_B, ui.msg[1], C_HI);
     } else {
-        int32_t x = cv_text(10, 6, &FONT_B, ui.opts ? "OPTIONS" : ui.save ? "SAVE" : ui.list ? "PRESETS" : EDITING ? EDIT_NAME : ui.view == VIEW_EUCLID ? "EUCLID" : ui.view == VIEW_PATT ? PATT_NAME : ui.view ? "SEQUENCER" : cur_preset >= 0 ? presets[cur_preset].name : APP_NAME, C_WHITE);
+        int32_t x = cv_text(10, 6, &FONT_B, ui.opts ? "OPTIONS" : ui.save ? "SAVE" : ui.list ? "PRESETS" : EDITING ? EDIT_NAME : ui.view == VIEW_EUCLID ? "EUCLID" : ui.view == VIEW_PATT ? PATT_NAME : ui.view ? "SEQUENCER" : cur_preset >= 0 ? pre_at(cur_preset)->name : APP_NAME, C_WHITE);
         if (EDITING) {                         /* the step under the cursor: number, note, accent, slide */
             const acid_grid_t *gg = &sq.grid;
             int st = ui.cursor;
@@ -5635,11 +5872,18 @@ static void draw_patterns(void)
     const uint8_t *c = smk.chain_n ? chain_new : chain.slot;
     char t[24];
     cv_begin(240, 104, C_BLACK);
-    for (i = 0; i < NPRESETS / 16; i++) {
-        x = 31 + i * 59;
-        cv_text(x - text_w(&FONT_XS, BANK[i]) / 2, 2, &FONT_XS, BANK[i], i == smk.bank ? C_WHITE : C_DIM);
-        if (i == smk.bank)
-            cv_rect(x - 22, 18, 44, 2, C_LOGO);
+    for (i = 0; i < 2; i++) {                  /* BANK A / B, the one on the pads filled */
+        t[0] = (char)('A' + i);
+        t[1] = 0;
+        if (i == smk.bank / 4)
+            cv_rect(4 + i * 20, 0, 18, 20, C_LOGO);
+        cv_text(13 + i * 20 - text_w(&FONT_B, t) / 2, 2, &FONT_B, t, i == smk.bank / 4 ? C_WHITE : C_DIM);
+    }
+    for (i = 0; i < 4; i++) {
+        x = 71 + i * 48;
+        cv_text(x - text_w(&FONT_XS, BANK[i]) / 2, 2, &FONT_XS, BANK[i], i == smk.bank % 4 ? C_WHITE : C_DIM);
+        if (i == smk.bank % 4)
+            cv_rect(x - 21, 18, 42, 2, C_LOGO);
     }
     for (i = 0; i < 16; i++) {
         int32_t slot = smk.bank * 16 + i, y = 27 + i / 8 * 38;
@@ -5648,30 +5892,30 @@ static void draw_patterns(void)
         x = 5 + i % 8 * 29;
         for (k = 0; k < n; k++)
             in |= c[k] == slot;
-        f = slot == smk.over ? RED : slot == pend ? AK_AMBER : slot == cur_preset ? C_WHITE : in ? CYAN : draft_of(slot) ? VIOLET : presets[slot].used ? USED : C_DIM;
+        f = slot == smk.over ? RED : slot == pend ? AK_AMBER : slot == cur_preset ? C_WHITE : in ? CYAN : draft_of(slot) ? VIOLET : pre_at(slot)->used ? USED : C_DIM;
         cv_rect(x, y, 27, 34, f);
         if (f == C_DIM) {                      /* empty: an outline */
             cv_rect(x + 1, y + 1, 25, 32, C_BLACK);
             w = C_GRAY;
         } else if (f != USED && f != RED && f != VIOLET)
             w = C_BLACK;
-        if (presets[slot].used && f != VIOLET && (slot == cur_preset ? smk.cur_dirty : draft_of(slot) != 0))
+        if (pre_at(slot)->used && f != VIOLET && (slot == cur_preset ? smk.cur_dirty : draft_of(slot) != 0))
             cv_rect(x, y + 29, 27, 5, VIOLET);
-        int_text(slot + 1, t);
+        int_text(slot % NPRESETS + 1, t);
         cv_text(x + 14 - text_w(&FONT_XS, t) / 2, y + 9, &FONT_XS, t, w);
     }
     cv_blit(0, 32);
     cv_begin(240, 104, C_BLACK);
     if (smk.over >= 0) {
         cv_text(120 - text_w(&FONT_B, "OVERWRITE?") / 2, 6, &FONT_B, "OVERWRITE?", C_WHITE);
-        cv_text(120 - text_w(&FONT_B, presets[smk.over].name) / 2, 32, &FONT_B, presets[smk.over].name, AK_AMBER);
+        cv_text(120 - text_w(&FONT_B, pre_at(smk.over)->name) / 2, 32, &FONT_B, pre_at(smk.over)->name, AK_AMBER);
         cv_text(120 - text_w(&FONT_T, "SAME PAD = YES    ANOTHER = NO") / 2, 66, &FONT_T, "SAME PAD = YES    ANOTHER = NO", C_GRAY);
     } else if (smk.naming) {
         x = 120 - text_w(&FONT_B, ui.save_name) / 2;
         x = cv_text(x, 14, &FONT_B, ui.save_name, C_HI);
         if (name_typed)
             cv_rect(x + 2, 16, 2, 14, C_WHITE);
-        int_text(smk.naming, t);
+        slot_text(smk.naming - 1, t);
         cv_text(6, 0, &FONT_T, "NAME OF", C_GRAY);
         cv_text(48, 0, &FONT_T, t, C_WHITE);
         cv_text(6, 48, &FONT_T, "MOD  OTHER NAMES     < DELETES", C_GRAY);
@@ -5679,23 +5923,23 @@ static void draw_patterns(void)
         cv_text(6, 80, &FONT_T, "BT = DONE", C_GRAY);
     } else {
         cv_text(6, 4, &FONT_T, sq.running ? "PLAYING" : "PATTERN", C_GRAY);
-        cv_text(66, 0, &FONT_B, cur_preset >= 0 ? presets[cur_preset].name : "-", C_WHITE);
+        cv_text(66, 0, &FONT_B, cur_preset >= 0 ? pre_at(cur_preset)->name : "-", C_WHITE);
         if (smk.cur_dirty)
             cv_text(66, 46, &FONT_T, "NOT SAVED", RGB(0xC0, 0x84, 0xFC));
         if (pend >= 0) {
             cv_text(6, 28, &FONT_T, "NEXT", C_GRAY);
-            cv_text(66, 24, &FONT_B, presets[pend].name, AK_AMBER);
+            cv_text(66, 24, &FONT_B, pre_at(pend)->name, AK_AMBER);
         } else if (n) {                        /* the chain: as many as fit, from the one playing */
-            int32_t from = !smk.chain_n && chain.pos > 5 ? chain.pos - 5 : smk.chain_n > 6 ? smk.chain_n - 6 : 0;
+            int32_t from = !smk.chain_n && chain.pos > 3 ? chain.pos - 3 : smk.chain_n > 4 ? smk.chain_n - 4 : 0;
             cv_text(6, 28, &FONT_T, "CHAIN", C_GRAY);
             for (x = 66, i = from; i < n && x < 214; i++) {
-                int_text(c[i] + 1, t);
+                slot_text(c[i], t);
                 x = cv_text(x, 24, &FONT_B, t, !smk.chain_n && i == chain.pos ? C_WHITE : CYAN) + 9;
             }
         }
         cv_text(6, 60, &FONT_T, "KNOB BANK + PADS  CHAIN", C_GRAY);
-        cv_text(6, 76, &FONT_T, "FADER BANK + PAD  SAVE", C_GRAY);
-        cv_text(170, 76, &FONT_T, "OCT  BANK", C_GRAY);
+        cv_text(6, 74, &FONT_T, "FADER BANK + PAD  SAVE", C_GRAY);
+        cv_text(6, 88, &FONT_T, "OCT-+  1-64      EITHER BANK + OCT-+  A / B", C_GRAY);
     }
     cv_blit(0, 136);
 }
@@ -5835,12 +6079,19 @@ static void sp_step(int st)                    /* "STEP 5 OF 16, C3 ACC SLD", "S
     if (g->slide[st])
         sp_cat(" SLD");
 }
+static void sp_num(int i)                      /* a slot's number, after its bank on the SMK-37 */
+{
+#if PLAT_SMK37
+    sp_cat(i < NPRESETS ? "A " : "B ");
+#endif
+    sp_int(i % NPRESETS + 1);
+}
 static void sp_slot(int i)                     /* "PRESET 3, ACID WORM", "PRESET 4, EMPTY" */
 {
     sp_cat("PRESET ");
-    sp_int(i + 1);
+    sp_num(i);
     sp_cat(", ");
-    sp_cat(presets[i].used ? presets[i].name : "EMPTY");
+    sp_cat(pre_at(i)->used ? pre_at(i)->name : "EMPTY");
 }
 static void sp_option(int i, int with_section)   /* "MIDI. MIDI IN CH ALL, 2 OF 17" */
 {
@@ -5861,8 +6112,8 @@ static void sp_option(int i, int with_section)   /* "MIDI. MIDI IN CH ALL, 2 OF 
 static void sp_save_slot(void)                 /* "SLOT 9, EMPTY. NAME ACID WORM" */
 {
     sp_cat("SLOT ");
-    sp_int(ui.save_slot + 1);
-    sp_cat(presets[ui.save_slot].used ? ", OVERWRITE. NAME " : ", EMPTY. NAME ");
+    sp_num(ui.save_slot);
+    sp_cat(pre_at(ui.save_slot)->used ? ", OVERWRITE. NAME " : ", EMPTY. NAME ");
     sp_cat(ui.save_name);
 }
 /* the screen up now: its name, what is on it, and (whole) what its controls do */
@@ -5901,7 +6152,7 @@ static void sp_screen(int whole)
         sp_cat(", ");
         sp_int(ui.list_cur + 1);
         sp_cat(" OF ");
-        sp_int(NPRESETS);
+        sp_int(NSLOTS);
         if (whole)
             sp_cat(". PRESETS: MOVE. SEL OR A WHITE KEY: LOAD. ENV TWICE: DELETE. HOME: CLOSE");
     } else if (ui.edit) {
@@ -6038,7 +6289,7 @@ static void speak(void)
             sp_cat(", ");
             sp_int(ui.list_cur + 1);
             sp_cat(" OF ");
-            sp_int(NPRESETS);
+            sp_int(NSLOTS);
         }
     } else if (ui.edit) {
         if (ui.cursor != sp.edit_cursor || sp_step_sig(ui.cursor) != sp.step_sig)
@@ -6653,7 +6904,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
             rc = RC_BUSY;
         else {
             for (i = 0; i < 15u; i++)
-                presets[slot].name[i] = name[i];
+                pre_edit(slot)->name[i] = name[i];
             rc = px_store_bank((int)slot) ? RC_OK : RC_FLASH;
         }
         px_begin(26);
@@ -6717,7 +6968,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
                 else {
                     px_name(presets[slot].name, (const uint8_t *)px.stage.name, 15);
                     presets[slot].s = px.stage.s;
-                    presets[slot].used = 1;
+                    pre_edit(slot)->used = 1;
 #if PLAT_SMK37
                     post(EV_DROP, (uint32_t)slot, 0);
 #endif
@@ -6911,6 +7162,18 @@ void app_frame(void)
     {                                          /* the ride moves at the tempo while the sequencer runs */
         static uint32_t last_anim;
         uint32_t dt = now - last_anim;
+#if PLAT_SMK37
+        if (set.page >= PG_LFO && dt >= 60u) { /* the LFOs: they go on when stopped too */
+            last_anim = now;
+            if (sq.running && dt < 500u) {
+                anim_beats += (float)dt * 0.001f / (4.0f * sq.period);
+                if (anim_beats > RIDE_CYCLE)
+                    anim_beats -= RIDE_CYCLE;
+            }
+            if (!ui.redraw && !ui.opts && !ui.save && !ui.list && !ui.edit && !ui.view)
+                draw_ride();
+        } else
+#endif
         if (dt >= ANIM_MS) {
             last_anim = now;
             if (sq.running && dt < 500u) {
@@ -7100,7 +7363,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "over"))
         *got = smk.over;
     else if (!strncmp(what, "nam", 3) && what[3] >= '0' && what[3] <= '9')   /* namN: the current one's name, its char N */
-        *got = cur_preset >= 0 ? presets[cur_preset].name[atoi(what + 3)] : -1;
+        *got = cur_preset >= 0 ? pre_at(cur_preset)->name[atoi(what + 3)] : -1;
     else if (!strcmp(what, "rot"))
         *got = euc_rot;
     else if (!strcmp(what, "hits"))            /* the notes struck in the loop */
@@ -7188,8 +7451,8 @@ int app_expect(const char *what, int *got)
         *got = pend_preset;
     else if (!strcmp(what, "npresets")) {
         int k, n = 0;
-        for (k = 0; k < NPRESETS; k++)
-            n += presets[k].used;
+        for (k = 0; k < NSLOTS; k++)
+            n += pre_at(k)->used;
         *got = n;
     } else if (!strcmp(what, "locked"))
         *got = set.locked & SET_LOCK;
