@@ -2,6 +2,8 @@
 wait 1700
 expect lfo1wave 0
 expect lfo2wave 0
+expect lfo1depth 0
+expect lfo2depth 0
 expect lfo1rate 3
 expect lfo1dest 0
 expect lfo2dest 1
@@ -15,31 +17,35 @@ fader 3 0
 wait 100
 fader 0 127
 wait 50
-fader 1 42
+fader 1 0
 wait 50
 fader 2 127
 wait 50
 fader 2 73
 wait 100
 shot smk37_lfo.png
-expect lfo1wave 1
+expect lfo1wave 0
 expect lfo1depth 15
 expect lfo1rate 4
 expect lfo1dest 0
-# el 2: triángulo a 1/16 en PITCH
+# el 2: triángulo en REV MIX
 tap ARP
 wait 100
 expect page 10
 expect lfo2dest 1
+fader 0 0
+wait 50
+fader 0 127
+wait 50
 fader 1 0
 wait 50
-fader 1 85
+fader 1 64
 wait 50
 fader 3 127
 wait 100
-expect lfo2wave 2
-expect lfo2dest 5
-expect lfo1wave 1
+expect lfo2wave 1
+expect lfo2dest 7
+expect lfo1wave 0
 tap ARP
 wait 100
 expect page 9
@@ -68,11 +74,11 @@ wait 500
 expect dirty 0
 power
 wait 1700
-expect lfo1wave 1
+expect lfo1wave 0
 expect lfo1depth 15
 expect lfo1rate 4
-expect lfo2wave 2
-expect lfo2dest 5
+expect lfo2wave 1
+expect lfo2dest 7
 # un patrón (PATTERN LOADS: SEQ ONLY) deja el sonido que hay, con sus LFO; el tempo del patrón no lo cambia
 tap KBANK
 wait 60
@@ -81,8 +87,8 @@ wait 50
 pad 1 up
 wait 400
 expect preset 1
-expect lfo1wave 1
-expect lfo2dest 5
+expect lfo1wave 0
+expect lfo2dest 7
 # mutar y deshacer no los toca
 tap KBANK
 wait 60
@@ -94,9 +100,9 @@ release OCT-
 wait 100
 expect mutgt0 1
 expect octave -1
-expect lfo1wave 1
+expect lfo1wave 0
 expect lfo1depth 15
-expect lfo2dest 5
+expect lfo2dest 7
 # en marcha van con los pasos: el 1, un seno de media nota (8 pasos), arriba a los 2 pasos y abajo a los 6
 tap PLAY
 wait 280
@@ -115,7 +121,10 @@ fader 2 127
 wait 200
 expect lfo1rate 7
 shot smk37_lfo_fast.png
-fader 1 0
+# DEPTH a 0: apagado, con su onda puesta; la pantalla, una línea plana
+fader 0 0
 wait 200
+expect lfo1depth 0
+expect lfo1now 0
 expect lfo1wave 0
 shot smk37_lfo_off.png

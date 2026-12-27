@@ -1,0 +1,100 @@
+# TURING (placa smk37), la tercera pantalla de SEQ: F1 LOCK, F2 NOTES, F3 RANGE, F4 ACCENTS
+#   app/build/host/atek303-smk37_host app/tests/smk37_turing.txt app/build/host
+wait 1700
+tap SEQ
+wait 60
+expect view 1
+tap SEQ
+wait 60
+expect view 2
+tap SEQ
+wait 60
+expect view 4
+expect turlock 100
+expect turnotes 17
+expect turrange 50
+expect mark 1
+# LOCK al 100 % y NOTES en ALL: la línea, tal cual
+tap PLAY
+wait 4200
+expect asmark 1
+expect unsaved 0
+# LOCK a 0: otras notas, en el mismo ritmo y con los mismos acentos y slides
+fader 0 127
+wait 50
+fader 0 0
+wait 50
+expect turlock 0
+shot smk37_turing_libre.png
+wait 2100
+expect asmark 0
+expect samerhythm 1
+# arriba otra vez: congelada
+fader 0 127
+wait 100
+expect turlock 100
+expect mark 1
+wait 4200
+expect asmark 1
+shot smk37_turing.png
+# NOTES 1: todas la misma, sin tocar el ritmo; de vuelta en ALL se queda lo que hay
+fader 1 127
+wait 50
+fader 1 0
+wait 50
+expect turnotes 1
+wait 2100
+expect notesin 1
+expect samerhythm 1
+fader 1 127
+wait 50
+expect turnotes 17
+expect mark 1
+wait 2100
+expect asmark 1
+# REC (con OCT-) vuelve a la línea de antes, con LOCK arriba
+fader 0 0
+wait 2100
+expect samerhythm 1
+press OCT-
+wait 50
+tap REC
+wait 60
+release OCT-
+wait 60
+expect turlock 100
+expect turnotes 17
+# un patrón guardado entra tal cual
+fader 0 127
+wait 60
+fader 0 0
+wait 300
+expect turlock 0
+tap PLAY
+wait 100
+tap KBANK
+wait 60
+pad 3 down 90
+wait 50
+pad 3 up
+wait 300
+expect turlock 100
+expect unsaved 0
+# ... y cambiado por TURING queda como no guardado; NOTES 5 da la vuelta por su cuenta: cinco notas, y la línea ya no es la misma en cada vuelta
+tap KBANK
+wait 100
+expect view 4
+fader 1 127
+wait 50
+fader 1 32
+wait 60
+expect turnotes 5
+tap PLAY
+wait 2100
+expect unsaved 1
+expect mark 1
+wait 2000
+expect asmark 0
+expect samerhythm 1
+tap PLAY
+wait 100

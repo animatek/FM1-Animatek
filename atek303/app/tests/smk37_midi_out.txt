@@ -1,0 +1,158 @@
+# ATEK303 en el SMK-37 de secuenciador externo: lo que sale por USB, que es lo que sale por el jack MIDI OUT
+#   app/build/host/atek303-smk37_host app/tests/smk37_midi_out.txt app/build/host
+wait 1700
+# KNOB CC OUT apagado: ni mandos ni ruedas
+expect midi_out 0
+wheel mod 127
+wheel pitch 8191
+wait 100
+expect midi_out 0
+wheel mod 0
+wheel pitch 0
+wait 200
+# KNOB CC OUT y CLOCK OUT encendidos
+tap GLO
+wait 60
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+expect optcur 6
+spin K1 1
+wait 40
+expect optval 1
+spin K6 1
+wait 30
+expect optcur 7
+expect optval 0
+shot smk37_cc_out.png
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+spin K6 -1
+wait 30
+expect optcur 4
+spin K1 1
+wait 40
+expect optval 1
+tap GLO
+wait 100
+# un step lock sale como el CC de su mando, y el paso siguiente lo devuelve
+pad 0 down 90
+wait 50
+spin K1 100
+wait 60
+pad 0 up
+wait 100
+out
+tap PLAY
+wait 40
+expect_out USB FA 00 00
+expect_out USB B0 4A 7F
+expect_out USB 90 24 7F
+expect_no_out USB B0 4A 0A
+wait 100
+expect_out USB B0 4A 0A
+wait 300
+# una tecla con PLAY transporta: no sale como nota
+out
+tapkey37 20
+wait 40
+expect_no_out USB 90 44 64
+expect_no_out USB 80 44 00
+wait 300
+tap PLAY
+wait 100
+expect_out USB FC 00 00
+out
+# K1..K8, con OCT- TUNE, WAVE y VOLUME; MOD es el CC 1 y PITCH, pitch bend
+spin K1 5
+spin K2 5
+spin K3 5
+spin K4 5
+spin K5 5
+spin K6 5
+spin K7 -5
+spin K8 5
+press OCT-
+wait 40
+spin K6 5
+spin K7 5
+spin K8 5
+release OCT-
+wait 50
+wheel mod 127
+wait 100
+wheel mod 0
+wait 100
+wheel pitch 8191
+wait 50
+wheel pitch 0
+wait 50
+expect_out USB B0 4A 17
+expect_out USB B0 4B 72
+expect_out USB B0 4C 38
+expect_out USB B0 4D 4C
+expect_out USB B0 4E 4C
+expect_out USB B0 51 7F
+expect_out USB B0 52 34
+expect_out USB B0 53 45
+expect_out USB B0 4F 4C
+expect_out USB B0 50 7F
+expect_out USB B0 55 6C
+expect_out USB B0 01 7F
+expect_out USB B0 01 00
+expect_out USB E0 7F 7F
+expect_out USB E0 00 40
+# los faders no salen: FADER CC OUT, OFF de fábrica
+fader 0 100
+wait 50
+fader 1 90
+wait 100
+expect_no_out USB B0 10 64
+fader 0 0
+fader 1 0
+wait 100
+# un LFO sale por el CC 20; con DEPTH a 0 vuelve al centro
+tap ARP
+wait 60
+fader 0 0
+wait 40
+fader 0 127
+wait 60
+out
+wait 2200
+expect_out USB B0 14 7F
+expect_out USB B0 14 01
+out
+fader 0 0
+wait 100
+expect_out USB B0 14 40
+# FADER CC OUT, solo: los faders salen por 16..19
+tap GLO
+wait 60
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+expect optcur 7
+spin K1 1
+wait 40
+expect optval 1
+tap GLO
+wait 100
+out
+fader 1 90
+wait 100
+expect_out USB B0 11 5A

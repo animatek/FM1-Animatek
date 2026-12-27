@@ -739,6 +739,8 @@ void at_set(at_voice_t *v, int param, float value)
         v->param[param] = clampf(value, 0.0f, 1.0f);
 }
 
+void at_now(at_voice_t *v) { update_params(v); }   /* the values just set, for the note about to start (its DECAY, its ACCENT) */
+
 void at_gate(at_voice_t *v, int gate, int note, int accent, int slide)
 {
     v->slide = slide;

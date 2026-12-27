@@ -12,7 +12,7 @@ expect optcur 10
 expect voicecut 8
 wheel mod 0
 wait 50
-expect optcur 20
+expect optcur 21
 wheel mod 127
 wait 50
 expect optcur 0

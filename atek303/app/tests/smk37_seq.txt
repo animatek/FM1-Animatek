@@ -28,6 +28,8 @@ expect view 2
 shot smk37_roll.png
 tap SEQ
 wait 100
+tap SEQ
+wait 100
 expect view 1
 # CHORD en EUCLID: otra secuencia euclidiana, siempre distinta, que empieza en un golpe
 tap ENV

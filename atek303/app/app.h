@@ -67,6 +67,10 @@ void app_redraw(void);
  * plat_sysex_send; main loop */
 #define APP_SYSEX
 int app_sysex(const uint8_t *p, uint32_t n);
+#if PLAT_SMK37
+#define APP_TICK_FAST                          /* MIDI out on time (app.c mo_q) */
+void app_tick_fast(void);
+#endif
 #define APP_HOST_EXPECT
 #define APP_HOST_SPEAKDUMP
 void app_speak_dump(void);

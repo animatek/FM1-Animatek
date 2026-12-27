@@ -20,14 +20,20 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
 - **LOW CUT**, la novena página: quita graves después de DRIVE y antes de los demás efectos (OFF, 60, 90, 130, 190, 280, 400 y
   600 Hz, 12 dB por octava). Se guarda con el preset, en bits que estaban libres: los de antes lo llevan en OFF, y en OFF el
   sonido sale bit a bit igual. El editor web no lo enseña. Prueba `app/tests/lowcut.txt`.
-- **Dos LFO** (solo SMK-37): **ARP** abre el 1 y, otra vez, el 2. F1 DEPTH, F2 WAVE (OFF, SINE, TRI, RANDOM suavizada),
-  F3 RATE, siempre a tempo (8, 4, 2 y 1 compases, 1/2, 1/4, 1/8 y 1/16), y F4 DEST (CUTOFF, RESO, ENV MOD, DECAY, ACCENT y
-  PITCH; el 2 empieza en RESO). Arrancan con PLAY y van clavados a los pasos, también con reloj MIDI; suman sobre el mando
-  o el step lock, y dos al mismo destino se suman. DEPTH al 100 % es medio recorrido del mando a cada lado (PITCH, una
-  octava). Van con el sonido del preset, en bytes libres del registro: los de antes entran apagados, y apagados el sonido
+- **Dos LFO** (solo SMK-37): **ARP** abre el 1 y, otra vez, el 2. F1 DEPTH (a 0, de fábrica, está apagado), F2 WAVE (SINE, TRI, RANDOM suavizada),
+  F3 RATE, siempre a tempo (8, 4, 2 y 1 compases, 1/2, 1/4, 1/8 y 1/16), y F4 DEST (CUTOFF, RESO, ENV MOD, DECAY, ACCENT,
+  DRIVE, DLY MIX y REV MIX; el 2 empieza en RESO). Arrancan con PLAY y van clavados a los pasos, también con reloj MIDI; suman sobre el mando
+  o el step lock, y dos al mismo destino se suman. DEPTH al 100 % es medio recorrido del mando a cada lado. Van con el sonido del preset, en bytes libres del registro: los de antes entran apagados, y apagados el sonido
   sale bit a bit igual. Mutar slides y acentos pasa a **OCT- + ARP**. En sus páginas la onda va en
   el sitio del ciclista, con el ahora en el centro (a 1/16 se queda quieta y se mueve el punto) y el otro LFO detrás, en
   gris. El editor web no los enseña. Prueba `app/tests/smk37_lfo.txt`.
+- **TURING** (solo SMK-37), la tercera pantalla de SEQ (EUCLID, SEQUENCER, TURING; `<` y `>` también las recorren): las
+  notas de la línea, en un bucle que cambia mientras suena, como la Turing Machine de Music Thing. F1 LOCK: al 100 % la
+  línea se queda como está; más abajo, cada nota puede cambiarse por otra de la escala (al 50 %, una de cada cuatro; al
+  0 %, todas). F2 NOTES: cuántas notas tiene el bucle, 1–16 o ALL; con 5 notas sobre 8 golpes caen en otro sitio cada vuelta.
+  F3 RANGE, hasta dónde suben. El ritmo, los acentos, los slides y los step locks no se tocan: va encima de EUCLID. Un
+  patrón entra siempre con LOCK al 100 % y NOTES en ALL, lo guardado no cambia y OCT− + REC devuelve la línea de antes.
+  LOCK, NOTES y RANGE no se guardan; las notas, sí. Prueba `app/tests/smk37_turing.txt`.
 - **Dos generadores, por turnos**: una línea del de siempre (v5, el de VCV) y otra del nuevo (v7, `acid_generate_riff`), que
   hace líneas con un motivo de 4, 8 o 16 pasos que vuelve con el final cambiado. Tiene siete caracteres (hipnótica, con
   huecos, melódica, rodada, saltarina, de notas largas y a contratiempo), y ninguno se repite hasta pasadas cuatro líneas
@@ -98,6 +104,12 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
   PURPLE, CYAN, ROSE), cada azul de la pantalla pasado al color a la misma profundidad, como en los módulos. Los diales
   van con el tema; el ámbar queda solo para los avisos (NEXT, OVERWRITE).
 - **Menú de páginas sin líneas**: las pestañas separadas por puntos, la página en el color del tema y «2/8» a la derecha.
+- **El SMK-37 de secuenciador externo**: todo sale a la vez por USB y por el minijack MIDI OUT. Las notas del
+  secuenciador (SEQ NOTES OUT, de fábrica; un acento va a velocidad 127 y lo demás a 80; un slide se solapa con la
+  siguiente) y el reloj (CLOCK OUT) salen a su tiempo, no por bloques de audio, y la tecla que transporta no suena
+  fuera. Con OPTIONS > KNOB CC OUT en ON: K1–K5, 74–78; K6–K8 (DENSITY, ACCENTS, SLIDES), 81–83; con OCT−, TUNE 79,
+  WAVE 80 y VOLUME 85; MOD, 1; PITCH, pitch bend; LFO 1 y 2, 20 y 21 (64 en reposo). Un step lock manda el CC de su
+  mando justo antes de su nota, y el paso siguiente lo devuelve. F1–F4 no salen, salvo con FADER CC OUT en ON (CC 16–19).
 - **MIDI**: el mapa de CC de entrada es el de salida (74 cutoff, 75 reso, 76 env mod, 77 decay, 78 accent, 79 tune,
   80 wave; el 71 ya no hace nada). **OPTIONS > KNOB CC OUT** (apagado de serie): K1–K4 salen por USB como CC 74–77 con
   el valor del parámetro que mueven en su página. Las OPTIONS de la 1.4 se conservan (pasan del formato OPT2 al OPT3).

@@ -147,6 +147,7 @@ void at_set(at_voice_t *v, int param, float value);   /* 0..1 */
 /* the gate, the note (MIDI), accent and slide, as the module's GATE, V/OCT, ACC and SLIDE inputs:
  * a gate going up plays the note (sliding if the last gate went down with slide held); a gate going
  * down releases it unless slide is held. */
+void at_now(at_voice_t *v);
 void at_gate(at_voice_t *v, int gate, int note, int accent, int slide);
 void at_panic(at_voice_t *v);
 

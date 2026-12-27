@@ -229,10 +229,10 @@ static void reverb_init(void)
     room_init();
     reverb_params(1);
 }
-static void reverb_run(float *l, float *r, uint32_t n, float mix)   /* the last of the chain: over the whole block */
+static void reverb_run(float *l, float *r, uint32_t n, float mix, float step)   /* the last of the chain: over the whole block */
 {
     int32_t x[RM_CHUNK], yl[RM_CHUNK], yr[RM_CHUNK];
-    float g = mix * RM_GAIN / RM_UNIT;
+    float g = mix * RM_GAIN / RM_UNIT, gs = step * RM_GAIN / RM_UNIT;
     reverb_params(0);
     while (n) {
         uint32_t i, c = n < RM_CHUNK ? n : RM_CHUNK;
@@ -242,6 +242,7 @@ static void reverb_run(float *l, float *r, uint32_t n, float mix)   /* the last 
         for (i = 0; i < c; i++) {
             l[i] += g * (float)yl[i];
             r[i] += g * (float)yr[i];
+            g += gs;
         }
         l += c;
         r += c;
@@ -354,6 +355,26 @@ void fx_set(int p, float v)
         par[p] = v;
 }
 
+/* the LFOs' three: a block goes from the last one's value to its own, in a line (no steps); with none on, the knob as it is */
+static const uint8_t FXM_P[FX_NMODS] = {FX_DRIVE, FX_DLY_MIX, FX_REV_MIX};
+static struct { float add, last; uint8_t on, was; } fxm[FX_NMODS];
+void fx_mod(int m, float add, int on)
+{
+    fxm[m].add = on ? add : 0.0f;
+    fxm[m].on = on != 0;
+}
+static float fxm_from(int m, float *to)        /* the block's first value, and its last */
+{
+    float x = par[FXM_P[m]], from;
+    if (fxm[m].on)
+        x = clampf(x + fxm[m].add, 0.0f, 1.0f);
+    from = fxm[m].was ? fxm[m].last : x;
+    fxm[m].was = fxm[m].on;
+    fxm[m].last = *to = x;
+    return from;
+}
+static inline float drive_gain(int type, float x) { return 1.0f + (type == 3 ? 120.0f : type == 2 ? 60.0f : 12.0f) * x * x; }
+
 void fx_tempo(float s) { sixteenth = clampf(s, 0.02f, 2.0f); }
 
 /* LOW CUT: a two-pole high-pass (a state variable filter, trapezoidal), right after DRIVE: what the pedal adds below goes too,
@@ -386,7 +407,10 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
     uint32_t i;
     int dtype = (int)par[FX_DRIVE_TYPE], mtype = (int)par[FX_MOD_TYPE];
     float level = 1.2f * par[FX_LEVEL] * par[FX_LEVEL];      /* 0.6: about the dry level */
-    float mmix = par[FX_MOD_MIX], dmix = par[FX_DLY_MIX], rmix = par[FX_REV_MIX];
+    float mmix = par[FX_MOD_MIX], drv, dto, rto, k = 1.0f / (float)(n ? n : 1u);
+    float drv0 = fxm_from(FX_M_DRIVE, &drv), dmix = fxm_from(FX_M_DLY, &dto), rmix = fxm_from(FX_M_REV, &rto);
+    float dstep = (dto - dmix) * k, rstep = (rto - rmix) * k, gstep;
+    int dly = dmix > 0.0f || dto > 0.0f || fxm[FX_M_DLY].on, rev = rmix > 0.0f || rto > 0.0f || fxm[FX_M_REV].on;
     float fb = 0.95f * par[FX_DLY_FEEDBACK];
     float dlp = onepole_c((float)DLY_DECIM * 800.0f * fm_exp2f(4.0f * par[FX_DLY_TONE]));   /* 800 Hz .. 12.8 kHz */
     float dhp = onepole_c((float)DLY_DECIM * 120.0f);
@@ -401,7 +425,8 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
     float damp = onepole_c(1500.0f * fm_exp2f(3.5f * (1.0f - par[FX_REV_DAMP])));   /* 1.5 .. 17 kHz */
     uint32_t pre = (uint32_t)(par[FX_REV_PRE] * (float)(PRE_MAX - 1u));
 #endif
-    dr.gain_s = 1.0f + (dtype == 3 ? 120.0f : dtype == 2 ? 60.0f : 12.0f) * par[FX_DRIVE] * par[FX_DRIVE];
+    dr.gain_s = drive_gain(dtype, drv0);
+    gstep = (drive_gain(dtype, drv) - dr.gain_s) * k;
     dr.tone_c = onepole_c(700.0f * fm_exp2f(4.1f * par[FX_TONE]));
     dr.pre_c = onepole_c(300.0f);
     if (dtype < 0 || dtype >= FX_DRIVE_TYPES)
@@ -409,7 +434,7 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
 
 #ifdef FX_SMK
     if (dtype == 4) {
-        fune_crush_set(&cr, par[FX_DRIVE]);
+        fune_crush_set(&cr, drv);
         level *= 1.0f / 0.432f;                /* (no gain of its own: LEVEL at 0.6 is the dry level here too) */
     }
 #endif
@@ -418,6 +443,7 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
         /* DRIVE */
         if (dtype)
             x = drive_sample(x, dtype) * level;
+        dr.gain_s += gstep;
         if (lc.want != lc.now)
             low_cut_set(x);
         if (lc.now)
@@ -454,7 +480,7 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
             r = x + mmix * (wr - x * (mtype ? 0.0f : 0.5f));
         }
         /* DELAY: ping-pong; the left line feeds the right and back; the input enters on the left */
-        if (dmix > 0.0f) {
+        if (dly) {
             float a, b, mono = 0.5f * (l + r);
 #ifdef FX_SMK
             delay_half(mono, target, fb, dlp, dhp, &a, &b);
@@ -474,10 +500,11 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
 #endif
             l += dmix * a;
             r += dmix * b;
+            dmix += dstep;
         }
 #ifndef FX_SMK
         /* REVERB */
-        if (rmix > 0.0f && rv_ok) {
+        if (rev && rv_ok) {
             float t, xl, xr, ex, yl = 0.0f, yr = 0.0f;
             rput(R_PRE, 0.5f * (l + r));
             t = rtap(R_PRE, pre + 1u);
@@ -516,13 +543,14 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
                  - rtap(R_D1R, RS(2111)) - rtap(R_AP2R, RS(335)) - rtap(R_D2R, RS(121));
             l += rmix * 0.5f * yl;
             r += rmix * 0.5f * yr;
+            rmix += rstep;
         }
 #endif
         outl[i] = l;
         outr[i] = r;
     }
 #ifdef FX_SMK
-    if (rmix > 0.0f)
-        reverb_run(outl, outr, n, rmix);
+    if (rev)
+        reverb_run(outl, outr, n, rmix, rstep);
 #endif
 }

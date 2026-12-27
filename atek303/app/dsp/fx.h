@@ -49,6 +49,8 @@ extern const uint16_t FX_LOWCUT_HZ[FX_LOWCUTS];
 
 void fx_init(float sr);
 void fx_set(int param, float value);   /* knobs 0..1; the types and TIME as their index */
+enum { FX_M_DRIVE, FX_M_DLY, FX_M_REV, FX_NMODS };
+void fx_mod(int m, float add, int on); /* an LFO on DRIVE, the DELAY's MIX or the REVERB's: what it adds to the knob, each block */
 void fx_low_cut(int i);                /* 0 off, 1 .. FX_LOWCUTS - 1: FX_LOWCUT_HZ, 12 dB an octave, after DRIVE */
 void fx_tempo(float sixteenth_s);      /* the sequencer's step, for the delay's sync */
 float fx_delay_seconds(void);          /* the delay time it plays (clamped to the buffer) */

@@ -1,0 +1,35 @@
+# ATEK303 en el SMK-37: el step lock de DECAY suena en su paso (antes, en la nota siguiente)
+#   app/build/host/atek303-smk37_host app/tests/smk37_locks_decay.txt app/build/host
+wait 1700
+tap KBANK
+wait 60
+press KBANK
+wait 60
+tap OCT+
+wait 60
+release KBANK
+wait 60
+tap OCT+
+wait 60
+pad 4 down 90
+wait 50
+pad 4 up
+wait 300
+tap KBANK
+wait 60
+tap SEQ
+wait 60
+spin K4 -100
+wait 100
+pad 0 down 90
+wait 50
+spin K4 100
+wait 60
+pad 0 up
+wait 100
+expect locks 1
+tap PLAY
+wait 60
+expect notedecay 1087
+wait 130
+expect notedecay 87

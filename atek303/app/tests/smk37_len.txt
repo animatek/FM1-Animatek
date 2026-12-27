@@ -248,6 +248,8 @@ wait 100
 # EUCLID: SEQ + el mismo pad también, y F2 en su bloque
 tap SEQ
 wait 100
+tap SEQ
+wait 100
 expect view 1
 press SEQ
 wait 50
