@@ -10,6 +10,7 @@
  *                   ACID <-> EUCLID (the acid line's notes on a Euclidean rhythm: DENSITY the hits, 1..12 of 16;
  *                   ACCENTS the accents, Euclidean over the hits), and a new pattern of it, LOCK or not
  *   ENV / LFO / ARP mutate TIME / NOTES (octaves) / SLIDES and ACCENTS, on the page of 16 steps on view
+ *                   (the SMK-37's ARP: its two LFOs; OCT- + ARP mutates)
  *   EDIT            the step editor (a piano roll with UP, DOWN, GATE, ACC and SLIDE rows). EDIT goes round the
  *                   sequence's three: the editor -> the SEQ page -> the PATT page -> the editor.
  *                     SELECT moves the cursor over the whole pattern (the page on view follows it);
@@ -135,7 +136,8 @@ typedef struct {
     uint8_t root;                              /* 0..11 */
     uint8_t locked;                            /* SET_LOCK, SET_EUCLID */
     uint16_t tempo;                            /* BPM */
-    uint32_t mutation_counter;
+    uint8_t mutation_counter;                  /* (up to 1.7's first builds the four bytes were the counter) */
+    uint8_t lfo[3];                            /* two LFOs, 12 bits each (lfo_get); theirs only with SET_LFO */
     acid_pattern_t pattern;
     float fx[FX_NPARAMS];                      /* the effects: knobs 0..1, types and TIME as indices */
 } settings_t;
@@ -145,6 +147,7 @@ typedef struct {
 #define SET_CUT 0x38u                          /* bits 3..5: LOW CUT, 0 off .. 7 (FX_LOWCUT_HZ): the presets of before have it off */
 #define CUT_OF(t) (((t)->locked & SET_CUT) >> 3)
 static settings_t set;
+#define SET_LFO 0x40u                          /* set.locked bit 6: lfo[] is the LFOs', not the end of an old counter */
 static uint8_t set_dirty;
 static volatile uint8_t backup_hold;           /* a backup streams over USB: SAVE waits */
 
@@ -153,6 +156,40 @@ static volatile uint8_t backup_hold;           /* a backup streams over USB: SAV
  * of an object leaves: checked below). A preset is the
  * whole settings record and a name; the page it was saved on is not restored. */
 #if PLAT_SMK37
+/* The SMK-37's two LFOs (ARP), in time with the sequencer: a wave (or none), a rate, a destination and a depth. The bits
+ * are kept so that all zeros is OFF, 1 BAR, 53 % and CUTOFF (the second: RESO) */
+enum { LFO_WAVE, LFO_RATE, LFO_DEST, LFO_DEPTH };
+#define LFO_WAVES 4
+#define LFO_RATES 8
+#define LFO_DESTS 6
+#define LFO_DEPTHS 16
+static const uint8_t LFO_N[4] = {LFO_WAVES, LFO_RATES, LFO_DESTS, LFO_DEPTHS};
+static const char *const LFO_WAVE_NAME[LFO_WAVES] = {"OFF", "SINE", "TRI", "RANDOM"};
+static const char *const LFO_RATE_NAME[LFO_RATES] = {"8 BARS", "4 BARS", "2 BARS", "1 BAR", "1/2", "1/4", "1/8", "1/16"};
+static const char *const LFO_DEST_NAME[LFO_DESTS] = {"CUTOFF", "RESO", "ENV MOD", "DECAY", "ACCENT", "PITCH"};
+static const uint8_t LFO_AT[4] = {0, 2, 5, 8}, LFO_MASK[4] = {3, 7, 7, 15};
+static uint32_t lfo_bits(const settings_t *t)
+{
+    return t->locked & SET_LFO ? t->lfo[0] | (uint32_t)t->lfo[1] << 8 | (uint32_t)t->lfo[2] << 16 : 0u;
+}
+static uint32_t lfo_zero(int l, int f) { return f == LFO_RATE ? 3u : f == LFO_DEPTH ? 8u : f == LFO_DEST ? (uint32_t)l : 0u; }
+static int lfo_get(int l, int f)
+{
+    uint32_t v = (lfo_bits(&set) >> (12 * l + LFO_AT[f]) & LFO_MASK[f]) ^ lfo_zero(l, f);
+    return v < LFO_N[f] ? (int)v : 0;
+}
+static void lfo_bits_put(settings_t *t, uint32_t b)
+{
+    t->lfo[0] = (uint8_t)b;
+    t->lfo[1] = (uint8_t)(b >> 8);
+    t->lfo[2] = (uint8_t)(b >> 16);
+    t->locked = (uint8_t)(b ? t->locked | SET_LFO : t->locked & ~SET_LFO);
+}
+static void lfo_put(int l, int f, int v)
+{
+    int at = 12 * l + LFO_AT[f];
+    lfo_bits_put(&set, (lfo_bits(&set) & ~((uint32_t)LFO_MASK[f] << at)) | ((uint32_t)v ^ lfo_zero(l, f)) << at);
+}
 #define NPRESETS 64                            /* four banks of sixteen pads, as a TB-303's four pattern groups */
 #else
 #define NPRESETS 32
@@ -466,6 +503,10 @@ static uint8_t euc_k = 5, euc_rot;             /* the hits asked for (STEPS may 
 static smk_steps_t steps, steps_undo;
 static int8_t gen_scale = -1;                  /* a note out of the scale made the pattern CROM: the scale it had, which
                                                   the generator goes on using; -1 none */
+#if PLAT_SMK37
+static uint32_t lfo_n;                         /* sixteenths since PLAY, for the LFOs */
+static float lfo_at;                           /* ... and into this one, 0..1 */
+#endif
 static int16_t lock_step = -1;                 /* the step whose locks sound: the last note's, until the next */
 static void steps_clear(void)
 {
@@ -1101,7 +1142,7 @@ static uint32_t hash_of(uint32_t h, const void *p, uint32_t n)
 static uint32_t hash_seq(const settings_t *t, int locks)
 {
     static const uint8_t NONE = LOCK_NONE;
-    uint8_t v[5] = {(uint8_t)t->octave, t->steps, t->scale, t->root, (uint8_t)(t->locked & ~(SET_EUCLID | SET_CUT))};
+    uint8_t v[5] = {(uint8_t)t->octave, t->steps, t->scale, t->root, (uint8_t)(t->locked & ~(SET_EUCLID | SET_CUT | SET_LFO))};
     uint32_t i, h = hash_of(2166136261u, v, sizeof v);
     h = hash_of(h, t->seqk, sizeof t->seqk);
     h = hash_of(h, &t->pattern, sizeof t->pattern);
@@ -1112,7 +1153,8 @@ static uint32_t hash_seq(const settings_t *t, int locks)
 static uint32_t hash_snd(const settings_t *t)
 {
     uint8_t cut = (uint8_t)CUT_OF(t);
-    return hash_of(hash_of(hash_of(2166136261u, t->param, sizeof t->param), t->fx, sizeof t->fx), &cut, 1);
+    uint32_t lfo = lfo_bits(t);
+    return hash_of(hash_of(hash_of(hash_of(2166136261u, t->param, sizeof t->param), t->fx, sizeof t->fx), &cut, 1), &lfo, 4);
 }
 static draft_t *draft_of(int slot)
 {
@@ -1162,6 +1204,7 @@ static void draft_keep(int next)               /* the pattern there is, before `
         for (k = 0; k < FX_NPARAMS; k++)
             d->s.fx[k] = was.fx[k];
         d->s.locked = (uint8_t)((d->s.locked & ~SET_CUT) | (was.locked & SET_CUT));
+        lfo_bits_put(&d->s, lfo_bits(&was));
     }
     for (i = 0; i < NDRAFTS; i++)
         n += draft[i].slot != 0;
@@ -1193,6 +1236,7 @@ static void preset_apply(int a, int keep)      /* a preset, whole, but the page 
 #if PLAT_SMK37
     const draft_t *d;
     float param[AT_NPARAMS], fx[FX_NPARAMS];
+    uint32_t lfo;
     uint8_t cut;
 #endif
     uint8_t page = set.page;
@@ -1206,6 +1250,7 @@ static void preset_apply(int a, int keep)      /* a preset, whole, but the page 
     for (k = 0; k < FX_NPARAMS; k++)
         fx[k] = set.fx[k];
     cut = set.locked & SET_CUT;
+    lfo = lfo_bits(&set);
     if (a == loaded_preset && !(keep & 2))     /* the one there is: as it is, with what was done to it */
         return;
     draft_keep(a);
@@ -1227,6 +1272,7 @@ static void preset_apply(int a, int keep)      /* a preset, whole, but the page 
         for (k = 0; k < FX_NPARAMS; k++)
             set.fx[k] = fx[k];
         set.locked = (uint8_t)((set.locked & ~SET_CUT) | cut);
+        lfo_bits_put(&set, lfo);
     }
 #endif
     for (k = 0; k < AT_NPARAMS; k++)
@@ -1264,6 +1310,7 @@ static void seq_play(int on)
 {
     if (on && !sq.running) {
 #if PLAT_SMK37
+        lfo_n = 0;                             /* the LFOs from their start */
         if (chain.n)                           /* from its first */
             chain_to(0);
 #endif
@@ -1310,6 +1357,9 @@ static int seq_len(void)
 }
 static void seq_next_step(void)
 {
+#if PLAT_SMK37
+    lfo_n++;
+#endif
     int len = seq_len();
     sq.step = (uint8_t)((sq.step + 1) % len);
     sq.step_time = 0.0f;
@@ -1633,19 +1683,68 @@ static void lock_edit(int st, int what, int val)   /* render: a step lock turned
     }
 }
 static volatile float whl_mod, whl_bend;   /* the wheels (main loop): 0..1, and semitones, -2..+2 */
-static void locks_apply(void)                  /* render, each chunk: the step's values, or the knobs', and the wheels */
+static float lfo_rand(uint32_t n, uint32_t l)  /* -1..1, the same for the same cycle */
+{
+    uint32_t h = (n * 2u + l + 1u) * 2654435761u;
+    h = (h ^ h >> 15) * 2246822519u;
+    h ^= h >> 13;
+    return (float)(h >> 8 & 0xFFFFu) * (2.0f / 65535.0f) - 1.0f;
+}
+static float lfo_now(int l)                    /* -1..1 */
+{
+    uint32_t len = 128u >> lfo_get(l, LFO_RATE), cyc = lfo_n / len;
+    float p = ((float)(lfo_n % len) + lfo_at) / (float)len, a;
+    switch (lfo_get(l, LFO_WAVE)) {
+    case 1:
+        return fm_sinf(6.2831853f * p);
+    case 2:
+        return p < 0.25f ? 4.0f * p : p < 0.75f ? 2.0f - 4.0f * p : 4.0f * p - 4.0f;
+    case 3:                                    /* a new value each cycle, eased into */
+        a = lfo_rand(cyc, (uint32_t)l);
+        return a + (lfo_rand(cyc + 1u, (uint32_t)l) - a) * p * p * (3.0f - 2.0f * p);
+    }
+    return 0.0f;
+}
+static volatile int lfo_said[2];               /* (the tests': each one's value, -100..100) */
+static void lfo_apply(float *mod, uint32_t n)  /* render, each chunk: what they add to each destination */
+{
+    int l;
+    if (sq.running)
+        lfo_at = fm_clampf(sq.step_time / sq.period, 0.0f, 1.0f);
+    else if ((lfo_at += (float)n / SR * (float)set.tempo * (1.0f / 15.0f)) >= 1.0f) {   /* stopped: on, at TEMPO */
+        lfo_at -= 1.0f;
+        lfo_n++;
+    }
+    for (l = 0; l < LFO_DESTS; l++)
+        mod[l] = 0.0f;
+    if (!(set.locked & SET_LFO))
+        return;
+    for (l = 0; l < 2; l++) {
+        float v = lfo_now(l), d = (float)lfo_get(l, LFO_DEPTH) / (float)(LFO_DEPTHS - 1);
+        int to = lfo_get(l, LFO_DEST);
+        lfo_said[l] = (int)(v * 100.0f);
+        mod[to] += v * (to == 5 ? 12.0f * d * d : 0.5f * d);   /* PITCH: up to an octave each way; the knobs: half their way */
+    }
+}
+static void locks_apply(uint32_t n)                  /* render, each chunk: the step's values, or the knobs', and the wheels */
 {
     static float mod, bend;                    /* smoothed: about 7 ms */
     int k, st = sq.running ? lock_step : -1;
-    float d = whl_bend - bend;
+    static const uint8_t TO[5] = {AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT_DECAY, AT_ACCENT};
+    float d = whl_bend - bend, by[LFO_DESTS], add[AT_NPARAMS] = {0};
+    lfo_apply(by, n);
+    for (k = 0; k < 5; k++)
+        add[TO[k]] = by[k];
     mod += (whl_mod - mod) * 0.1f;
     if (mod < 0.001f && whl_mod == 0.0f)
         mod = 0.0f;
     bend = d < 0.002f && d > -0.002f ? whl_bend : bend + d * 0.1f;
-    voice.bend = bend;
+    voice.bend = bend + by[5];
     for (k = 0; k < AT_NPARAMS; k++) {
         uint8_t l = st < 0 ? LOCK_NONE : steps.lock[st][k];
         float x = l == LOCK_NONE ? set.param[k] : (float)l / 200.0f;
+        if (add[k] != 0.0f)
+            x = fm_clampf(x + add[k], 0.0f, 1.0f);
         if (k == AT_CUTOFF)                    /* MOD opens the filter from there to the top */
             x += mod * (1.0f - x);
         if (voice.param[k] != x)
@@ -1857,7 +1956,7 @@ static void app_render_voice(float *out, uint32_t n)
         uint32_t c = n - off < CHUNK ? n - off : CHUNK;
         seq_chunk(c);
 #if PLAT_SMK37
-        locks_apply();
+        locks_apply(c);
 #endif
         at_render(&voice, out + off, c);
         sq.now += c;
@@ -1922,6 +2021,7 @@ static void settings_defaults(void)
     set.locked = 0;
     set.tempo = 125;
     set.mutation_counter = 0;
+    set.lfo[0] = set.lfo[1] = set.lfo[2] = 0;
     p.scale = 0;
     p.density = set.seqk[SQ_DENSITY];          /* the first pattern grows from those knobs */
     p.range = set.seqk[SQ_RANGE];
@@ -2118,11 +2218,22 @@ void app_init(void)
 /* --------------------------------------------------------------------- UI --- */
 /* a knob of a page: a voice parameter (0..), or a sequencer control */
 enum { K_NONE = -1, K_SQ = 100, K_STEPS = 200, K_SCALE, K_TEMPO, K_ROOT, K_FX = 300, K_CUT = 380,
+       K_LFO = 381,                            /* the SMK-37's LFOs: 381..384 the first's four, 385..388 the second's */
        K_LEN = 389,                            /* its F2 in the sequencer: the steps (EUCLID's is its own) */
        K_CUR = 390,                            /* the SMK-37's F3 where there is a step to choose: the cursor */
        K_EUC = 400 };                          /* the SMK-37's EUCLID faders: HITS, STEPS, ROTATE (F4: ACCENTS) */
+#if PLAT_SMK37
+#define NPAGES 11                              /* (the last two ARP's: the LFOs) */
+#define PG_LFO 9
+#else
 #define NPAGES 9
-static const char *const PAGE_TITLE[NPAGES] = {"VOICE", "VOICE", "PATTERN", "PATTERN", "DELAY", "CHORUS", "DRIVE", "REVERB", "LOW CUT"};
+#endif
+#define PG_CUT 8
+static const char *const PAGE_TITLE[NPAGES] = {"VOICE", "VOICE", "PATTERN", "PATTERN", "DELAY", "CHORUS", "DRIVE", "REVERB", "LOW CUT",
+#if PLAT_SMK37
+                                               "LFO 1", "LFO 2"
+#endif
+};
 static const char *const PAGE_NAME[NPAGES][4] = {{"CUTOFF", "RESO", "ENV MOD", "DECAY"},
                                             {"ACCENT", "TUNE", "WAVE", "GATE"},
                                             {"DENSITY", "RANGE", "ACCENTS", "SLIDES"},
@@ -2131,7 +2242,12 @@ static const char *const PAGE_NAME[NPAGES][4] = {{"CUTOFF", "RESO", "ENV MOD", "
                                             {"TYPE", "RATE", "DEPTH", "MIX"},
                                             {"TYPE", "DRIVE", "TONE", "LEVEL"},
                                             {"DECAY", "DAMP", "SIZE", "MIX"},
-                                            {"LOW CUT", "", "", ""}};
+                                            {"LOW CUT", "", "", ""},
+#if PLAT_SMK37
+                                            {"DEPTH", "WAVE", "RATE", "DEST"},
+                                            {"DEPTH", "WAVE", "RATE", "DEST"}
+#endif
+};
 static const int PAGE_KNOB[NPAGES][4] = {{AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT_DECAY},
                                     {AT_ACCENT, AT_TUNING, AT_WAVE, K_SQ + SQ_GATE},
                                     {K_SQ + SQ_DENSITY, K_SQ + SQ_RANGE, K_SQ + SQ_ACCENT, K_SQ + SQ_SLIDE},
@@ -2140,7 +2256,12 @@ static const int PAGE_KNOB[NPAGES][4] = {{AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT
                                     {K_FX + FX_MOD_TYPE, K_FX + FX_MOD_RATE, K_FX + FX_MOD_DEPTH, K_FX + FX_MOD_MIX},
                                     {K_FX + FX_DRIVE_TYPE, K_FX + FX_DRIVE, K_FX + FX_TONE, K_FX + FX_LEVEL},
                                     {K_FX + FX_REV_DECAY, K_FX + FX_REV_DAMP, K_FX + FX_REV_PRE, K_FX + FX_REV_MIX},
-                                    {K_CUT, K_NONE, K_NONE, K_NONE}};
+                                    {K_CUT, K_NONE, K_NONE, K_NONE},
+#if PLAT_SMK37
+                                    {K_LFO + LFO_DEPTH, K_LFO + LFO_WAVE, K_LFO + LFO_RATE, K_LFO + LFO_DEST},
+                                    {K_LFO + 4 + LFO_DEPTH, K_LFO + 4 + LFO_WAVE, K_LFO + 4 + LFO_RATE, K_LFO + 4 + LFO_DEST}
+#endif
+};
 
 enum { VIEW_NONE, VIEW_EUCLID, VIEW_ROLL, VIEW_PATT };   /* (the SMK-37's) */
 static struct {
@@ -2210,6 +2331,10 @@ static float knob_value(int k)                 /* 0..1, for the bar */
         return (float)set.root / 11.0f;
     if (k == K_CUT)
         return (float)CUT_OF(&set) / (float)(FX_LOWCUTS - 1);
+#if PLAT_SMK37
+    if (k >= K_LFO && k < K_LFO + 8)
+        return (float)lfo_get((k - K_LFO) / 4, (k - K_LFO) % 4) / (float)(LFO_N[(k - K_LFO) % 4] - 1);
+#endif
     if (k == K_FX + FX_DRIVE_TYPE)
         return set.fx[FX_DRIVE_TYPE] / (float)(FX_DRIVE_TYPES - 1);
     if (k == K_FX + FX_MOD_TYPE)
@@ -2256,7 +2381,17 @@ static void knob_text_of(int k, float x, char *b)   /* as knob k says it, at x *
             text_cat(b, " HZ");
         } else
             text_cat(b, "OFF");
-    } else if (k == K_ROOT)
+    }
+#if PLAT_SMK37
+    else if (k >= K_LFO && k < K_LFO + 8) {
+        int f = (k - K_LFO) % 4, v = lfo_get((k - K_LFO) / 4, f);
+        if (f == LFO_DEPTH)
+            pct_text((float)v / (float)(LFO_DEPTHS - 1), b);
+        else
+            text_cat(b, f == LFO_WAVE ? LFO_WAVE_NAME[v] : f == LFO_RATE ? LFO_RATE_NAME[v] : LFO_DEST_NAME[v]);
+    }
+#endif
+    else if (k == K_ROOT)
         text_cat(b, ACID_NOTE_NAMES[set.root]);
     else if (k == K_FX + FX_DRIVE_TYPE)
         text_cat(b, FX_DRIVE_NAME[(int)set.fx[FX_DRIVE_TYPE]]);
@@ -2377,7 +2512,17 @@ static void knob_turn(int k, int32_t det)
             return;
         set.locked = (uint8_t)((set.locked & ~SET_CUT) | (uint32_t)v << 3);
         fx_low_cut((int)v);
-    } else if (k == K_FX + FX_DRIVE_TYPE || k == K_FX + FX_MOD_TYPE || k == K_FX + FX_DLY_TIME) {
+    }
+#if PLAT_SMK37
+    else if (k >= K_LFO && k < K_LFO + 8) {
+        int f = (k - K_LFO) % 4;
+        v = lfo_get((k - K_LFO) / 4, f) + (det > 0 ? 1 : -1);
+        if (v < 0 || v >= LFO_N[f])
+            return;
+        lfo_put((k - K_LFO) / 4, f, (int)v);
+    }
+#endif
+    else if (k == K_FX + FX_DRIVE_TYPE || k == K_FX + FX_MOD_TYPE || k == K_FX + FX_DLY_TIME) {
         int p = k - K_FX;
         int top = p == FX_DRIVE_TYPE ? FX_DRIVE_TYPES - 1 : p == FX_MOD_TYPE ? FX_MOD_TYPES - 1 : FX_DLY_TIMES - 1;
         v = (int32_t)set.fx[p] + (det > 0 ? 1 : -1);
@@ -3993,12 +4138,21 @@ static void input(void)
             post(EV_PLAY, 0, 0);
         else if (k == B_FX) {                  /* the effect pages: in, then the next one */
             ui.view = 0;
-            set.page = (uint8_t)(set.page < 4u || set.page == NPAGES - 1u ? 4u : set.page + 1u);
+            set.page = (uint8_t)(set.page < 4u || set.page >= PG_CUT ? 4u : set.page + 1u);
             set_dirty = 1;
             ui.redraw = 1;
         }
 #if PLAT_SMK37
-        else if (k == B_SEQ && !ui.oct_hold) { /* the sequence on screen: EUCLID, then the sequencer */
+        else if (k == B_ARP && ui.oct_hold) {  /* OCT- + ARP: mutate the articulation (ARP's own, on the FM-1) */
+            ui.oct_used = 1;
+            post(EV_MUTATE, ACID_MUT_ARTICULATION, (uint32_t)view_base());
+            set_dirty = 1;
+        } else if (k == B_ARP) {               /* the LFOs: the first, then the other */
+            set.page = !ui.edit && !ui.list && !ui.view && set.page == PG_LFO ? PG_LFO + 1u : PG_LFO;
+            ui.edit = ui.list = ui.view = 0;
+            set_dirty = 1;
+            ui.redraw = 1;
+        } else if (k == B_SEQ && !ui.oct_hold) { /* the sequence on screen: EUCLID, then the sequencer */
             smk.seq_hold = 1;                  /* (on release, unless a pad set STEPS meanwhile) */
             smk.seq_used = 0;
         } else if ((k == B_ENV || k == B_LFO) && smk.held && !ui.edit && !rec_on()) {
@@ -4281,7 +4435,11 @@ static int32_t view_base(void)
 
 /* the page navigator at the foot: no lines, the tabs around the page with dots between them, the page in the theme's
  * colour, the others grey, and the page's number on the right ("2/8") */
-static const char *const PAGE_TAB[NPAGES] = {"VCF", "VOICE", "PATT", "SEQ", "DELAY", "CHOR", "DRIVE", "REVRB", "CUT"};
+static const char *const PAGE_TAB[NPAGES] = {"VCF", "VOICE", "PATT", "SEQ", "DELAY", "CHOR", "DRIVE", "REVRB", "CUT",
+#if PLAT_SMK37
+                                             "LFO1", "LFO2"
+#endif
+};
 static void draw_nav(int32_t y)
 {
     const int32_t X0 = 10, GAP = 13, ty = y + 4;   /* GAP: a tab's end to the next one's start, its dot in the middle */
@@ -5949,7 +6107,11 @@ void app_speak_dump(void)
                     set.param[k] = x;
                 else if (k == K_CUT)
                     set.locked = (uint8_t)((set.locked & ~SET_CUT) | (uint32_t)(v % FX_LOWCUTS) << 3);
-                else if (k >= K_FX)
+#if PLAT_SMK37
+                else if (k >= K_LFO && k < K_LFO + 8)
+                    lfo_put((k - K_LFO) / 4, (k - K_LFO) % 4, v % LFO_N[(k - K_LFO) % 4]);
+#endif
+                else if (k >= K_FX && k < K_FX + FX_NPARAMS)
                     set.fx[k - K_FX] = k == K_FX + FX_DRIVE_TYPE ? (float)(v % FX_DRIVE_TYPES)
                                      : k == K_FX + FX_MOD_TYPE ? (float)(v % FX_MOD_TYPES)
                                      : k == K_FX + FX_DLY_TIME ? (float)(v % FX_DLY_TIMES) : x;
@@ -6881,6 +7043,15 @@ int app_expect(const char *what, int *got)
         *got = (int)(set.fx[FX_DLY_MIX] * 100.0f + 0.5f);
     else if (!strcmp(what, "cut"))             /* LOW CUT, 0 off .. 7 */
         *got = (int)CUT_OF(&set);
+#if PLAT_SMK37
+    else if (!strncmp(what, "lfo", 3) && what[3] >= '1' && what[3] <= '2' && what[4]) {   /* lfo1wave .. lfo2depth, lfo1now */
+        const char *f = what + 4;
+        int l = what[3] - '1';
+        *got = !strcmp(f, "now") ? lfo_said[l] : lfo_get(l, !strcmp(f, "wave") ? LFO_WAVE : !strcmp(f, "rate") ? LFO_RATE
+                                                         : !strcmp(f, "dest") ? LFO_DEST : LFO_DEPTH);
+    } else if (!strcmp(what, "voicereso"))     /* what sounds, in hundredths */
+        *got = (int)(voice.param[AT_RESONANCE] * 100.0f + 0.5f);
+#endif
     else if (!strcmp(what, "algo"))            /* the generator the pattern came from: 5 acid, 6 riffs */
         *got = set.pattern.algorithm_version;
     else if (!strcmp(what, "rev_mix"))

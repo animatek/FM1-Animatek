@@ -20,6 +20,13 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
 - **LOW CUT**, la novena página: quita graves después de DRIVE y antes de los demás efectos (OFF, 60, 90, 130, 190, 280, 400 y
   600 Hz, 12 dB por octava). Se guarda con el preset, en bits que estaban libres: los de antes lo llevan en OFF, y en OFF el
   sonido sale bit a bit igual. El editor web no lo enseña. Prueba `app/tests/lowcut.txt`.
+- **Dos LFO** (solo SMK-37): **ARP** abre el 1 y, otra vez, el 2. F1 DEPTH, F2 WAVE (OFF, SINE, TRI, RANDOM suavizada),
+  F3 RATE, siempre a tempo (8, 4, 2 y 1 compases, 1/2, 1/4, 1/8 y 1/16), y F4 DEST (CUTOFF, RESO, ENV MOD, DECAY, ACCENT y
+  PITCH; el 2 empieza en RESO). Arrancan con PLAY y van clavados a los pasos, también con reloj MIDI; suman sobre el mando
+  o el step lock, y dos al mismo destino se suman. DEPTH al 100 % es medio recorrido del mando a cada lado (PITCH, una
+  octava). Van con el sonido del preset, en bytes libres del registro: los de antes entran apagados, y apagados el sonido
+  sale bit a bit igual. Mutar slides y acentos pasa a **OCT- + ARP**. El editor web no los enseña. Prueba
+  `app/tests/smk37_lfo.txt`.
 - **Dos generadores**: de cada tres semillas nuevas, más o menos una sale del de siempre (v5, el de VCV) y dos del nuevo
   (v6, `acid_generate_riff`), que hace líneas repetitivas: pocas notas, saltos de octava y un motivo de 4, 8 o 16 pasos que
   vuelve con el final cambiado. Sus probabilidades son sumas sobre las 34 líneas de `classics.h`

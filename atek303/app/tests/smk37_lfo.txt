@@ -1,0 +1,108 @@
+# Los dos LFO (placa smk37): ARP abre el 1 y luego el 2; F1 DEPTH, F2 WAVE, F3 RATE, F4 DEST; a tempo; se guardan
+wait 1700
+expect lfo1wave 0
+expect lfo2wave 0
+expect lfo1rate 3
+expect lfo1dest 0
+expect lfo2dest 1
+tap ARP
+wait 100
+expect page 9
+fader 0 0
+fader 1 0
+fader 2 0
+fader 3 0
+wait 100
+fader 0 127
+wait 50
+fader 1 42
+wait 50
+fader 2 127
+wait 50
+fader 2 73
+wait 100
+shot smk37_lfo.png
+expect lfo1wave 1
+expect lfo1depth 15
+expect lfo1rate 4
+expect lfo1dest 0
+# el 2: triángulo a 1/16 en PITCH
+tap ARP
+wait 100
+expect page 10
+expect lfo2dest 1
+fader 1 0
+wait 50
+fader 1 85
+wait 50
+fader 3 127
+wait 100
+expect lfo2wave 2
+expect lfo2dest 5
+expect lfo1wave 1
+tap ARP
+wait 100
+expect page 9
+# LOW CUT sigue en FX; FX no pasa por los LFO
+tap FX
+wait 50
+expect page 4
+tap FX
+wait 30
+tap FX
+wait 30
+tap FX
+wait 30
+tap FX
+wait 30
+expect page 8
+expect cut 0
+tap FX
+wait 30
+expect page 4
+# guardado con el preset, y tras apagar y encender
+tap SAVE
+wait 200
+tap SAVE
+wait 500
+expect dirty 0
+power
+wait 1700
+expect lfo1wave 1
+expect lfo1depth 15
+expect lfo1rate 4
+expect lfo2wave 2
+expect lfo2dest 5
+# un patrón (PATTERN LOADS: SEQ ONLY) deja el sonido que hay, con sus LFO; el tempo del patrón no lo cambia
+tap KBANK
+wait 60
+pad 1 down 90
+wait 50
+pad 1 up
+wait 400
+expect preset 1
+expect lfo1wave 1
+expect lfo2dest 5
+# mutar y deshacer no los toca
+tap KBANK
+wait 60
+press OCT-
+wait 50
+tap ARP
+wait 50
+release OCT-
+wait 100
+expect mutgt0 1
+expect octave -1
+expect lfo1wave 1
+expect lfo1depth 15
+expect lfo2dest 5
+# en marcha van con los pasos: el 1, un seno de media nota (8 pasos), arriba a los 2 pasos y abajo a los 6
+tap PLAY
+wait 280
+expect lfo1now 73
+expect step 2
+wait 480
+expect lfo1now -73
+expect step 6
+expect tempo 125
