@@ -2035,7 +2035,7 @@ static float knob_value(int k)                 /* 0..1, for the bar */
     if (k == K_FX + FX_DRIVE_TYPE)
         return set.fx[FX_DRIVE_TYPE] / (float)(FX_DRIVE_TYPES - 1);
     if (k == K_FX + FX_MOD_TYPE)
-        return set.fx[FX_MOD_TYPE];
+        return set.fx[FX_MOD_TYPE] / (float)(FX_MOD_TYPES - 1);
     if (k == K_FX + FX_DLY_TIME)
         return set.fx[FX_DLY_TIME] / (float)(FX_DLY_TIMES - 1);
     if (k >= K_FX && k < K_FX + FX_NPARAMS)
@@ -6655,6 +6655,8 @@ int app_expect(const char *what, int *got)
         *got = set.root;
     else if (!strcmp(what, "drive_type"))
         *got = (int)set.fx[FX_DRIVE_TYPE];
+    else if (!strcmp(what, "mod_type"))
+        *got = (int)set.fx[FX_MOD_TYPE];
     else if (!strcmp(what, "dly_mix"))
         *got = (int)(set.fx[FX_DLY_MIX] * 100.0f + 0.5f);
     else if (!strcmp(what, "rev_mix"))

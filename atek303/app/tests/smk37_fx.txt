@@ -1,0 +1,52 @@
+# ATEK303 en el SMK-37: CRUSH en DRIVE, PHASER en CHORUS y el delay de 1,2 s
+#   app/build/host/atek303-smk37_host app/tests/smk37_fx.txt app/build/host
+wait 1700
+tap FX
+wait 60
+expect page 4
+fader 0 0
+wait 60
+fader 0 127
+wait 60
+fader 1 127
+wait 60
+fader 3 127
+wait 60
+expect dly_mix 100
+tap FX
+wait 60
+expect page 5
+fader 0 0
+wait 60
+expect mod_type 0
+fader 0 127
+wait 60
+expect mod_type 2
+shot smk37_phaser.png
+fader 0 64
+wait 60
+expect mod_type 1
+fader 0 127
+wait 60
+fader 3 127
+wait 60
+tap FX
+wait 60
+expect page 6
+fader 0 0
+wait 60
+expect drive_type 0
+fader 0 127
+wait 60
+expect drive_type 4
+shot smk37_crush.png
+wav smk37_fx.wav
+tap PLAY
+wait 3000
+fader 1 127
+wait 1500
+fader 1 0
+wait 1500
+tap PLAY
+wait 9000
+wavstop

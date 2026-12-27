@@ -4,11 +4,9 @@
  * ATEK303's effects: drive, chorus / flanger, ping-pong delay, reverb (a plate; on the SMK-37 Fune's ROOM, room.c). See fx.h. */
 #include "fx.h"
 #include "fastmath.h"
-#if PLAT_SMK37 && !defined FX_ROOM
-#define FX_ROOM 1
-#endif
-#ifdef FX_ROOM
+#ifdef FX_SMK
 #include "room.h"
+#include "fune_fx.h"
 #endif
 
 #if defined PLAT_HOST || defined FX_HOST
@@ -17,8 +15,16 @@
 #define FX_POOL __attribute__((section(".pool")))
 #endif
 
-const char *const FX_DRIVE_NAME[FX_DRIVE_TYPES] = {"OFF", "OVERDRIVE", "RAT", "FUZZ"};
-const char *const FX_MOD_NAME[FX_MOD_TYPES] = {"CHORUS", "FLANGER"};
+const char *const FX_DRIVE_NAME[FX_DRIVE_TYPES] = {"OFF", "OVERDRIVE", "RAT", "FUZZ",
+#ifdef FX_SMK
+                                                   "CRUSH",
+#endif
+};
+const char *const FX_MOD_NAME[FX_MOD_TYPES] = {"CHORUS", "FLANGER",
+#ifdef FX_SMK
+                                               "PHASER",
+#endif
+};
 const char *const FX_DLY_NAME[FX_DLY_TIMES] = {"1/16", "1/8T", "1/8", "1/8.", "1/4", "1/4."};
 static const float DLY_STEPS[FX_DLY_TIMES] = {1.0f, 4.0f / 3.0f, 2.0f, 3.0f, 4.0f, 6.0f};   /* in sixteenths */
 
@@ -54,9 +60,20 @@ static inline float adaa(float x, int hard)
     dr.x1 = x;
     return y;
 }
+#ifdef FX_SMK
+static fune_crush_t cr;
+#endif
 static inline float drive_sample(float x, int type)
 {
     float g = dr.gain_s, y, bias;
+#ifdef FX_SMK
+    if (type == 4) {                           /* CRUSH: no gain and no DC to take out: straight to TONE */
+        y = fune_crush(&cr, x);
+        dr.tone_y += dr.tone_c * (y - dr.tone_y);
+        dr.tone_y2 += dr.tone_c * (dr.tone_y - dr.tone_y2);
+        return dr.tone_y2;
+    }
+#endif
     if (type == 2) {                           /* RAT: the op-amp's pre-emphasis (lows less amplified) */
         dr.pre_hp += dr.pre_c * (x - dr.pre_hp);
         x = 0.35f * dr.pre_hp + (x - dr.pre_hp);
@@ -88,6 +105,9 @@ static struct {
     uint32_t w;
     float ph, fb[2];
 } md;
+#ifdef FX_SMK
+static fune_phaser_t phs[2];
+#endif
 static inline float mod_read(const float *b, float delay)   /* delay in samples, linear */
 {
     float pos = (float)md.w - delay;
@@ -102,11 +122,17 @@ static inline float mod_read(const float *b, float delay)   /* delay in samples,
 
 /* -------------------------------------------------------------------- delay --- */
 #define DLY_N 26460u                           /* 0.6 s each side, 16-bit */
+#ifdef FX_SMK
+#define DLY_DECIM 2u                           /* a step of the lines for two samples: 1.2 s in the same memory */
+#else
+#define DLY_DECIM 1u
+#endif
 static int16_t dly_buf[2][DLY_N] FX_POOL;
 static struct {
     uint32_t w;
     float len, lp[2], hp[2];
 } dl;
+#ifndef FX_SMK
 static inline float dly_read(const int16_t *b, float delay)
 {
     float pos = (float)dl.w - delay;
@@ -121,20 +147,66 @@ static inline float dly_read(const int16_t *b, float delay)
         return ((float)b[a] * (1.0f - f) + (float)b[b2] * f) * (1.0f / 16384.0f);
     }
 }
+#endif
 static inline int16_t to16(float x)
 {
     x = clampf(x * 16384.0f, -32767.0f, 32767.0f);
     return (int16_t)x;
 }
+#ifdef FX_SMK
+/* the ping-pong at half the rate: the input's every other sample (1 2 1 over it), the echoes back between their steps (a
+ * line). The loop as at the full rate; its coefficients are for half of it */
+static struct {
+    float x0, x1, p[2], c[2];                  /* the pair in hand, the last one's second; the echoes: the step before, the last */
+    uint8_t ph;
+} dh;
+static inline void delay_half(float x, float target, float fb, float dlp, float dhp, float *a, float *b)
+{
+    if (!dh.ph) {
+        dh.ph = 1;
+        dh.x0 = x;
+        *a = 0.5f * (dh.p[0] + dh.c[0]);
+        *b = 0.5f * (dh.p[1] + dh.c[1]);
+    } else {
+        float in = 0.25f * (dh.x1 + x) + 0.5f * dh.x0, pos, f, e0, e1;
+        uint32_t i, j;
+        dh.ph = 0;
+        dh.x1 = x;
+        dl.len += (target - dl.len) * 0.0008f;          /* turning TIME glides, like tape */
+        pos = (float)dl.w - dl.len;
+        if (pos < 0.0f)
+            pos += (float)DLY_N;
+        i = (uint32_t)pos;
+        f = pos - (float)i;
+        if (i >= DLY_N)
+            i = 0;
+        j = i + 1u >= DLY_N ? 0u : i + 1u;
+        e0 = ((float)dly_buf[0][i] * (1.0f - f) + (float)dly_buf[0][j] * f) * (1.0f / 16384.0f);
+        e1 = ((float)dly_buf[1][i] * (1.0f - f) + (float)dly_buf[1][j] * f) * (1.0f / 16384.0f);
+        dl.lp[0] += dlp * (e1 - dl.lp[0]);
+        dl.hp[0] += dhp * (dl.lp[0] - dl.hp[0]);
+        dl.lp[1] += dlp * (e0 - dl.lp[1]);
+        dl.hp[1] += dhp * (dl.lp[1] - dl.hp[1]);
+        dly_buf[0][dl.w] = to16(in + fb * (dl.lp[0] - dl.hp[0]));
+        dly_buf[1][dl.w] = to16(fb * (dl.lp[1] - dl.hp[1]));
+        if (++dl.w >= DLY_N)
+            dl.w = 0;
+        *a = dh.p[0] = dh.c[0];
+        *b = dh.p[1] = dh.c[1];
+        dh.c[0] = e0;
+        dh.c[1] = e1;
+    }
+}
+#endif
 float fx_delay_seconds(void)
 {
     int t = (int)par[FX_DLY_TIME];
     float s = DLY_STEPS[t < 0 ? 0 : t >= FX_DLY_TIMES ? FX_DLY_TIMES - 1 : t] * sixteenth;
-    return fm_minf(s, (float)(DLY_N - 4u) / sr);
+    return fm_minf(s, (float)((DLY_N - 4u) * DLY_DECIM) / sr);
 }
 
 /* ------------------------------------------------------------------- reverb --- */
-#ifdef FX_ROOM
+#ifdef FX_SMK
 /* Fune's ROOM (room.c, MPL-2.0): integers, 17 KB of the pool where the plate takes 142. The four values are the plate's
  * own (what a preset holds stays good): DECAY 0.2 .. 4 s, DAMP, SIZE in PRE's place, MIX. SIZE's range starts at a
  * middling room: the smallest ones ring like a pipe under a 303 */
@@ -248,7 +320,7 @@ static void reverb_init(void)
     rv_ok = off <= RV_N;                      /* (never false with these lengths: a guard for edits) */
 }
 
-#endif                                         /* FX_ROOM */
+#endif                                         /* FX_SMK */
 
 /* -------------------------------------------------------------------- API --- */
 void fx_init(float rate)
@@ -270,8 +342,8 @@ void fx_init(float rate)
     par[FX_REV_PRE] = 0.2f;
     reverb_init();
     dr.x1 = 0.0f;
-    dl.len = fx_delay_seconds() * sr;
-#ifndef FX_ROOM
+    dl.len = fx_delay_seconds() * sr / (float)DLY_DECIM;
+#ifndef FX_SMK
     rv.bw = 0.9995f;
 #endif
 }
@@ -291,15 +363,15 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
     float level = 1.2f * par[FX_LEVEL] * par[FX_LEVEL];      /* 0.6: about the dry level */
     float mmix = par[FX_MOD_MIX], dmix = par[FX_DLY_MIX], rmix = par[FX_REV_MIX];
     float fb = 0.95f * par[FX_DLY_FEEDBACK];
-    float dlp = onepole_c(800.0f * fm_exp2f(4.0f * par[FX_DLY_TONE]));   /* 800 Hz .. 12.8 kHz */
-    float dhp = onepole_c(120.0f);
-    float target = fx_delay_seconds() * sr;
+    float dlp = onepole_c((float)DLY_DECIM * 800.0f * fm_exp2f(4.0f * par[FX_DLY_TONE]));   /* 800 Hz .. 12.8 kHz */
+    float dhp = onepole_c((float)DLY_DECIM * 120.0f);
+    float target = fx_delay_seconds() * sr / (float)DLY_DECIM;
     float rate = 0.05f * fm_exp2f(7.0f * par[FX_MOD_RATE]);              /* 0.05 .. 6.4 Hz */
     float inc = rate / sr;
     float base = mtype ? 0.0006f * sr : 0.007f * sr;
     float depth = (mtype ? 0.004f : 0.004f) * sr * par[FX_MOD_DEPTH];
     float mfb = mtype ? 0.6f : 0.0f;
-#ifndef FX_ROOM
+#ifndef FX_SMK
     float decay = 0.25f + 0.65f * par[FX_REV_DECAY];         /* up to 0.9: long, never endless */
     float damp = onepole_c(1500.0f * fm_exp2f(3.5f * (1.0f - par[FX_REV_DAMP])));   /* 1.5 .. 17 kHz */
     uint32_t pre = (uint32_t)(par[FX_REV_PRE] * (float)(PRE_MAX - 1u));
@@ -310,6 +382,12 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
     if (dtype < 0 || dtype >= FX_DRIVE_TYPES)
         dtype = 0;
 
+#ifdef FX_SMK
+    if (dtype == 4) {
+        fune_crush_set(&cr, par[FX_DRIVE]);
+        level *= 1.0f / 0.432f;                /* (no gain of its own: LEVEL at 0.6 is the dry level here too) */
+    }
+#endif
     for (i = 0; i < n; i++) {
         float x = in[i], l, r;
         /* DRIVE */
@@ -317,6 +395,22 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
             x = drive_sample(x, dtype) * level;
         l = r = x;
         /* MOD */
+#ifdef FX_SMK
+        if (mtype == 2) {
+            if (mmix > 0.0f) {                 /* PHASER */
+                if (!(i & 31u)) {              /* (the sweep in steps of 0.7 ms) */
+                    float oct = 0.2f + 1.35f * par[FX_MOD_DEPTH];
+                    fune_phaser_set(&phs[0], oct * fm_sin_turns(md.ph), 3.14159265f / sr);
+                    fune_phaser_set(&phs[1], oct * fm_sin_turns(md.ph + 0.25f), 3.14159265f / sr);
+                    md.ph += 32.0f * inc;
+                    if (md.ph >= 1.0f)
+                        md.ph -= 1.0f;
+                }
+                l = x + mmix * (fune_phaser(&phs[0], x) - x);
+                r = x + mmix * (fune_phaser(&phs[1], x) - x);
+            }
+        } else
+#endif
         if (mmix > 0.0f) {
             float s = fm_sin_turns(md.ph), c = fm_sin_turns(md.ph + 0.25f);
             float wl = mod_read(mod_buf[0], base + depth * (0.5f + 0.5f * s));
@@ -333,6 +427,9 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
         /* DELAY: ping-pong; the left line feeds the right and back; the input enters on the left */
         if (dmix > 0.0f) {
             float a, b, mono = 0.5f * (l + r);
+#ifdef FX_SMK
+            delay_half(mono, target, fb, dlp, dhp, &a, &b);
+#else
             dl.len += (target - dl.len) * 0.0004f;          /* turning TIME glides, like tape */
             a = dly_read(dly_buf[0], dl.len);
             b = dly_read(dly_buf[1], dl.len);
@@ -345,10 +442,11 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
             dly_buf[1][dl.w] = to16(fb * (dl.lp[1] - dl.hp[1]));
             if (++dl.w >= DLY_N)
                 dl.w = 0;
+#endif
             l += dmix * a;
             r += dmix * b;
         }
-#ifndef FX_ROOM
+#ifndef FX_SMK
         /* REVERB */
         if (rmix > 0.0f && rv_ok) {
             float t, xl, xr, ex, yl = 0.0f, yr = 0.0f;
@@ -394,7 +492,7 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
         outl[i] = l;
         outr[i] = r;
     }
-#ifdef FX_ROOM
+#ifdef FX_SMK
     if (rmix > 0.0f)
         reverb_run(outl, outr, n, rmix);
 #endif

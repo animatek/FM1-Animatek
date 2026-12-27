@@ -49,5 +49,5 @@ Para tenerlo todo: `herramientas/clonar-terceros.sh`.
 `terceros/fm1-base`, así que antes de compilar hay que ejecutar `herramientas/clonar-terceros.sh`.
 
 La reverb del ATEK303 en el SMK-37 es la ROOM de [Fune](https://github.com/hugelton/Fune), de Leo Kuroshita (Hügelton
-Instruments): `atek303/app/dsp/room.c` y `room.h` siguen bajo MPL-2.0
+Instruments): `atek303/app/dsp/room.c` y `room.h`, y sus CRUSH y PHASER (`fune_fx.h`), siguen bajo MPL-2.0
 ([licencia](atek303/app/dsp/LICENSE-room-MPL-2.0.txt)).

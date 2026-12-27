@@ -13,20 +13,33 @@
  *   REVERB  Dattorro's plate (J. Dattorro, "Effect Design Part 1", JAES 1997), with its modulated
  *           tank and a pre-delay. On the SMK-37, Fune's ROOM instead (room.c): FX_REV_PRE is its SIZE there.
  *
+ * The SMK-37 has more (FX_SMK; the FM-1's build is not touched): CRUSH, a fourth DRIVE (fewer bits and a lower rate, both on
+ * DRIVE), PHASER, a third MOD (four stages a side, a quarter turn apart), both after Fune's (fune_fx.h), and a delay whose
+ * lines run at half the rate: 1.2 s in the memory of 0.6.
+ *
  * All of it single precision, no libm (fastmath.h). The buffers live in the device's .pool RAM.
  * fx_process() runs in the audio interrupt; fx_set() and fx_tempo() between blocks. */
 #pragma once
 #include <stdint.h>
 
+#if PLAT_SMK37 && !defined FX_SMK
+#define FX_SMK 1
+#endif
+
 enum {
-    FX_DRIVE_TYPE, FX_DRIVE, FX_TONE, FX_LEVEL,          /* type: 0 off, 1 overdrive, 2 rat, 3 fuzz */
-    FX_MOD_TYPE, FX_MOD_RATE, FX_MOD_DEPTH, FX_MOD_MIX,  /* type: 0 chorus, 1 flanger */
+    FX_DRIVE_TYPE, FX_DRIVE, FX_TONE, FX_LEVEL,          /* type: 0 off, 1 overdrive, 2 rat, 3 fuzz (FX_SMK: 4 crush) */
+    FX_MOD_TYPE, FX_MOD_RATE, FX_MOD_DEPTH, FX_MOD_MIX,  /* type: 0 chorus, 1 flanger (FX_SMK: 2 phaser) */
     FX_DLY_TIME, FX_DLY_FEEDBACK, FX_DLY_TONE, FX_DLY_MIX,   /* time: 0..5, see FX_DLY_NAME */
     FX_REV_DECAY, FX_REV_DAMP, FX_REV_PRE, FX_REV_MIX,
     FX_NPARAMS
 };
+#ifdef FX_SMK
+#define FX_DRIVE_TYPES 5
+#define FX_MOD_TYPES 3
+#else
 #define FX_DRIVE_TYPES 4
 #define FX_MOD_TYPES 2
+#endif
 #define FX_DLY_TIMES 6
 extern const char *const FX_DRIVE_NAME[FX_DRIVE_TYPES];
 extern const char *const FX_MOD_NAME[FX_MOD_TYPES];
