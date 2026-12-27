@@ -29,7 +29,7 @@ pkg = HERE / "app" / "build" / f"atek303-{version}.fwsc"
 if not pkg.exists():
     sys.exit(f"no {pkg}: ./build.sh --release {version} first")
 
-PAGES = [("play", "Try it"), ("editor", "Editor"), ("install", "Install"), ("backup", "Backup"), ("cheatsheet", "Cheat sheet")]
+PAGES = [("play", "Try it"), ("editor", "Editor"), ("install", "Install"), ("backup", "Backup"), ("mirror", "Screen"), ("cheatsheet", "Cheat sheet")]
 # the bar, on every page; on fm1-base's three (play, install, backup) Animatek's colours over their own (their variables,
 # the light and the dark ones alike: the site is dark, slate and blue), the bar full width at the very top (no gap above it)
 # and the emulator's own title gone (the bar says it)
@@ -142,7 +142,7 @@ footer a{color:#9aa2b5}
   <div>
     <p class="kicker">Firmware for the M-VAVE FM-1</p>
     <p class="lead">An acid machine: the ATEK303 voice from VCV Rack with its own pattern generator. Press PLAY and a line plays.</p>
-    <p class="sub">14 oscillators, 64 steps with a piano-roll editor, drive, chorus, a synced delay and a plate reverb, 15 factory presets in 32 slots, MIDI in, out and clock. A web editor shows the whole sound, the steps and the presets on the big screen, both ways.</p>
+    <p class="sub">14 oscillators, 64 steps with a piano-roll editor, drive, chorus, phaser, a synced delay and a reverb, 15 factory presets in 32 slots, MIDI in, out and clock. A web editor shows the whole sound, the steps and the presets on the big screen, both ways.</p>
     <div class="btns">
       <a class="btn pri" href="atek303/play/">Play it in your browser</a>
       <a class="btn pri" href="atek303/install/">Install on your FM-1</a>
@@ -165,7 +165,7 @@ with tempfile.TemporaryDirectory() as tmp:
     made = Path(tmp) / "site"
     subprocess.run([sys.executable, str(HERE / "base" / "tools" / "make_site.py"), str(HERE / "app"), str(pkg),
                     version, str(made)], check=True)
-    for d in ["install", "backup"]:
+    for d in ["install", "backup", "mirror", "fonts"]:       # (fonts/: what the others load as ../fonts/fonts.css)
         shutil.rmtree(out / d, ignore_errors=True)
         shutil.copytree(made / d, out / d)
     (out / "firmware").mkdir(parents=True, exist_ok=True)
@@ -181,4 +181,4 @@ for p, _ in PAGES:
                                                                                    # prints; the editor too: its own colours)
 (site / "index.html").write_text(FRONT.replace("{css}", BAR_CSS).replace("{bar}", bar("", up="atek303/"))
                                  .replace("{pkg}", pkg.name).replace("{version}", version), encoding="utf-8")
-print(f"{out}: play/, editor/, install/, backup/, firmware/{pkg.name}, cheatsheet/ with the bar")
+print(f"{out}: play/, editor/, install/, backup/, mirror/, firmware/{pkg.name}, cheatsheet/ with the bar")

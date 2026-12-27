@@ -33,10 +33,10 @@
  *                     3 PATTERN DENSITY, RANGE, ACCENTS, SLIDES (they regrow the pattern from its seed)
  *                     4 PATTERN STEPS, SCALE, TEMPO, ROOT
  *                     5 DELAY   TIME (synced: 1/16 .. 1/4.), FEEDBACK, TONE, MIX (ping-pong)
- *                     6 CHORUS  TYPE (CHORUS, FLANGER), RATE, DEPTH, MIX
- *                     7 DRIVE   TYPE (OFF, OVERDRIVE, RAT, FUZZ), DRIVE, TONE, LEVEL
+ *                     6 CHORUS  TYPE (CHORUS, FLANGER, PHASER), RATE, DEPTH, MIX
+ *                     7 DRIVE   TYPE (OFF, OVERDRIVE, RAT, FUZZ, CRUSH), DRIVE, TONE, LEVEL
  *                     (the pages' order; the sound goes drive -> chorus -> delay -> reverb)
- *                     8 REVERB  DECAY, DAMP, PRE-DELAY, MIX (Dattorro's plate; the SMK-37: SIZE for PRE-DELAY, Fune's ROOM)
+ *                     8 REVERB  DECAY, DAMP, SIZE, MIX (Fune's ROOM)
  *   FX              jumps to the effect pages (again: the next one)
  *   SAVE            the SAVE screen: a PRESET is everything (pattern, voice, effects, tempo, scale, root).
  *                   It opens on the preset loaded (the list's cursor, or the first empty slot); PRESETS picks
@@ -44,7 +44,8 @@
  *                   OVERWRITE? (NO / YES, NO first; any encoder turns it); any other button cancels
  *   PRESETS         the encoder opens the PRESET LIST (the 32 slots) and moves through it; a saved preset
  *                   loads as the cursor reaches it (running: at the end of the pattern, as on a 303; NEXT
- *                   until then). A fresh FM-1 comes with 8 factory presets in slots 1..8.
+ *                   until then). A fresh FM-1 comes with Javier's in slots 1..15 and sixteen acid classics
+ *                   (classics.h) in 17..32; on the SMK-37 in 33..48, and eight more in 25..32. Only where nothing was saved yet.
  *                   In the list (SEL lit): SEL loads the one selected at once (running too); the white keys are
  *                   the presets of the cursor's half (1..16 or 17..32: the one loaded lit, the saved ones dim) and load
  *                   at once; ENV twice deletes the one selected, SAVE opens the SAVE screen on it, HOME closes it (it closes by itself after 6 s untouched)
@@ -141,6 +142,8 @@ typedef struct {
 #define SET_LOCK 1u                            /* set.locked bit 0: GENERATE mutates instead of a new seed */
 #define SET_EUCLID 2u                          /* bit 1: GENERATE lays the acid line on a Euclidean rhythm (SEQ twice).
                                                   A bit of the old byte, so the presets keep their size and layout */
+#define SET_CUT 0x38u                          /* bits 3..5: LOW CUT, 0 off .. 7 (FX_LOWCUT_HZ): the presets of before have it off */
+#define CUT_OF(t) (((t)->locked & SET_CUT) >> 3)
 static settings_t set;
 static uint8_t set_dirty;
 static volatile uint8_t backup_hold;           /* a backup streams over USB: SAVE waits */
@@ -173,12 +176,10 @@ static int8_t cur_preset = -1;                 /* the one loaded (or saved) last
  * saved as the menu closes). Each an index into its choices */
 #define OPT_MAGIC 0x4F505434u                  /* "OPT4": CUTOFF MIN added, the last fine tuning (OPT3 and OPT2 records move
                                                   over; older: the defaults) */
-#if PLAT_SMK37
 #undef OPT_MAGIC
 #define OPT4_MAGIC 0x4F505434u
-#define OPT_MAGIC 0x4F505435u                  /* "OPT5", the SMK-37's: SOUND MODEL after PATTERN LOADS, and SLIDE TIME's AUTO and
-                                                  23 MS (an OPT4 record is the same size: the magic tells them apart) */
-#endif
+#define OPT_MAGIC 0x4F505435u                  /* "OPT5": SOUND MODEL the last (on the SMK-37 after PATTERN LOADS), and SLIDE TIME's
+                                                  AUTO and 23 MS (an OPT4 record is the same size: the magic tells them apart) */
 #define OPT3_MAGIC 0x4F505433u                 /* "OPT3": KNOB CC OUT added, before CUTOFF MIN */
 #define OPT2_MAGIC 0x4F505432u                 /* "OPT2": CLK OFFSET added, before KNOB CC OUT */
 enum { OP_COLOR, OP_MIDI_IN, OP_MIDI_OUT, OP_SEQ_OUT, OP_CLOCK_OUT, OP_CLK_OFS, OP_KNOB_CC, OP_FINE,
@@ -188,7 +189,7 @@ enum { OP_COLOR, OP_MIDI_IN, OP_MIDI_OUT, OP_SEQ_OUT, OP_CLOCK_OUT, OP_CLK_OFS, 
        OP_MODEL,                               /* the voice's sound model: 0 A, 1 B (at_model) */
        OP_N };
 #else
-       OP_N = OP_FINE_END };
+       OP_MODEL = OP_FINE_END, OP_N };
 #endif
 #define CLK_OFS_MAX 40                         /* OPTIONS > CLK OFFSET: -40 .. +40 ms, stored + 40 */
 typedef struct {
@@ -215,8 +216,8 @@ static void options_defaults(void)
 #if PLAT_SMK37
     opt.volume = 80;
     opt.v[OP_PATT] = 0;
-    opt.v[OP_MODEL] = 0;
 #endif
+    opt.v[OP_MODEL] = 0;
 }
 static int opt_count(int i)                    /* how many choices item i has */
 {
@@ -224,9 +225,9 @@ static int opt_count(int i)                    /* how many choices item i has */
 #if PLAT_SMK37
     if (i == OP_PATT)
         return 2;
+#endif
     if (i == OP_MODEL)
         return AT_NMODELS;
-#endif
     return i == OP_COLOR ? NTHEMES : i < OP_FINE ? N[i] : AT_OPT_N[i - OP_FINE];
 }
 static void options_load(void)
@@ -260,9 +261,24 @@ static void options_load(void)
     }
     if (n > 0 && opt.magic == OPT3_MAGIC) {    /* an OPT3 record (1.5, 1.6): CUTOFF MIN at the end, as the 303's */
         opt.v[OP_FINE_END - 1] = AT_OPT_DEFAULT[AT_OPT_CUT_MIN];
+#if PLAT_SMK37
         opt.magic = OPT_MAGIC;
         ok = 1;
+#else
+        opt.magic = OPT4_MAGIC;
+#endif
     }
+#if !PLAT_SMK37
+    if (n > 0 && opt.magic == OPT4_MAGIC) {    /* an OPT4 record (1.6.1): SLIDE TIME was 60, 120, 220 MS: 120, the default, is AUTO
+                                                  (the same in A); SOUND MODEL at the end, A */
+        static const uint8_t SLIDE[3] = {2, 0, 4};
+        uint8_t *s = &opt.v[OP_FINE + AT_OPT_SLIDE];
+        ok = *s < 3;
+        *s = ok ? SLIDE[*s] : 0;
+        opt.v[OP_MODEL] = 0;
+        opt.magic = OPT_MAGIC;
+    }
+#endif
     for (i = 0; ok && i < OP_N; i++)
         ok = opt.v[i] < opt_count(i);
 #if PLAT_SMK37
@@ -415,9 +431,12 @@ static struct {
 } sq;
 static volatile uint32_t midi_count;
 
-#if PLAT_SMK37
-/* the SMK-37's steps, beside the pattern (render): what the hand set, which DENSITY / ACCENTS / SLIDES then leave be,
- * and the step locks: a value of a voice knob for that step alone (0..200, LOCK_NONE: the knob's). In RAM only, a trial:
+/* DENSITY, RANGE, ACCENTS and SLIDES change only what they are for, on the pattern there is (smk_regrow), on both boards; the
+ * FM-1 has no step locks and no empty pattern. Its EUCLID grows again from the seed, as it is made there */
+#define SEQ_KEEPS 1
+#if SEQ_KEEPS
+/* the steps, beside the pattern (render): what the hand set, which DENSITY / ACCENTS / SLIDES then leave be,
+ * and the SMK-37's step locks: a value of a voice knob for that step alone (0..200, LOCK_NONE: the knob's). In RAM only, a trial:
  * no preset carries them; a new pattern or a preset clears them, UNDO brings them back with the step */
 #define LOCK_NONE 255u
 #define LOCK_ABS 0x80u                         /* EV_LOCK, b = param | value << 8: the value itself, not detents + 64 */
@@ -439,7 +458,11 @@ typedef struct {
 /* EUCLID on the SMK-37 is a way to write the steps, not another pattern: HITS, STEPS and ROTATE lay the gates there and
  * then, and the ring on screen is the sequencer's own steps, whoever wrote them (EUCLID, CHORD, a pad, a mutation) */
 static uint8_t euc_k = 5, euc_rot;             /* the hits asked for (STEPS may leave room for fewer), the rotation */
+#if PLAT_SMK37
 #define SET_BLANK 4u                           /* set.locked bit 2: no notes at all (a pattern always keeps one) */
+#else
+#define SET_BLANK 0u                           /* (the FM-1's always does) */
+#endif
 static smk_steps_t steps, steps_undo;
 static int8_t gen_scale = -1;                  /* a note out of the scale made the pattern CROM: the scale it had, which
                                                   the generator goes on using; -1 none */
@@ -455,6 +478,7 @@ static void steps_clear(void)
     }
     lock_step = -1;
 }
+#if PLAT_SMK37
 static int step_locked(int st)
 {
     int k;
@@ -463,6 +487,7 @@ static int step_locked(int st)
             return 1;
     return 0;
 }
+#endif
 static void steps_mark(void)                   /* with every sq.undo = ... */
 {
     steps_undo = steps;
@@ -472,6 +497,7 @@ static void steps_mark(void)                   /* with every sq.undo = ... */
     steps_undo.len = 0;
 }
 static int seq_top(void) { return set.steps < 1 ? 1 : set.steps > ACID_MAX_STEPS ? ACID_MAX_STEPS : set.steps; }
+#if PLAT_SMK37
 static int euc_count(void)                     /* the notes struck in the loop */
 {
     int i, k = 0;
@@ -496,6 +522,7 @@ static void euc_find(void)                     /* a pattern loaded: if it is EUC
     }
     euc_rot = (uint8_t)(rot < n ? rot : 0);
 }
+#endif
 #endif
 
 static acid_params_t gen_params(void)
@@ -562,6 +589,14 @@ static void euclid_apply(acid_pattern_t *pat, const acid_params_t *p, uint32_t s
     acid_sanitize(pat, set.scale);
 }
 #endif
+/* the two generators: the acid one of the ATEK303 SEQ and the riffs, two in three (the seed says); a pattern stays with its own */
+static void gen_line(acid_pattern_t *pat, const acid_params_t *p, uint32_t seed, int version)
+{
+    if (version == 6)
+        acid_generate_riff(pat, p, seed);
+    else
+        acid_generate(pat, p, seed);
+}
 static uint32_t seed_entropy;
 static volatile uint8_t pend_gen;              /* SEQ while running: the new pattern waits for the next bar (2: a new
                                                   seed even with LOCK, the generator having changed) */
@@ -573,7 +608,7 @@ static void seq_generate(int new_seed)
         seed_entropy = seed_entropy * 1664525u + 1013904223u + sq.now;
         seed = seed_entropy ? seed_entropy : 1u;
     }
-#if PLAT_SMK37
+#if SEQ_KEEPS
     if (gen_scale >= 0 && set.scale == ACID_SCALES_LEN - 1) {   /* the scale back, for the new pattern */
         set.scale = (uint8_t)gen_scale;
         p.scale = set.scale;
@@ -581,7 +616,7 @@ static void seq_generate(int new_seed)
     gen_scale = -1;
     steps_clear();
 #endif
-    acid_generate(&set.pattern, &p, seed);
+    gen_line(&set.pattern, &p, seed, !new_seed ? set.pattern.algorithm_version : (seed ^ seed >> 13) % 3u ? 6 : 5);
 #if PLAT_SMK37
     set.locked &= (uint8_t)~(SET_EUCLID | SET_BLANK);
     euc_rot = 0;
@@ -593,7 +628,7 @@ static void seq_generate(int new_seed)
     sq.has_undo = 0;
     seq_render_grid();
 }
-#if PLAT_SMK37
+#if SEQ_KEEPS
 static uint32_t step_hash(uint32_t seed, uint32_t st)   /* a step's own chance, 0..255: the same for a seed */
 {
     uint32_t h = (seed ^ st * 0x9E3779B9u) * 0x85EBCA6Bu;
@@ -607,7 +642,7 @@ static void seq_from_grid(const acid_grid_t *g)
     int st, any = 0;
     for (st = 0; st < set.pattern.time_length; st++)
         any |= g->gate[st];
-    acid_import(&set.pattern, g, set.pattern.time_length, set.pattern.seed, 3);
+    acid_import(&set.pattern, g, set.pattern.time_length, set.pattern.seed, set.pattern.algorithm_version == 6 ? 6 : 3);
     acid_sanitize_ex(&set.pattern, set.scale, 1);   /* the player's slides stay, valid or not */
     set.locked = (uint8_t)((set.locked & ~SET_BLANK) | (any ? 0u : SET_BLANK));
     seq_render_grid();
@@ -623,11 +658,11 @@ static void tune_make(void)
     int st, crom = set.scale == ACID_SCALES_LEN - 1 && gen_scale >= 0;
     if (crom)
         p.scale = gen_scale;
-    acid_generate(&t, &p, set.pattern.seed);
+    gen_line(&t, &p, set.pattern.seed, set.pattern.algorithm_version);
     acid_render(&t, &tune);
     p.density = 1.0f;
     p.tie = 0.0f;
-    acid_generate(&t, &p, set.pattern.seed);
+    gen_line(&t, &p, set.pattern.seed, set.pattern.algorithm_version);
     acid_render(&t, &full);
     for (st = 0; st < ACID_MAX_STEPS; st++) {
         if (!tune.gate[st] || tune.tie[st]) {
@@ -725,7 +760,7 @@ static void smk_regrow(int what, int was)
         static acid_pattern_t t;
         acid_params_t p = gen_params();
         p.density = fm_maxf(0.05f, (float)was / 1000.0f);
-        acid_generate(&t, &p, set.pattern.seed);
+        gen_line(&t, &p, set.pattern.seed, set.pattern.algorithm_version);
         for (st = 0; st < ACID_MAX_STEPS; st++)
             had[st] = t.time[st] != ACID_REST;
     }
@@ -766,6 +801,7 @@ static void smk_regrow(int what, int was)
         density_more(&g, had, now);
     seq_from_grid(&g);
 }
+#if PLAT_SMK37
 /* EUCLID's three (EV_EUCLID): HITS and STEPS lay the loop's gates again and deal the same hits to them, each with its
  * note, accent, slide and locks (euc_deal); ROTATE turns the loop as it is */
 enum { EUC_HITS, EUC_STEPS, EUC_ROTATE };
@@ -947,6 +983,7 @@ static void smk_new(int euclid)
 #endif
 }
 #endif
+#endif
 static int seq_mutate(int layer, int lo)          /* on the page of 16 from lo, as the SEQ module's pages */
 {
     acid_pattern_t before = set.pattern;
@@ -955,7 +992,7 @@ static int seq_mutate(int layer, int lo)          /* on the page of 16 from lo, 
                                 set.scale, &last, lo, lo + 16)) {
         sq.undo = before;
         sq.undo_counter = set.mutation_counter;
-#if PLAT_SMK37
+#if SEQ_KEEPS
         steps_mark();
 #endif
         set.mutation_counter = last;
@@ -984,7 +1021,7 @@ static int seq_mutate_all(void)
     }
     sq.undo = before;
     sq.undo_counter = before_counter;
-#if PLAT_SMK37
+#if SEQ_KEEPS
     steps_mark();
 #endif
     set.mutation_counter = cursor;
@@ -1002,7 +1039,7 @@ static int seq_undo(void)
     set.pattern = sq.undo;
     set.mutation_counter = sq.undo_counter;
     sq.has_undo = 0;
-#if PLAT_SMK37
+#if SEQ_KEEPS
     steps = steps_undo;
     set.locked = (uint8_t)((set.locked & ~SET_BLANK) | steps_undo.blank);
     euc_rot = steps_undo.rot;
@@ -1064,7 +1101,7 @@ static uint32_t hash_of(uint32_t h, const void *p, uint32_t n)
 static uint32_t hash_seq(const settings_t *t, int locks)
 {
     static const uint8_t NONE = LOCK_NONE;
-    uint8_t v[5] = {(uint8_t)t->octave, t->steps, t->scale, t->root, (uint8_t)(t->locked & ~SET_EUCLID)};
+    uint8_t v[5] = {(uint8_t)t->octave, t->steps, t->scale, t->root, (uint8_t)(t->locked & ~(SET_EUCLID | SET_CUT))};
     uint32_t i, h = hash_of(2166136261u, v, sizeof v);
     h = hash_of(h, t->seqk, sizeof t->seqk);
     h = hash_of(h, &t->pattern, sizeof t->pattern);
@@ -1072,7 +1109,11 @@ static uint32_t hash_seq(const settings_t *t, int locks)
         h = hash_of(h, locks ? (const uint8_t *)&steps.lock[0][0] + i : &NONE, 1);
     return h;
 }
-static uint32_t hash_snd(const settings_t *t) { return hash_of(hash_of(2166136261u, t->param, sizeof t->param), t->fx, sizeof t->fx); }
+static uint32_t hash_snd(const settings_t *t)
+{
+    uint8_t cut = (uint8_t)CUT_OF(t);
+    return hash_of(hash_of(hash_of(2166136261u, t->param, sizeof t->param), t->fx, sizeof t->fx), &cut, 1);
+}
 static draft_t *draft_of(int slot)
 {
     int i;
@@ -1120,6 +1161,7 @@ static void draft_keep(int next)               /* the pattern there is, before `
             d->s.param[k] = was.param[k];
         for (k = 0; k < FX_NPARAMS; k++)
             d->s.fx[k] = was.fx[k];
+        d->s.locked = (uint8_t)((d->s.locked & ~SET_CUT) | (was.locked & SET_CUT));
     }
     for (i = 0; i < NDRAFTS; i++)
         n += draft[i].slot != 0;
@@ -1151,6 +1193,7 @@ static void preset_apply(int a, int keep)      /* a preset, whole, but the page 
 #if PLAT_SMK37
     const draft_t *d;
     float param[AT_NPARAMS], fx[FX_NPARAMS];
+    uint8_t cut;
 #endif
     uint8_t page = set.page;
     uint16_t tempo = set.tempo;
@@ -1162,6 +1205,7 @@ static void preset_apply(int a, int keep)      /* a preset, whole, but the page 
         param[k] = set.param[k];
     for (k = 0; k < FX_NPARAMS; k++)
         fx[k] = set.fx[k];
+    cut = set.locked & SET_CUT;
     if (a == loaded_preset && !(keep & 2))     /* the one there is: as it is, with what was done to it */
         return;
     draft_keep(a);
@@ -1182,20 +1226,20 @@ static void preset_apply(int a, int keep)      /* a preset, whole, but the page 
             set.param[k] = param[k];
         for (k = 0; k < FX_NPARAMS; k++)
             set.fx[k] = fx[k];
+        set.locked = (uint8_t)((set.locked & ~SET_CUT) | cut);
     }
 #endif
     for (k = 0; k < AT_NPARAMS; k++)
         at_set(&voice, k, set.param[k]);
     for (k = 0; k < FX_NPARAMS; k++)
         fx_set(k, set.fx[k]);
+    fx_low_cut(CUT_OF(&set));
     acid_sanitize_ex(&set.pattern, set.scale, 1);
     sq.has_undo = 0;
-#if PLAT_SMK37
     steps_clear();
     gen_scale = -1;
-    set.locked &= (uint8_t)~SET_EUCLID;
-#endif
 #if PLAT_SMK37
+    set.locked &= (uint8_t)~SET_EUCLID;
     if (d)
         steps = d->st;
 #endif
@@ -1461,11 +1505,11 @@ static void seq_edit(int step, int op, int val)
         sq.undo = set.pattern;
         sq.undo_counter = set.mutation_counter;
         sq.has_undo = 1;
-#if PLAT_SMK37
+#if SEQ_KEEPS
         steps_mark();
 #endif
     }
-#if PLAT_SMK37
+#if SEQ_KEEPS
     steps.hand[step] |= op == ED_ACC || op == ED_SETACC ? HAND_ACC : op == ED_SLIDE || op == ED_SETSLD ? HAND_SLIDE
                       : op == ED_ARTIC || op == ED_SETART ? HAND_ACC | HAND_SLIDE : HAND_NOTE;
     if (op == ED_SETGATE && !val) {            /* a rest: nothing of the note stays */
@@ -1486,7 +1530,7 @@ static void seq_edit(int step, int op, int val)
         if (semi > 35)
             semi = 35;
         if (!degree_of(semi, &d, &o)) {
-#if PLAT_SMK37
+#if SEQ_KEEPS
             gen_scale = (int8_t)set.scale;
 #endif
             grid_to_chromatic(&g);
@@ -1549,10 +1593,10 @@ static void seq_edit(int step, int op, int val)
             return;
         *(op == ED_SETACC ? &g.accent[step] : &g.slide[step]) = (uint8_t)(val != 0);
     }
-#if PLAT_SMK37
+#if SEQ_KEEPS
     seq_from_grid(&g);
 #else
-    acid_import(&set.pattern, &g, set.pattern.time_length, set.pattern.seed, 3);
+    acid_import(&set.pattern, &g, set.pattern.time_length, set.pattern.seed, set.pattern.algorithm_version == 6 ? 6 : 3);
     acid_sanitize_ex(&set.pattern, set.scale, 1);   /* the player's slides stay, valid or not */
     seq_render_grid();
 #endif
@@ -1743,7 +1787,12 @@ static void app_render_events(void)
         else if (kind == EV_LOCK)
             lock_edit((int)a, (int)(b & 0xFFu), (int)(b >> 8));
 #else
-            seq_generate(0);
+        {
+            if (set.locked & SET_EUCLID)       /* (DENSITY is its hits, ACCENTS theirs) */
+                seq_generate(0);
+            else
+                smk_regrow((int)a, (int)b);
+        }
 #endif
         else if (kind == EV_FX)
             fx_set((int)a, (float)b / 1000.0f);
@@ -1755,11 +1804,12 @@ static void app_render_events(void)
                 at_set(&voice, k, set.param[k]);
             for (k = 0; k < FX_NPARAMS; k++)
                 fx_set(k, set.fx[k]);
+            fx_low_cut(CUT_OF(&set));
             acid_sanitize(&set.pattern, set.scale);
             sq.has_undo = 0;
-#if PLAT_SMK37
             steps_clear();
             gen_scale = -1;
+#if PLAT_SMK37
             set.locked &= (uint8_t)~SET_EUCLID;
 #endif
             seq_render_grid();
@@ -1968,6 +2018,11 @@ static void bytes_copy(void *d, const void *s, uint32_t n)
     while (n--)
         *a++ = *b++;
 }
+/* the acid classics, into their own slots (not in the FM-1's host simulator: its tests count the presets) */
+#if PLAT_SMK37 || !defined(PLAT_HOST) || defined(PLAT_WEB) || defined(ATEK_CLASSICS)
+#define CLASSICS_IN 1
+#include "classics.h"
+#endif
 static int settings_ok(const settings_t *t)
 {
     int i, ok = t->magic == SET_MAGIC && t->octave >= -2 && t->octave <= 2 && t->page < 8u && t->steps >= 1u
@@ -2001,6 +2056,9 @@ static void store_load(void)
             if (b == 0)
                 factory_presets();
 #endif
+#ifdef CLASSICS_IN
+            classics_bank(b);
+#endif
         }
     }
     for (i = 0; i < NPRESETS; i++)              /* a preset from another layout is not loaded */
@@ -2030,9 +2088,7 @@ void app_init(void)
     options_load();
     for (i = 0; i < AT_NOPTS; i++)
         at_option(&voice, i, opt.v[OP_FINE + i]);
-#if PLAT_SMK37
     at_model(&voice, opt.v[OP_MODEL]);
-#endif
     store_load();
 #if PLAT_SMK37
     draft_boot();
@@ -2043,6 +2099,7 @@ void app_init(void)
     fx_init(SR);
     for (i = 0; i < FX_NPARAMS; i++)
         fx_set(i, set.fx[i]);
+    fx_low_cut(CUT_OF(&set));
 #if PLAT_SMK37
     steps_clear();
     set.locked &= (uint8_t)~SET_EUCLID;
@@ -2060,12 +2117,12 @@ void app_init(void)
 
 /* --------------------------------------------------------------------- UI --- */
 /* a knob of a page: a voice parameter (0..), or a sequencer control */
-enum { K_NONE = -1, K_SQ = 100, K_STEPS = 200, K_SCALE, K_TEMPO, K_ROOT, K_FX = 300,
+enum { K_NONE = -1, K_SQ = 100, K_STEPS = 200, K_SCALE, K_TEMPO, K_ROOT, K_FX = 300, K_CUT = 380,
        K_LEN = 389,                            /* its F2 in the sequencer: the steps (EUCLID's is its own) */
        K_CUR = 390,                            /* the SMK-37's F3 where there is a step to choose: the cursor */
        K_EUC = 400 };                          /* the SMK-37's EUCLID faders: HITS, STEPS, ROTATE (F4: ACCENTS) */
-#define NPAGES 8
-static const char *const PAGE_TITLE[NPAGES] = {"VOICE", "VOICE", "PATTERN", "PATTERN", "DELAY", "CHORUS", "DRIVE", "REVERB"};
+#define NPAGES 9
+static const char *const PAGE_TITLE[NPAGES] = {"VOICE", "VOICE", "PATTERN", "PATTERN", "DELAY", "CHORUS", "DRIVE", "REVERB", "LOW CUT"};
 static const char *const PAGE_NAME[NPAGES][4] = {{"CUTOFF", "RESO", "ENV MOD", "DECAY"},
                                             {"ACCENT", "TUNE", "WAVE", "GATE"},
                                             {"DENSITY", "RANGE", "ACCENTS", "SLIDES"},
@@ -2073,11 +2130,8 @@ static const char *const PAGE_NAME[NPAGES][4] = {{"CUTOFF", "RESO", "ENV MOD", "
                                             {"TIME", "FEEDBACK", "TONE", "MIX"},
                                             {"TYPE", "RATE", "DEPTH", "MIX"},
                                             {"TYPE", "DRIVE", "TONE", "LEVEL"},
-#if PLAT_SMK37
-                                            {"DECAY", "DAMP", "SIZE", "MIX"}};
-#else
-                                            {"DECAY", "DAMP", "PRE-DELAY", "MIX"}};
-#endif
+                                            {"DECAY", "DAMP", "SIZE", "MIX"},
+                                            {"LOW CUT", "", "", ""}};
 static const int PAGE_KNOB[NPAGES][4] = {{AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT_DECAY},
                                     {AT_ACCENT, AT_TUNING, AT_WAVE, K_SQ + SQ_GATE},
                                     {K_SQ + SQ_DENSITY, K_SQ + SQ_RANGE, K_SQ + SQ_ACCENT, K_SQ + SQ_SLIDE},
@@ -2085,7 +2139,8 @@ static const int PAGE_KNOB[NPAGES][4] = {{AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT
                                     {K_FX + FX_DLY_TIME, K_FX + FX_DLY_FEEDBACK, K_FX + FX_DLY_TONE, K_FX + FX_DLY_MIX},
                                     {K_FX + FX_MOD_TYPE, K_FX + FX_MOD_RATE, K_FX + FX_MOD_DEPTH, K_FX + FX_MOD_MIX},
                                     {K_FX + FX_DRIVE_TYPE, K_FX + FX_DRIVE, K_FX + FX_TONE, K_FX + FX_LEVEL},
-                                    {K_FX + FX_REV_DECAY, K_FX + FX_REV_DAMP, K_FX + FX_REV_PRE, K_FX + FX_REV_MIX}};
+                                    {K_FX + FX_REV_DECAY, K_FX + FX_REV_DAMP, K_FX + FX_REV_PRE, K_FX + FX_REV_MIX},
+                                    {K_CUT, K_NONE, K_NONE, K_NONE}};
 
 enum { VIEW_NONE, VIEW_EUCLID, VIEW_ROLL, VIEW_PATT };   /* (the SMK-37's) */
 static struct {
@@ -2153,6 +2208,8 @@ static float knob_value(int k)                 /* 0..1, for the bar */
         return (float)(set.tempo - 30) / 270.0f;
     if (k == K_ROOT)
         return (float)set.root / 11.0f;
+    if (k == K_CUT)
+        return (float)CUT_OF(&set) / (float)(FX_LOWCUTS - 1);
     if (k == K_FX + FX_DRIVE_TYPE)
         return set.fx[FX_DRIVE_TYPE] / (float)(FX_DRIVE_TYPES - 1);
     if (k == K_FX + FX_MOD_TYPE)
@@ -2192,6 +2249,13 @@ static void knob_text_of(int k, float x, char *b)   /* as knob k says it, at x *
         int_text(set.tempo, t);
         text_cat(b, t);
         text_cat(b, sq.ext ? " EXT" : " BPM");
+    } else if (k == K_CUT) {                   /* (at x: the web's table of values) */
+        int i = (int)(x * (float)(FX_LOWCUTS - 1) + 0.5f);
+        if (i) {
+            int_text(FX_LOWCUT_HZ[i], b);
+            text_cat(b, " HZ");
+        } else
+            text_cat(b, "OFF");
     } else if (k == K_ROOT)
         text_cat(b, ACID_NOTE_NAMES[set.root]);
     else if (k == K_FX + FX_DRIVE_TYPE)
@@ -2208,17 +2272,11 @@ static void knob_text_of(int k, float x, char *b)   /* as knob k says it, at x *
         int_text(d % 10, t);
         text_cat(b, t);
         text_cat(b, " HZ");
-#if !PLAT_SMK37                                /* (there it is ROOM's SIZE: a percentage) */
-    } else if (k == K_FX + FX_REV_PRE) {
-        int_text((int32_t)(50.0f * x + 0.5f), t);
-        text_cat(b, t);
-        text_cat(b, " MS");
-#endif
     } else
         pct_text(x, b);
 }
 static void knob_text(int k, char *b) { knob_text_of(k, knob_value(k), b); }
-#if PLAT_SMK37
+#if SEQ_KEEPS
 static uint8_t regrow_n;                       /* loaded_n then: another pattern came in since, it is not for it */
 static uint8_t regrow_what;                    /* the pattern knobs turned since the last regrow (smk_regrow's bits) */
 static float regrow_from;                      /* DENSITY as it was at the first of its turns */
@@ -2292,7 +2350,7 @@ static void knob_turn(int k, int32_t det)
         float y = fm_clampf(*x + (float)det * step, k == K_SQ + SQ_GATE ? 0.05f : 0.0f, 1.0f);
         if (y == *x)
             return;
-#if PLAT_SMK37
+#if SEQ_KEEPS
         regrow_note(k, *x);
 #endif
         *x = y;
@@ -2304,7 +2362,7 @@ static void knob_turn(int k, int32_t det)
     } else if (k == K_SCALE) {
         v = set.scale + (det > 0 ? 1 : -1);
         set.scale = (uint8_t)(v < 0 ? 0 : v >= ACID_SCALES_LEN ? ACID_SCALES_LEN - 1 : v);
-#if PLAT_SMK37
+#if SEQ_KEEPS
         gen_scale = -1;                        /* (chosen: the one before a note out of it is past) */
 #endif
     } else if (k == K_TEMPO) {
@@ -2313,6 +2371,12 @@ static void knob_turn(int k, int32_t det)
     } else if (k == K_ROOT) {
         v = (set.root + det % 12 + 12) % 12;
         set.root = (uint8_t)v;
+    } else if (k == K_CUT) {
+        v = (int32_t)CUT_OF(&set) + (det > 0 ? 1 : -1);
+        if (v < 0 || v >= FX_LOWCUTS)
+            return;
+        set.locked = (uint8_t)((set.locked & ~SET_CUT) | (uint32_t)v << 3);
+        fx_low_cut((int)v);
     } else if (k == K_FX + FX_DRIVE_TYPE || k == K_FX + FX_MOD_TYPE || k == K_FX + FX_DLY_TIME) {
         int p = k - K_FX;
         int top = p == FX_DRIVE_TYPE ? FX_DRIVE_TYPES - 1 : p == FX_MOD_TYPE ? FX_MOD_TYPES - 1 : FX_DLY_TIMES - 1;
@@ -2362,6 +2426,17 @@ static void preset_say(int i, const char *what)
     text_cat(t, presets[i].name);
     app_say(what, t);
 }
+/* the state at power-on. The ninth page is saved as the first: the firmwares of before take a state on it for a broken one */
+static int state_save(void)
+{
+    uint8_t page = set.page;
+    int ok;
+    if (page > 7u)
+        set.page = 0;
+    ok = plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0;
+    set.page = page;
+    return ok;
+}
 /* the preset, whole, into a slot under a name */
 static void preset_save(int slot, const char *name)
 {
@@ -2369,11 +2444,13 @@ static void preset_save(int slot, const char *name)
     for (i = 0; i < 15; i++)
         presets[slot].name[i] = name[i];
     presets[slot].s = set;
+    if (set.page > 7u)
+        presets[slot].s.page = 0;              /* (as state_save) */
     presets[slot].used = 1;
     bank = slot / PRESETS_PER_OBJ;
     ok = plat_store_save(PRESET_OBJ(bank), &presets[bank * PRESETS_PER_OBJ],
                          sizeof(preset_t) * PRESETS_PER_OBJ) == 0;
-    ok = ok && plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0;   /* and the state at power-on */
+    ok = ok && state_save();   /* and the state at power-on */
     if (!ok) {
         app_warn("SAVE", "FAILED");
         return;
@@ -2498,24 +2575,22 @@ static const char *const OPT_LABEL[OP_N] = {"COLOR", "MIDI IN CH", "MIDI OUT CH"
     "CLK OFFSET", "KNOB CC OUT", "PULSE WIDTH", "SQUARE DROOP", "SAW RESET", "SAW DROOP", "FILTER DRIVE", "SLIDE TIME", "AUTO LEGATO",
     "OTA SATURATION", "OUT SATURATION", "ANALOG DRIFT", "UNIT", "CUTOFF MIN",
 #if PLAT_SMK37
-    "PATTERN LOADS", "SOUND MODEL",
+    "PATTERN LOADS",
 #endif
+    "SOUND MODEL",
 };
 static const char *const OPT_SECTION[OP_N] = {"DISPLAY", "MIDI", 0, 0, 0, 0, 0, "FINE TUNING", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 #if PLAT_SMK37
-    "PATTERNS", "SOUND",
+    "PATTERNS",
 #endif
+    "SOUND",
 };
 static void opt_value_text(int i, char *t)
 {
     static const char *const FINE[AT_NOPTS][5] = {
         {"44 %", "47 %", "50 %", "53 %", "56 %"}, {"NONE", "8 HZ", "15 HZ", "30 HZ", "60 HZ"},
         {"1 US", "3 US", "8 US", "20 US"}, {"0.7 HZ", "3 HZ", "8 HZ", "15 HZ"}, {"0 DB", "+6 DB", "+12 DB"},
-#if PLAT_SMK37
         {"AUTO 120 MS", "23 MS", "60 MS", "120 MS", "220 MS"},
-#else
-        {"60 MS", "120 MS", "220 MS"},
-#endif
         {"OFF", "ON"}, {"NONE", "SOFT", "HARD"}, {"NONE", "SOFT", "HARD"},
         {"NONE", "SUBTLE", "MARKED", "HEAVY"}, {"1", "2", "3", "4"}, {"314 HZ", "60 HZ", "30 HZ"}};
     int v = opt.v[i];
@@ -2525,6 +2600,7 @@ static void opt_value_text(int i, char *t)
         text_cat(t, v ? "ALL" : "SEQ ONLY");
         return;
     }
+#endif
     if (i == OP_MODEL) {
         text_cat(t, v ? "B CIRCUIT" : "A CLASSIC");
         return;
@@ -2533,7 +2609,6 @@ static void opt_value_text(int i, char *t)
         text_cat(t, "AUTO 23 MS");
         return;
     }
-#endif
     if (i == OP_COLOR)
         text_cat(t, PALETTE[v].name);
     else if (i == OP_MIDI_IN && v == 0)
@@ -2563,10 +2638,8 @@ static void opt_change(int i, int32_t e)       /* a step through item i's choice
         lcd_fill(0, 0, 240, 240, C_BLACK);
     } else if (i >= OP_FINE && i < OP_FINE_END)
         post(EV_OPTION, (uint32_t)(i - OP_FINE), (uint32_t)v);
-#if PLAT_SMK37
     else if (i == OP_MODEL)
         post(EV_OPTION, AT_OPT_MODEL, (uint32_t)v);
-#endif
 }
 static void opt_close(void)
 {
@@ -3033,7 +3106,7 @@ static void patt_flash(int slot)
     int bank = slot / PRESETS_PER_OBJ;
     int ok = plat_store_save(PRESET_OBJ(bank), &presets[bank * PRESETS_PER_OBJ], sizeof(preset_t) * PRESETS_PER_OBJ) == 0;
     if (ok && !sq.running)                     /* (playing: one write, not two: each silences the sound a moment) */
-        ok = plat_store_save(OBJ_SETTINGS, &set, sizeof set) == 0;
+        ok = state_save();
     if (ok)
         preset_say(slot, "SAVED");
     else {
@@ -3072,6 +3145,8 @@ static void patt_store(int slot)
             presets[slot].name[i] = ui.save_name[i];
     }
     presets[slot].s = set;
+    if (set.page > 7u)
+        presets[slot].s.page = 0;              /* (as state_save) */
     presets[slot].used = 1;
     was_at = loaded_preset;
     cur_preset = loaded_preset = (int8_t)slot;
@@ -4111,7 +4186,7 @@ static void input(void)
     }
     if (ui.regrow_at && plat_ms() >= ui.regrow_at) {
         ui.regrow_at = 0;
-#if PLAT_SMK37
+#if SEQ_KEEPS
         if (regrow_n == loaded_n)
             regrow_post();
         regrow_what = 0;
@@ -4206,7 +4281,7 @@ static int32_t view_base(void)
 
 /* the page navigator at the foot: no lines, the tabs around the page with dots between them, the page in the theme's
  * colour, the others grey, and the page's number on the right ("2/8") */
-static const char *const PAGE_TAB[NPAGES] = {"VCF", "VOICE", "PATT", "SEQ", "DELAY", "CHOR", "DRIVE", "REVRB"};
+static const char *const PAGE_TAB[NPAGES] = {"VCF", "VOICE", "PATT", "SEQ", "DELAY", "CHOR", "DRIVE", "REVRB", "CUT"};
 static void draw_nav(int32_t y)
 {
     const int32_t X0 = 10, GAP = 13, ty = y + 4;   /* GAP: a tab's end to the next one's start, its dot in the middle */
@@ -5564,6 +5639,8 @@ static uint32_t sp_context(void)               /* which screen is up: a new one 
 static void sp_knob(int i)                     /* "CUTOFF 1200 HZ" */
 {
     char t[16];
+    if (PAGE_KNOB[set.page][i] == K_NONE)
+        return;
     sp_cat(PAGE_NAME[set.page][i]);
     sp_cat(" ");
     knob_text(PAGE_KNOB[set.page][i], t);
@@ -5679,7 +5756,7 @@ static void sp_screen(int whole)
         sp_cat(" PAGE. ");
         for (i = 0; i < 4; i++) {
             sp_knob(i);
-            sp_cat(i < 3 ? ". " : "");
+            sp_cat(i < 3 && PAGE_KNOB[set.page][i + 1] != K_NONE ? ". " : "");
         }
     }
 }
@@ -5870,6 +5947,8 @@ void app_speak_dump(void)
                 float x = (float)v / 20.0f;
                 if (k >= 0 && k < AT_NPARAMS)
                     set.param[k] = x;
+                else if (k == K_CUT)
+                    set.locked = (uint8_t)((set.locked & ~SET_CUT) | (uint32_t)(v % FX_LOWCUTS) << 3);
                 else if (k >= K_FX)
                     set.fx[k - K_FX] = k == K_FX + FX_DRIVE_TYPE ? (float)(v % FX_DRIVE_TYPES)
                                      : k == K_FX + FX_MOD_TYPE ? (float)(v % FX_MOD_TYPES)
@@ -5975,7 +6054,8 @@ void app_speak_dump(void)
  * rc: 0 done (or more parts to come), 1 bad arguments, 2 the flash failed, 3 empty, 4 not an ATEK303 preset, 5 busy
  * (a USB backup streams) */
 #define PX_PROTO 1u
-#define PX_NPARAMS (NPAGES * 4)
+#define PX_PAGES 8                              /* (the editor knows these; LOW CUT, the ninth, is not in its protocol) */
+#define PX_NPARAMS (PX_PAGES * 4)
 #define PX_PART 240u                           /* the record's bytes a part (pack7: 275 on the wire) */
 enum { PX_CONT, PX_LIST, PX_COUNT };
 enum { RC_OK, RC_ARGS, RC_FLASH, RC_EMPTY, RC_RECORD, RC_BUSY };
@@ -6077,7 +6157,7 @@ static void px_set(int k, int32_t v)
         float y = fm_clampf((float)v / 16383.0f, k == K_SQ + SQ_GATE ? 0.05f : 0.0f, 1.0f);
         if (y == set.seqk[k - K_SQ])
             return;
-#if PLAT_SMK37
+#if SEQ_KEEPS
         regrow_note(k, set.seqk[k - K_SQ]);
 #endif
         set.seqk[k - K_SQ] = y;
@@ -6220,7 +6300,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
         px_byte(PX_PROTO);
         px_byte(PX_NPARAMS);
         px_byte(PX_NPRESETS);
-        px_byte(NPAGES);
+        px_byte(PX_PAGES);
         px_v14((int32_t)sizeof(preset_t));
         px_byte(PX_PART);
         px_byte(PX_PART >> 7);
@@ -6270,7 +6350,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
         px_begin(5);
         px_byte((uint32_t)(cur_preset < PX_NPRESETS ? cur_preset + 1 : 0));
         px_byte(set_dirty ? 1u : 0u);
-        px_byte(set.page);
+        px_byte(set.page < PX_PAGES ? set.page : PX_PAGES - 1);
         for (i = 0; i < PX_NPARAMS; i++) {
             px.sent[i] = px_get(px_knob((int)i));
             px_v14(px.sent[i]);
@@ -6383,7 +6463,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
         break;
     }
     case 16:                                   /* PAGE */
-        if (n > 1u || (n == 1u && a[0] >= NPAGES))
+        if (n > 1u || (n == 1u && a[0] >= PX_PAGES))
             break;
         if (n == 1u && !ui.save && !ui.opts && set.page != a[0]) {
             set.page = a[0];
@@ -6394,7 +6474,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
         }
         px.page_sent = set.page;
         px_begin(16);
-        px_byte(set.page);
+        px_byte(set.page < PX_PAGES ? set.page : PX_PAGES - 1);
         px_send();
         break;
     case 26: {                                 /* PRESET_RENAME */
@@ -6569,7 +6649,7 @@ static void px_tick(uint32_t now)
     if (set.page != px.page_sent && plat_sysex_room() >= 16u) {   /* the FM-1 turned to another page: PAGE */
         px.page_sent = set.page;
         px_begin(16);
-        px_byte(set.page);
+        px_byte(set.page < PX_PAGES ? set.page : PX_PAGES - 1);
         px_send();
     }
     if (now - px.last_step_push >= 40u && plat_sysex_room() >= 16u
@@ -6778,12 +6858,6 @@ int app_expect(const char *what, int *got)
     }
     else if (!strcmp(what, "accents"))
         *got = (int)(set.seqk[SQ_ACCENT] * 100.0f + 0.5f);
-    else if (!strcmp(what, "naccents") || !strcmp(what, "nslides")) {   /* in the first 16 steps */
-        int st, n = 0;
-        for (st = 0; st < 16; st++)
-            n += what[1] == 'a' ? sq.grid.accent[st] : sq.grid.slide[st];
-        *got = n;
-    }
     else if (!strncmp(what, "padrgb", 6) && what[6])   /* padrgbN: pad N's light, 0xRRGGBB */
         *got = (int)smk.pad_rgb[atoi(what + 6) & 15];
 #endif
@@ -6805,9 +6879,13 @@ int app_expect(const char *what, int *got)
         *got = (int)set.fx[FX_MOD_TYPE];
     else if (!strcmp(what, "dly_mix"))
         *got = (int)(set.fx[FX_DLY_MIX] * 100.0f + 0.5f);
+    else if (!strcmp(what, "cut"))             /* LOW CUT, 0 off .. 7 */
+        *got = (int)CUT_OF(&set);
+    else if (!strcmp(what, "algo"))            /* the generator the pattern came from: 5 acid, 6 riffs */
+        *got = set.pattern.algorithm_version;
     else if (!strcmp(what, "rev_mix"))
         *got = (int)(set.fx[FX_REV_MIX] * 100.0f + 0.5f);
-    else if (!strcmp(what, "rev_size"))        /* (the FM-1's PRE-DELAY) */
+    else if (!strcmp(what, "rev_size"))        /* (PRE-DELAY up to 1.6) */
         *got = (int)(set.fx[FX_REV_PRE] * 100.0f + 0.5f);
     else if (!strcmp(what, "edit"))
         *got = ui.edit;
@@ -6860,7 +6938,16 @@ int app_expect(const char *what, int *got)
         int st, n = seq_top(), k = euc_count();
         for (*got = 1, st = 0; st < n; st++)
             *got &= euc_hit(st, k, n, euc_rot) == (sq.grid.gate[st] && !sq.grid.tie[st]) && !sq.grid.tie[st];
-    } else if (!strcmp(what, "mark")) {        /* keeps the steps as they are, for the next two */
+    }
+#endif
+#if SEQ_KEEPS
+    else if (!strcmp(what, "naccents") || !strcmp(what, "nslides")) {   /* in the first 16 steps */
+        int st, n = 0;
+        for (st = 0; st < 16; st++)
+            n += what[1] == 'a' ? sq.grid.accent[st] : sq.grid.slide[st];
+        *got = n;
+    }
+    else if (!strcmp(what, "mark")) {          /* keeps the steps as they are, for the next two */
         mark_grid = sq.grid;
         *got = 1;
     } else if (!strcmp(what, "asmark") || !strcmp(what, "inmark")) {   /* as then; every step that sounds as it was then */
@@ -6905,12 +6992,10 @@ int app_expect(const char *what, int *got)
         *got = opt.v[ui.opt_cur];
     else if (!strcmp(what, "color"))
         *got = opt.v[OP_COLOR];
-#if PLAT_SMK37
     else if (!strcmp(what, "model"))           /* the voice's sound model, and its slide's time constant (ms) */
         *got = voice.model;
     else if (!strcmp(what, "slidems"))
         *got = (int)(-1000.0f / (voice.sr * fm_logf(voice.slew_coeff)) + 0.5f);
-#endif
     else if (!strcmp(what, "drift"))
         *got = voice.drift;
     else if (!strcmp(what, "saveslot"))

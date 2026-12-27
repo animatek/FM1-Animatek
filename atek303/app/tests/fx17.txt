@@ -1,0 +1,41 @@
+# Los efectos nuevos de la 1.7 en el FM-1: CRUSH, PHASER y SIZE
+#   app/build/host/atek303_host app/tests/fx17.txt app/build/host
+wait 600
+listen
+wait 400
+tap FX
+wait 30
+tap FX
+wait 30
+expect page 5
+turn K1 9
+wait 30
+expect mod_type 2
+turn K4 30
+wait 30
+shot phaser.png
+tap FX
+wait 30
+expect page 6
+turn K1 9
+wait 30
+expect drive_type 4
+turn K2 10
+wait 30
+shot crush.png
+tap FX
+wait 30
+expect page 7
+turn K4 30
+wait 30
+# SIZE (F: REVERB, K3) en porcentaje, no en milisegundos como el PRE-DELAY de antes
+turn K3 5
+wait 400
+said SIZE 25 %
+shot room.png
+wav fx17.wav
+tap PLAY
+wait 3000
+tap PLAY
+wait 1500
+wavstop

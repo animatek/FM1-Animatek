@@ -34,4 +34,8 @@ wait 1500
 wavstop
 tap FX
 wait 30
+expect page 8
+expect cut 0
+tap FX
+wait 30
 expect page 4

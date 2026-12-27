@@ -1,0 +1,64 @@
+# DENSITY, RANGE, ACCENTS y SLIDES en el FM-1: cada uno cambia lo suyo y ninguna nota más (como en el SMK-37)
+#   app/build/host/atek303_host app/tests/density.txt app/build/host
+wait 600
+# página PATTERN 1 (DENSITY, RANGE, ACCENTS, SLIDES), DENSITY al 100 %, y el patrón mutado
+turn SELECT 2
+wait 60
+expect page 2
+turn K1 100
+wait 300
+expect density 100
+tap ENV
+wait 100
+tap LFO
+wait 100
+expect mutgt0 1
+expect mark 1
+# menos: se van pasos, y los que quedan son los de antes
+turn K1 -8
+wait 300
+expect inmark 1
+expect changed 1
+turn K1 -100
+wait 300
+expect density 0
+expect inmark 1
+# y de vuelta al 100 %: el mismo patrón, mutaciones incluidas
+turn K1 100
+wait 300
+expect density 100
+expect asmark 1
+# REC deshace una bajada
+turn K1 -20
+wait 300
+expect inmark 1
+tap REC
+wait 100
+expect asmark 1
+# una nota puesta a mano en el editor sobrevive a RANGE, ACCENTS y SLIDES
+turn K1 100
+wait 300
+tap EDIT
+wait 100
+key 7 down
+wait 40
+key 7 up
+wait 100
+expect gate0 1
+expect semi0 12
+tap HOME
+wait 100
+turn SELECT 2
+wait 60
+expect page 2
+turn K2 -100
+wait 300
+expect semi0 12
+turn K3 -100
+wait 300
+expect naccents 0
+expect semi0 12
+turn K4 -100
+wait 300
+expect nslides 0
+expect semi0 12

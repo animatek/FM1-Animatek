@@ -66,6 +66,8 @@ void acid_sanitize_ex(acid_pattern_t *pat, int scale, int keep_slides);
 void acid_render(const acid_pattern_t *pat, acid_grid_t *out);
 /* returns the contour picked (0 pedal, 1 rise, 2 fall, 3 zigzag, 4 scatter) */
 int acid_generate(acid_pattern_t *pat, const acid_params_t *p, uint32_t seed);
+/* the riffs (version 6, the ATEK303 of the FM-1 and the SMK-37 only): returns the motif's length */
+int acid_generate_riff(acid_pattern_t *pat, const acid_params_t *p, uint32_t seed);
 /* a grid back into the pattern (AcidPatternV4::importRendered); the editor's way in */
 void acid_import(acid_pattern_t *pat, const acid_grid_t *in, int length, uint32_t seed, uint8_t version);
 /* a burst of deterministic mutations on one layer (2 for time and pitch, 3 for articulation in the

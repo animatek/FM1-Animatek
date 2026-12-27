@@ -30,8 +30,8 @@
  * posts to it from the main loop through its own queue). */
 #pragma once
 #include <stdint.h>
-#if PLAT_SMK37 && !defined AT_MODELS
-#define AT_MODELS 1                   /* the SMK-37 has a second sound model (at_model); the FM-1's build is not touched */
+#ifndef AT_ONE_MODEL
+#define AT_MODELS 1                   /* a second sound model (at_model) */
 #endif
 
 /* the seven controls of the 303, 0..1 each. WAVE picks from the oscillator list (AT_OSC_NAME): 0 is SAW, 1 is SQUARE

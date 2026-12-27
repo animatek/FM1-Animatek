@@ -4,6 +4,34 @@ La voz del **ATEK303** de VCV Rack (`../../VCV-Rack/ATEK303`) como firmware del 
 sobre **fm1-base**. Primer paso del plan (ver `../docs/05-ideas-animatek.md`): aprender la
 plataforma con un motor que ya es nuestro. Licencia GPL-3.0-or-later, como el ATEK303.
 
+## Estado (2026-12-27): la 1.7, preparada y sin publicar
+
+Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
+
+- **DENSITY ya no cambia las notas**: bajarla quita pasos, que esperan con su nota, acento y slide; al subirla vuelven los
+  mismos. RANGE, ACCENTS y SLIDES cambian solo lo suyo y respetan lo puesto a mano. EUCLID (SEQ dos veces) sí se rehace
+  desde la semilla: ahí DENSITY son los golpes. Prueba `app/tests/density.txt`.
+- **OPTIONS > SOUND MODEL**: A CLASSIC (el de siempre) y B CIRCUIT. **SLIDE TIME**: AUTO (120 ms en A, 23 en B), 23, 60,
+  120 o 220 ms. El registro pasa a OPT5; los OPT4, OPT3 y OPT2 se pasan solos. Prueba `app/tests/model.txt`.
+- **Efectos**: CRUSH en DRIVE, PHASER en CHORUS, delay de hasta 1,2 s y la reverb ROOM de Fune en vez de la placa, con SIZE
+  en el sitio de PRE-DELAY. Los presets cargan igual, pero la reverb y el delay no suenan idénticos a la 1.6.1. Prueba
+  `app/tests/fx17.txt`.
+- **EUCLID** (SEQ dos veces seguidas) y la **pantalla en el navegador** por USB (issue #2).
+- **LOW CUT**, la novena página: quita graves después de DRIVE y antes de los demás efectos (OFF, 60, 90, 130, 190, 280, 400 y
+  600 Hz, 12 dB por octava). Se guarda con el preset, en bits que estaban libres: los de antes lo llevan en OFF, y en OFF el
+  sonido sale bit a bit igual. El editor web no lo enseña. Prueba `app/tests/lowcut.txt`.
+- **Dos generadores**: de cada tres semillas nuevas, más o menos una sale del de siempre (v5, el de VCV) y dos del nuevo
+  (v6, `acid_generate_riff`), que hace líneas repetitivas: pocas notas, saltos de octava y un motivo de 4, 8 o 16 pasos que
+  vuelve con el final cambiado. Sus probabilidades son sumas sobre las 34 líneas de `classics.h`
+  (`tools/riff_corpus.py` → `app/dsp/riff_corpus.h`). Cada patrón guarda con cuál se hizo, y los de antes no cambian.
+  Pruebas `app/tests/riff.txt` y `tests/pattern_riff.c`.
+- **Clásicos del acid** de fábrica (`app/classics.h`), con nombres guiño: dieciséis en 17–32 en el FM-1 y en 33–48 en el
+  SMK-37, que lleva además ocho líneas de Hardfloor en 25–32. Solo donde no hay nada guardado. Los acabados en A y B son
+  las dos líneas de un mismo tema. Los pasos salen de tablas publicadas; el sonido es nuestro. Qué es cada uno y de dónde
+  sale, en `docs/clasicos.md`. El SMK-37 suma diez en 55–64: The Prodigy, Jeff Mills, Nathan Fake, Aphex Twin y Plastikman. Prueba `app/tests/smk37_classics.txt`. **Nadie los ha comparado aún con los discos.**
+- **fm1-base** pasa de `e07ebca` a `d5d27c6`, con la pantalla de los FM-1 más nuevos.
+- Medido en el emulador estricto a 360 MHz, con todos los efectos puestos: 60 % de CPU, frente al 68 % de la 1.6.1.
+
 ## Estado (2026-12-01): lo que trae la 1.6.1
 
 - **OPTIONS > FINE TUNING > CUTOFF MIN** (issue #4): el fondo del CUTOFF a 314 Hz (el del 303, de serie: suena igual que
@@ -224,16 +252,16 @@ el paso puede llegar hasta 5,8 ms tarde. Si se nota, se reparte la lectura dentr
 **Efectos** (`app/dsp/fx.c`), la cadena clásica del acid, de mono a estéreo: **DRIVE** (OVERDRIVE,
 RAT o FUZZ, con antialias en el clipper, TONE y LEVEL) → **MOD** (CHORUS o FLANGER) → **DELAY**
 ping-pong sincronizado al tempo (1/16 .. 1/4.; cada repetición más oscura; al girar TIME dobla el tono
-como una cinta) → **REVERB** (la placa de Dattorro, con el tanque modulado y pre-delay). Las páginas,
+como una cinta) → **REVERB** (hasta la 1.6.1, la placa de Dattorro, con el tanque modulado y pre-delay). Las páginas,
 en el orden que pidió Javier: 5 DELAY, 6 CHORUS, 7 DRIVE, 8 REVERB (el sonido sigue el orden de arriba);
 el botón FX salta a ellas. Todos salen apagados (MIX a 0). Probados solos en el ordenador
 (`tests/fx_render.c`): estables al máximo, sin NaN, y la reverb decae siempre (DECAY topa en 0,9).
-Memoria: 326 de 344 KB de la zona de buffers (delay de 0,6 s por lado en 16 bits, reverb en float).
+Memoria: 204 de 336 KB de la zona de buffers (hasta la 1.6.1, 326).
 
-El **SMK-37** tiene además **CRUSH** (cuarto DRIVE) y **PHASER** (tercer tipo de CHORUS), a partir de los de Fune
+Desde la 1.7 (antes, solo el SMK-37) hay además **CRUSH** (cuarto DRIVE) y **PHASER** (tercer tipo de CHORUS), a partir de los de Fune
 (`app/dsp/fune_fx.h`, MPL-2.0), y un delay de hasta 1,2 s por lado: sus líneas van a media velocidad.
 
-En el **SMK-37** la reverb es otra: la **ROOM de Fune**, de Leo Kuroshita (`app/dsp/room.c`, MPL-2.0; los cambios, en su
+Y la reverb es otra: la **ROOM de Fune**, de Leo Kuroshita (`app/dsp/room.c`, MPL-2.0; los cambios, en su
 cabecera). Estéreo, en 16 bits y 17 KB en vez de 142. Los mandos son DECAY (0,2 a 4 s), DAMP, SIZE y MIX; SIZE ocupa el sitio
 de PRE-DELAY, así que los presets cargan igual.
 CPU en el emulador con todo puesto: alrededor del 60 % de un núcleo sonando (la voz sola, ~42 %).
@@ -248,8 +276,8 @@ octava al soltarlo. Una tecla pone la nota del paso y pasa al siguiente (con el 
 además suena); ENV el acento y LFO el slide; REC deshace; EDIT pasa a la página SEQ (y luego a PATT) y HOME sale a VCF. Una nota fuera de la escala pasa la
 escala a CROMÁTICA sin perder ninguna altura. La edición vuelve al patrón con `acid_import` (el
 `importRendered` del C++; 2.000 patrones van y vuelven sin cambios, `tests/pattern_import.c`).
-**Ojo:** girar DENSITY, RANGE, ACCENTS o SLIDES, o GENERATE, rehacen el patrón desde la semilla y
-borran lo editado (REC lo recupera si fue lo último).
+**Ojo:** GENERATE rehace el patrón y borra lo editado (REC lo recupera si fue lo último). DENSITY, RANGE,
+ACCENTS y SLIDES lo hacían hasta la 1.6.1; desde la 1.7, solo en EUCLID.
 
 Cambio de botones: mutar slides y acentos pasa de EDIT a **ARP**.
 

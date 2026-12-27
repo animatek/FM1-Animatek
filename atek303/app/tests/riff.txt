@@ -1,0 +1,47 @@
+# Los dos generadores: una semilla nueva dice cuál; con las líneas repetitivas (algo 6), DENSITY quita y devuelve las mismas notas,
+# y el patrón sigue siendo suyo tras editarlo a mano
+#   app/build/host/atek303_host app/tests/riff.txt app/build/host
+wait 600
+turn SELECT 2
+wait 60
+expect page 2
+turn K1 100
+wait 300
+tap SEQ
+wait 600
+expect algo 6
+expect mark 1
+turn K1 -40
+wait 300
+expect inmark 1
+expect changed 1
+turn K1 100
+wait 300
+expect asmark 1
+# RANGE, ACCENTS y SLIDES, y de vuelta
+turn K1 -60
+wait 300
+expect algo 6
+expect inmark 1
+# editado a mano: sigue con su generador
+turn K1 100
+wait 300
+tap ENV
+wait 200
+expect algo 6
+turn K1 -30
+wait 300
+turn K1 100
+wait 300
+expect algo 6
+# y otra semilla, el de siempre
+tap SEQ
+wait 600
+expect algo 6
+tap SEQ
+wait 600
+tap SEQ
+wait 600
+tap SEQ
+wait 600
+expect algo 5

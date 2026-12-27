@@ -19,7 +19,7 @@
 #else
 #define ROOM_POOL __attribute__((section(".pool")))
 #endif
-#if PLAT_SMK37 || defined FX_SMK               /* (the FM-1 keeps the plate: fx.c) */
+#ifndef FX_PLATE                               /* (the plate of 1.6 and before: fx.c) */
 
 #define ROOM_BLOCK 32
 #define ROOM_COMBS 4

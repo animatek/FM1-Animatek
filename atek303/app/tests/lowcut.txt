@@ -1,0 +1,38 @@
+# LOW CUT, la novena página: apagado de serie, siete cortes, se guarda con el preset y no ensucia el editor web
+#   app/build/host/atek303_host app/tests/lowcut.txt app/build/host
+wait 4000
+expect cut 0
+turn SELECT -1
+wait 60
+expect page 8
+turn K1 -3
+wait 60
+expect cut 0
+turn K1 3
+wait 1500
+wait 60
+expect cut 3
+expect dirty 1
+shot lowcut.png
+turn K1 20
+wait 60
+expect cut 7
+# los otros tres mandos no hacen nada
+turn K2 5
+turn K3 5
+turn K4 5
+wait 60
+expect cut 7
+# otro preset: el suyo, apagado
+turn PRESET 1
+wait 60
+turn PRESET 1
+wait 60
+tap HOME
+wait 300
+expect cut 0
+# GENERATE no lo toca
+turn SELECT -1
+wait 60
+turn SELECT 1
+wait 60

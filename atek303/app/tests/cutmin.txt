@@ -6,7 +6,7 @@ sysex F0 7D 41 54 04 00 00 00 F7
 wait 20
 expect_sysex F0 7D 41 54 04 00 00 00 33 31 34 20 48 5A 00 F7
 sysex_out
-# OPTIONS (OCT- + HOME), down to CUTOFF MIN, the last item (18): 314 HZ, K1 to 60 HZ
+# OPTIONS (OCT- + HOME), down to CUTOFF MIN, the last but one (18): 314 HZ, K1 to 60 HZ
 press OCT-
 wait 100
 tap HOME
@@ -14,7 +14,9 @@ wait 60
 release OCT-
 wait 30
 expect opts 1
-turn SELECT 18
+turn SELECT 40
+wait 30
+turn SELECT -1
 wait 30
 expect optcur 18
 expect optval 0
@@ -47,7 +49,9 @@ tap HOME
 wait 60
 release OCT-
 wait 30
-turn SELECT 18
+turn SELECT 40
+wait 30
+turn SELECT -1
 wait 30
 expect optcur 18
 turn K1 1

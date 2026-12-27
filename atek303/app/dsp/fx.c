@@ -356,6 +356,31 @@ void fx_set(int p, float v)
 
 void fx_tempo(float s) { sixteenth = clampf(s, 0.02f, 2.0f); }
 
+/* LOW CUT: a two-pole high-pass (a state variable filter, trapezoidal), right after DRIVE: what the pedal adds below goes too,
+ * and the delay and the reverb get the line without it. Off, the sound passes as it is */
+const uint16_t FX_LOWCUT_HZ[FX_LOWCUTS] = {0, 60, 90, 130, 190, 280, 400, 600};
+static struct { float g, a, s1, s2; int now; volatile int want; } lc;
+#define LC_K 1.41421356f
+void fx_low_cut(int i) { lc.want = i > 0 && i < FX_LOWCUTS ? i : 0; }
+static void low_cut_set(float x)
+{
+    if (!lc.now) {                             /* it starts from where the sound is: no click */
+        lc.s1 = 0.0f;
+        lc.s2 = x;
+    }
+    lc.now = lc.want;
+    lc.g = 3.14159265f * (float)FX_LOWCUT_HZ[lc.now] / sr;   /* (tan: under 600 Hz the same) */
+    lc.a = 1.0f / (1.0f + lc.g * (lc.g + LC_K));
+}
+static inline float low_cut(float x)
+{
+    float h = (x - (lc.g + LC_K) * lc.s1 - lc.s2) * lc.a, v = lc.g * h, b = v + lc.s1;
+    lc.s1 = flush(b + v);
+    v = lc.g * b;
+    lc.s2 = flush(lc.s2 + 2.0f * v);
+    return h;
+}
+
 void fx_process(const float *in, float *outl, float *outr, uint32_t n)
 {
     uint32_t i;
@@ -393,6 +418,10 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
         /* DRIVE */
         if (dtype)
             x = drive_sample(x, dtype) * level;
+        if (lc.want != lc.now)
+            low_cut_set(x);
+        if (lc.now)
+            x = low_cut(x);
         l = r = x;
         /* MOD */
 #ifdef FX_SMK

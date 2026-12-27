@@ -203,7 +203,7 @@ wait 1200
 expect hits 7
 tap SAVE
 wait 50
-spin K8 20
+spin K8 12
 wait 50
 tap SAVE
 wait 300
@@ -214,7 +214,7 @@ wait 300
 expect hits 12
 tap SEL
 wait 50
-expect listcur 28
+expect listcur 20
 tap SEL
 wait 300
 expect hits 7

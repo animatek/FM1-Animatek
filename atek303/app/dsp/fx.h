@@ -10,10 +10,10 @@
  *           FLANGER (a short modulated delay fed back).
  *   DELAY   ping-pong, synced to the tempo (1/16 .. 1/4 dotted), each repeat darker (a low-pass in
  *           the loop) and without mud (a high-pass); turning TIME bends the pitch like tape.
- *   REVERB  Dattorro's plate (J. Dattorro, "Effect Design Part 1", JAES 1997), with its modulated
- *           tank and a pre-delay. On the SMK-37, Fune's ROOM instead (room.c): FX_REV_PRE is its SIZE there.
+ *   REVERB  Fune's ROOM (room.c): FX_REV_PRE is its SIZE. Up to 1.6, Dattorro's plate (J. Dattorro, "Effect Design
+ *           Part 1", JAES 1997), with its modulated tank and a pre-delay: FX_PLATE has it.
  *
- * The SMK-37 has more (FX_SMK; the FM-1's build is not touched): CRUSH, a fourth DRIVE (fewer bits and a lower rate, both on
+ * Since 1.7 (FX_SMK: the SMK-37 had them first): CRUSH, a fourth DRIVE (fewer bits and a lower rate, both on
  * DRIVE), PHASER, a third MOD (four stages a side, a quarter turn apart), both after Fune's (fune_fx.h), and a delay whose
  * lines run at half the rate: 1.2 s in the memory of 0.6.
  *
@@ -22,7 +22,7 @@
 #pragma once
 #include <stdint.h>
 
-#if PLAT_SMK37 && !defined FX_SMK
+#if !defined FX_PLATE && !defined FX_SMK     /* (FX_PLATE: the effects of ATEK303 1.6 and before) */
 #define FX_SMK 1
 #endif
 
@@ -44,9 +44,12 @@ enum {
 extern const char *const FX_DRIVE_NAME[FX_DRIVE_TYPES];
 extern const char *const FX_MOD_NAME[FX_MOD_TYPES];
 extern const char *const FX_DLY_NAME[FX_DLY_TIMES];
+#define FX_LOWCUTS 8
+extern const uint16_t FX_LOWCUT_HZ[FX_LOWCUTS];
 
 void fx_init(float sr);
 void fx_set(int param, float value);   /* knobs 0..1; the types and TIME as their index */
+void fx_low_cut(int i);                /* 0 off, 1 .. FX_LOWCUTS - 1: FX_LOWCUT_HZ, 12 dB an octave, after DRIVE */
 void fx_tempo(float sixteenth_s);      /* the sequencer's step, for the delay's sync */
 float fx_delay_seconds(void);          /* the delay time it plays (clamped to the buffer) */
 void fx_process(const float *in, float *l, float *r, uint32_t n);

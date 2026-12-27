@@ -59,6 +59,7 @@ p+p{margin-top:1.4mm}
 footer{position:absolute;left:10mm;right:10mm;bottom:7mm;display:flex;justify-content:space-between;font-size:2.3mm;color:#6f7787}
 footer b{color:var(--dim)}
 @media screen and (max-width:1150px){.sheet{width:100%;height:auto;padding:24px 16px 60px}footer{position:static;flex-direction:column;gap:6px;margin-top:10px}.grid{grid-template-columns:1fr}h1{font-size:44px}}
+@media print{.grid{zoom:.86}} /* the last box, INSTALL / RESCUE, did not fit on the sheet */
 </style>
 </head>
 <body>
@@ -71,7 +72,7 @@ footer b{color:var(--dim)}
     <h1>ATEK<span>303</span> <span style="color:var(--txt);font-size:.55em;letter-spacing:0">cheat sheet</span></h1>
     <div class="sub">Acid firmware for the <b>M-VAVE FM-1</b> · by Animatek</div>
   </div>
-  <div class="tag"><strong>PRESS PLAY</strong><br>a line plays · turn the knobs · it moves<br>v1.6.1 · GPL-3.0 · github.com/animatek/FM1-Animatek</div>
+  <div class="tag"><strong>PRESS PLAY</strong><br>a line plays · turn the knobs · it moves<br>v1.7 · GPL-3.0 · github.com/animatek/FM1-Animatek</div>
 </header>
 
 <div class="grid">
@@ -92,7 +93,7 @@ footer b{color:var(--dim)}
     <h2 class="amber">Buttons</h2>
     <table>
       <tr><td><span class="k acid">PLAY</span></td><td>run / stop (internal or MIDI clock)</td></tr>
-      <tr><td><span class="k">SEQ</span></td><td>new pattern · playing: at the next bar</td></tr>
+      <tr><td><span class="k">SEQ</span></td><td>new pattern (next bar) · twice: EUCLID</td></tr>
       <tr><td><span class="k">OCT−</span> + <span class="k">SEQ</span></td><td>LOCK: SEQ mutates (SEQ lit)</td></tr>
       <tr><td><span class="k">ENV</span></td><td>mutate TIME · on the page in view</td></tr>
       <tr><td><span class="k">LFO</span></td><td>mutate NOTES (octaves)</td></tr>
@@ -101,7 +102,7 @@ footer b{color:var(--dim)}
       <tr><td><span class="k">EDIT</span></td><td>editor → SEQ → PATT</td></tr>
       <tr><td><span class="k">ALGO</span></td><td>WAVE, from any page</td></tr>
       <tr><td><span class="k">HOME</span></td><td>VCF → VOICE → PATT → SEQ</td></tr>
-      <tr><td><span class="k">GLO</span></td><td>OPTIONS: colour (6), MIDI, knob CCs, fine tuning, CUTOFF MIN</td></tr>
+      <tr><td><span class="k">GLO</span></td><td>OPTIONS: colour (6), MIDI, knob CCs, fine tuning, SOUND MODEL (A classic, B circuit)</td></tr>
       <tr><td><span class="k">FX</span></td><td>effect pages (again: the next one)</td></tr>
       <tr><td><span class="k">SAVE</span></td><td>save screen: slot, name</td></tr>
       <tr><td><span class="k">OCT−</span> <span class="k">OCT+</span></td><td>octave (OCT− on release)</td></tr>
@@ -120,11 +121,11 @@ footer b{color:var(--dim)}
       <div class="page"><div class="t">PATT <span>PATTERN 1</span></div><div class="knobs"><div>DENSITY</div><div>RANGE</div><div>ACCENTS</div><div>SLIDES</div></div></div>
       <div class="page"><div class="t">SEQ <span>PATTERN 2</span></div><div class="knobs"><div>STEPS<i>1–64</i></div><div>SCALE</div><div>TEMPO</div><div>ROOT</div></div></div>
       <div class="page fx"><div class="t">DELAY <span>FX 1</span></div><div class="knobs"><div>TIME<i>1/16–1/4.</i></div><div>FEEDBACK</div><div>TONE</div><div>MIX</div></div></div>
-      <div class="page fx"><div class="t">CHORUS <span>FX 2</span></div><div class="knobs"><div>TYPE<i>chor/flang</i></div><div>RATE</div><div>DEPTH</div><div>MIX</div></div></div>
-      <div class="page fx"><div class="t">DRIVE <span>FX 3</span></div><div class="knobs"><div>TYPE<i>od/rat/fuzz</i></div><div>DRIVE</div><div>TONE</div><div>LEVEL</div></div></div>
-      <div class="page fx"><div class="t">REVERB <span>FX 4</span></div><div class="knobs"><div>DECAY</div><div>DAMP</div><div>PRE-DELAY</div><div>MIX</div></div></div>
+      <div class="page fx"><div class="t">CHORUS <span>FX 2</span></div><div class="knobs"><div>TYPE<i>chor/flang/phas</i></div><div>RATE</div><div>DEPTH</div><div>MIX</div></div></div>
+      <div class="page fx"><div class="t">DRIVE <span>FX 3</span></div><div class="knobs"><div>TYPE<i>od/rat/fuzz/crush</i></div><div>DRIVE</div><div>TONE</div><div>LEVEL</div></div></div>
+      <div class="page fx"><div class="t">REVERB <span>FX 4</span></div><div class="knobs"><div>DECAY</div><div>DAMP</div><div>SIZE</div><div>MIX</div></div></div>
     </div>
-    <p class="note">DENSITY, RANGE, ACCENTS and SLIDES regrow the pattern from its seed in real time. SCALE and ROOT change at the output: the line keeps its shape. Up to 64 steps (4 pages of 16 in the editor). On screen: the four knobs as dials, and a ride through 12 landscapes at the tempo. Signal: voice → drive → chorus → ping-pong delay (synced) → plate reverb.</p>
+    <p class="note">DENSITY takes steps out and puts the same ones back; RANGE, ACCENTS and SLIDES change only what they say. SCALE and ROOT change at the output: the line keeps its shape. Up to 64 steps (4 pages of 16 in the editor). On screen: the four knobs as dials, and a ride through 12 landscapes at the tempo. Signal: voice → drive → chorus → ping-pong delay (synced) → reverb.</p>
   </div>
   <div class="box">
     <h2>Step editor · EDIT</h2>

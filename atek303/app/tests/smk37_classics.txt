@@ -1,0 +1,769 @@
+# ATEK303 en el SMK-37: los clásicos del acid, de fábrica en el tercer banco (33..48) y ocho más en 25..32 (classics.h)
+#   app/build/host/atek303-smk37_host app/tests/smk37_classics.txt app/build/host
+wait 600
+tap KBANK
+wait 60
+tap OCT+
+wait 30
+tap OCT+
+wait 60
+expect bank 2
+# WINK WINK (35): Sol y Si, todas con acento menos una; dos ligaduras seguidas al final
+pad 2 down 90
+wait 50
+pad 2 up
+wait 300
+expect preset 34
+expect steps 16
+expect scale 7
+expect semi0 0
+expect acc0 1
+expect gate1 2
+expect semi6 4
+expect semi8 4
+expect gate13 2
+expect gate14 2
+expect semi15 4
+# DOG AND RADIO (36): Sol grave, La# agudo, Sol con slide, Fa agudo
+pad 3 down 90
+wait 50
+pad 3 up
+wait 300
+expect semi0 -12
+expect semi1 15
+expect semi2 0
+expect sld2 1
+expect semi3 10
+expect semi11 12
+# KORA ACID A (39): ocho pasos, y el último dos octavas por encima del primero
+pad 6 down 90
+wait 50
+pad 6 up
+wait 300
+expect steps 8
+expect gate3 0
+expect semi7 24
+# ANALOG FUN (41): 24 pasos, con un silencio
+pad 8 down 90
+wait 50
+pad 8 up
+wait 300
+expect steps 24
+expect gate14 0
+expect semi9 10
+# FAST STORM (48), el último de los dieciséis
+pad 15 down 90
+wait 50
+pad 15 up
+wait 300
+expect preset 47
+expect gate15 2
+# los otros ocho: SILVER CASE A (25) y BIG TOP B (32), en el segundo banco
+tap OCT-
+wait 60
+expect bank 1
+pad 8 down 90
+wait 50
+pad 8 up
+wait 300
+expect preset 24
+expect steps 8
+expect semi7 -14
+pad 15 down 90
+wait 50
+pad 15 up
+wait 300
+expect preset 31
+expect semi2 12
+expect gate13 0
+expect gate15 2
+# 49..54 vacíos; 55 y 56, y el último banco entero (57..64), paso a paso contra la tabla
+tap OCT+
+wait 30
+tap OCT+
+wait 30
+tap OCT+
+wait 60
+pad 5 down 90
+wait 50
+pad 5 up
+wait 300
+expect preset 31
+# STORM WARNING (55)
+pad 6 down 90
+wait 50
+pad 6 up
+wait 400
+expect preset 54
+expect steps 32
+expect root 6
+expect gate0 1
+expect semi0 0
+expect acc0 1
+expect sld0 0
+expect gate1 2
+expect gate2 1
+expect semi2 0
+expect acc2 0
+expect sld2 0
+expect gate3 1
+expect semi3 0
+expect acc3 1
+expect sld3 0
+expect gate4 2
+expect gate5 1
+expect semi5 0
+expect acc5 1
+expect sld5 0
+expect gate6 0
+expect gate7 1
+expect semi7 17
+expect acc7 1
+expect sld7 0
+expect gate8 1
+expect semi8 17
+expect acc8 1
+expect sld8 0
+expect gate9 1
+expect semi9 18
+expect acc9 1
+expect sld9 0
+expect gate10 1
+expect semi10 18
+expect acc10 1
+expect sld10 1
+expect gate11 2
+expect gate12 1
+expect semi12 5
+expect acc12 1
+expect sld12 1
+expect gate13 1
+expect semi13 17
+expect acc13 1
+expect sld13 0
+expect gate14 2
+expect gate15 0
+expect gate16 1
+expect semi16 -1
+expect acc16 0
+expect sld16 0
+expect gate17 1
+expect semi17 -1
+expect acc17 0
+expect sld17 1
+expect gate18 1
+expect semi18 9
+expect acc18 1
+expect sld18 0
+expect gate19 1
+expect semi19 -1
+expect acc19 1
+expect sld19 0
+expect gate20 0
+expect gate21 1
+expect semi21 -1
+expect acc21 1
+expect sld21 0
+expect gate22 0
+expect gate23 1
+expect semi23 17
+expect acc23 1
+expect sld23 0
+expect gate24 0
+expect gate25 1
+expect semi25 -1
+expect acc25 0
+expect sld25 0
+expect gate26 0
+expect gate27 1
+expect semi27 17
+expect acc27 1
+expect sld27 0
+expect gate28 0
+expect gate29 1
+expect semi29 -1
+expect acc29 0
+expect sld29 0
+expect gate30 1
+expect semi30 17
+expect acc30 1
+expect sld30 0
+expect gate31 1
+expect semi31 15
+expect acc31 1
+expect sld31 0
+# TIGHT SPACE (56)
+pad 7 down 90
+wait 50
+pad 7 up
+wait 400
+expect preset 55
+expect steps 8
+expect root 6
+expect gate0 1
+expect semi0 0
+expect acc0 0
+expect sld0 0
+expect gate1 1
+expect semi1 -12
+expect acc1 0
+expect sld1 1
+expect gate2 1
+expect semi2 12
+expect acc2 1
+expect sld2 0
+expect gate3 1
+expect semi3 -12
+expect acc3 0
+expect sld3 0
+expect gate4 1
+expect semi4 12
+expect acc4 0
+expect sld4 1
+expect gate5 1
+expect semi5 -12
+expect acc5 0
+expect sld5 0
+expect gate6 1
+expect semi6 0
+expect acc6 1
+expect sld6 0
+expect gate7 1
+expect semi7 -1
+expect acc7 1
+expect sld7 1
+# DING DONG (57)
+pad 8 down 90
+wait 50
+pad 8 up
+wait 400
+expect preset 56
+expect steps 8
+expect root 5
+expect gate0 1
+expect semi0 0
+expect acc0 0
+expect sld0 0
+expect gate1 0
+expect gate2 1
+expect semi2 3
+expect acc2 0
+expect sld2 0
+expect gate3 1
+expect semi3 4
+expect acc3 0
+expect sld3 0
+expect gate4 0
+expect gate5 0
+expect gate6 1
+expect semi6 3
+expect acc6 0
+expect sld6 0
+expect gate7 0
+# PINK CLOUDS (58)
+pad 9 down 90
+wait 50
+pad 9 up
+wait 400
+expect preset 57
+expect steps 64
+expect root 3
+expect gate0 1
+expect semi0 4
+expect acc0 0
+expect sld0 0
+expect gate1 0
+expect gate2 0
+expect gate3 1
+expect semi3 12
+expect acc3 0
+expect sld3 0
+expect gate4 0
+expect gate5 0
+expect gate6 1
+expect semi6 4
+expect acc6 0
+expect sld6 0
+expect gate7 0
+expect gate8 0
+expect gate9 1
+expect semi9 12
+expect acc9 0
+expect sld9 0
+expect gate10 0
+expect gate11 0
+expect gate12 1
+expect semi12 4
+expect acc12 0
+expect sld12 0
+expect gate13 0
+expect gate14 0
+expect gate15 1
+expect semi15 12
+expect acc15 0
+expect sld15 0
+expect gate16 0
+expect gate17 0
+expect gate18 1
+expect semi18 4
+expect acc18 0
+expect sld18 0
+expect gate19 0
+expect gate20 0
+expect gate21 1
+expect semi21 12
+expect acc21 0
+expect sld21 0
+expect gate22 0
+expect gate23 0
+expect gate24 1
+expect semi24 4
+expect acc24 0
+expect sld24 0
+expect gate25 0
+expect gate26 0
+expect gate27 1
+expect semi27 12
+expect acc27 0
+expect sld27 0
+expect gate28 0
+expect gate29 0
+expect gate30 1
+expect semi30 4
+expect acc30 0
+expect sld30 0
+expect gate31 0
+expect gate32 0
+expect gate33 1
+expect semi33 12
+expect acc33 0
+expect sld33 0
+expect gate34 0
+expect gate35 0
+expect gate36 1
+expect semi36 5
+expect acc36 0
+expect sld36 0
+expect gate37 0
+expect gate38 0
+expect gate39 1
+expect semi39 12
+expect acc39 0
+expect sld39 0
+expect gate40 0
+expect gate41 0
+expect gate42 1
+expect semi42 5
+expect acc42 0
+expect sld42 0
+expect gate43 0
+expect gate44 0
+expect gate45 1
+expect semi45 12
+expect acc45 0
+expect sld45 0
+expect gate46 0
+expect gate47 0
+expect gate48 1
+expect semi48 5
+expect acc48 0
+expect sld48 0
+expect gate49 0
+expect gate50 0
+expect gate51 1
+expect semi51 12
+expect acc51 0
+expect sld51 0
+expect gate52 0
+expect gate53 0
+expect gate54 1
+expect semi54 5
+expect acc54 0
+expect sld54 0
+expect gate55 0
+expect gate56 0
+expect gate57 1
+expect semi57 12
+expect acc57 0
+expect sld57 0
+expect gate58 0
+expect gate59 0
+expect gate60 1
+expect semi60 5
+expect acc60 0
+expect sld60 0
+expect gate61 0
+expect gate62 0
+expect gate63 0
+# RED SIGNAL (59)
+pad 10 down 90
+wait 50
+pad 10 up
+wait 400
+expect preset 58
+expect steps 16
+expect root 5
+expect gate0 1
+expect semi0 -1
+expect acc0 1
+expect sld0 1
+expect gate1 1
+expect semi1 -8
+expect acc1 0
+expect sld1 0
+expect gate2 1
+expect semi2 0
+expect acc2 1
+expect sld2 1
+expect gate3 1
+expect semi3 7
+expect acc3 0
+expect sld3 1
+expect gate4 1
+expect semi4 -12
+expect acc4 0
+expect sld4 0
+expect gate5 1
+expect semi5 2
+expect acc5 1
+expect sld5 1
+expect gate6 1
+expect semi6 -5
+expect acc6 0
+expect sld6 0
+expect gate7 1
+expect semi7 5
+expect acc7 1
+expect sld7 1
+expect gate8 1
+expect semi8 -7
+expect acc8 0
+expect sld8 0
+expect gate9 1
+expect semi9 6
+expect acc9 1
+expect sld9 1
+expect gate10 1
+expect semi10 -17
+expect acc10 0
+expect sld10 1
+expect gate11 1
+expect semi11 -12
+expect acc11 0
+expect sld11 1
+expect gate12 1
+expect semi12 -17
+expect acc12 0
+expect sld12 0
+expect gate13 1
+expect semi13 -7
+expect acc13 1
+expect sld13 0
+expect gate14 1
+expect semi14 8
+expect acc14 1
+expect sld14 0
+expect gate15 1
+expect semi15 7
+expect acc15 1
+expect sld15 0
+# SPACE STAIRS A (60)
+pad 11 down 90
+wait 50
+pad 11 up
+wait 400
+expect preset 59
+expect steps 8
+expect root 0
+expect gate0 1
+expect semi0 12
+expect acc0 1
+expect sld0 0
+expect gate1 1
+expect semi1 12
+expect acc1 0
+expect sld1 1
+expect gate2 1
+expect semi2 19
+expect acc2 0
+expect sld2 0
+expect gate3 1
+expect semi3 22
+expect acc3 1
+expect sld3 0
+expect gate4 1
+expect semi4 19
+expect acc4 0
+expect sld4 1
+expect gate5 1
+expect semi5 11
+expect acc5 0
+expect sld5 0
+expect gate6 1
+expect semi6 19
+expect acc6 0
+expect sld6 1
+expect gate7 1
+expect semi7 22
+expect acc7 0
+expect sld7 0
+# SPACE STAIRS B (61)
+pad 12 down 90
+wait 50
+pad 12 up
+wait 400
+expect preset 60
+expect steps 12
+expect root 5
+expect gate0 1
+expect semi0 12
+expect acc0 1
+expect sld0 0
+expect gate1 2
+expect gate2 0
+expect gate3 1
+expect semi3 14
+expect acc3 1
+expect sld3 0
+expect gate4 1
+expect semi4 2
+expect acc4 0
+expect sld4 1
+expect gate5 1
+expect semi5 -10
+expect acc5 0
+expect sld5 0
+expect gate6 1
+expect semi6 12
+expect acc6 1
+expect sld6 0
+expect gate7 2
+expect gate8 0
+expect gate9 1
+expect semi9 14
+expect acc9 1
+expect sld9 0
+expect gate10 1
+expect semi10 2
+expect acc10 0
+expect sld10 1
+expect gate11 1
+expect semi11 -10
+expect acc11 0
+expect sld11 0
+# MODELLING CLAY (62)
+pad 13 down 90
+wait 50
+pad 13 up
+wait 400
+expect preset 61
+expect steps 16
+expect root 4
+expect gate0 1
+expect semi0 12
+expect acc0 0
+expect sld0 0
+expect gate1 1
+expect semi1 12
+expect acc1 0
+expect sld1 1
+expect gate2 1
+expect semi2 20
+expect acc2 0
+expect sld2 1
+expect gate3 1
+expect semi3 20
+expect acc3 0
+expect sld3 1
+expect gate4 1
+expect semi4 12
+expect acc4 0
+expect sld4 1
+expect gate5 1
+expect semi5 12
+expect acc5 0
+expect sld5 1
+expect gate6 1
+expect semi6 12
+expect acc6 0
+expect sld6 0
+expect gate7 1
+expect semi7 17
+expect acc7 1
+expect sld7 0
+expect gate8 1
+expect semi8 13
+expect acc8 0
+expect sld8 1
+expect gate9 1
+expect semi9 13
+expect acc9 0
+expect sld9 1
+expect gate10 1
+expect semi10 13
+expect acc10 0
+expect sld10 1
+expect gate11 1
+expect semi11 12
+expect acc11 0
+expect sld11 0
+expect gate12 1
+expect semi12 13
+expect acc12 0
+expect sld12 1
+expect gate13 1
+expect semi13 12
+expect acc13 0
+expect sld13 0
+expect gate14 1
+expect semi14 20
+expect acc14 0
+expect sld14 0
+expect gate15 1
+expect semi15 24
+expect acc15 1
+expect sld15 1
+# BENDY PLASTIC (63)
+pad 14 down 90
+wait 50
+pad 14 up
+wait 400
+expect preset 62
+expect steps 16
+expect root 6
+expect gate0 1
+expect semi0 12
+expect acc0 1
+expect sld0 0
+expect gate1 1
+expect semi1 -1
+expect acc1 1
+expect sld1 1
+expect gate2 1
+expect semi2 -1
+expect acc2 0
+expect sld2 1
+expect gate3 1
+expect semi3 -1
+expect acc3 0
+expect sld3 0
+expect gate4 1
+expect semi4 24
+expect acc4 0
+expect sld4 1
+expect gate5 1
+expect semi5 24
+expect acc5 0
+expect sld5 0
+expect gate6 1
+expect semi6 6
+expect acc6 1
+expect sld6 1
+expect gate7 1
+expect semi7 8
+expect acc7 0
+expect sld7 1
+expect gate8 1
+expect semi8 8
+expect acc8 0
+expect sld8 0
+expect gate9 1
+expect semi9 23
+expect acc9 0
+expect sld9 0
+expect gate10 1
+expect semi10 0
+expect acc10 1
+expect sld10 0
+expect gate11 1
+expect semi11 11
+expect acc11 1
+expect sld11 1
+expect gate12 1
+expect semi12 11
+expect acc12 0
+expect sld12 1
+expect gate13 1
+expect semi13 20
+expect acc13 0
+expect sld13 1
+expect gate14 1
+expect semi14 13
+expect acc14 0
+expect sld14 1
+expect gate15 1
+expect semi15 13
+expect acc15 0
+expect sld15 0
+# PLASTIC BOOM (64)
+pad 15 down 90
+wait 50
+pad 15 up
+wait 400
+expect preset 63
+expect steps 16
+expect root 9
+expect gate0 1
+expect semi0 14
+expect acc0 1
+expect sld0 0
+expect gate1 1
+expect semi1 12
+expect acc1 1
+expect sld1 1
+expect gate2 1
+expect semi2 12
+expect acc2 0
+expect sld2 0
+expect gate3 1
+expect semi3 12
+expect acc3 1
+expect sld3 1
+expect gate4 1
+expect semi4 12
+expect acc4 0
+expect sld4 0
+expect gate5 1
+expect semi5 14
+expect acc5 1
+expect sld5 1
+expect gate6 1
+expect semi6 12
+expect acc6 0
+expect sld6 1
+expect gate7 1
+expect semi7 11
+expect acc7 0
+expect sld7 0
+expect gate8 1
+expect semi8 14
+expect acc8 1
+expect sld8 1
+expect gate9 1
+expect semi9 14
+expect acc9 0
+expect sld9 1
+expect gate10 1
+expect semi10 11
+expect acc10 0
+expect sld10 1
+expect gate11 1
+expect semi11 11
+expect acc11 0
+expect sld11 1
+expect gate12 1
+expect semi12 11
+expect acc12 0
+expect sld12 1
+expect gate13 1
+expect semi13 12
+expect acc13 0
+expect sld13 1
+expect gate14 1
+expect semi14 12
+expect acc14 0
+expect sld14 1
+expect gate15 1
+expect semi15 12
+expect acc15 0
+expect sld15 0

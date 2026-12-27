@@ -5,6 +5,7 @@
  * Names and order follow the C++ so the two read side by side; every random draw happens in the
  * same order on the same stream, which is what keeps a seed's pattern identical. */
 #include "acid_pattern.h"
+#include "riff_corpus.h"
 #include "fastmath.h"                              /* fm_powf: the same 61,440 test lines as std::pow */
 
 const acid_scale_t ACID_SCALES[ACID_SCALES_LEN] = {
@@ -452,6 +453,156 @@ int acid_generate(acid_pattern_t *pat, const acid_params_t *params, uint32_t see
     }
     acid_sanitize(pat, scale);
     return contour;
+}
+
+/* ------------------------------------------------------------------- riffs --- */
+/* the other generator (version 6): lines as the classics are made, from what theirs add up to (riff_corpus.h). Few notes,
+ * their octaves, and a short motif of 4, 8 or 16 steps that comes back with its end changed. DENSITY at 1 plays it whole and
+ * less thins it, the weak steps first; RANGE is how much of the octave jumps stay */
+typedef struct {
+    uint8_t kind;                     /* ACID_REST .. ACID_TIE */
+    int8_t deg, oct;
+    float act, uo, ua, us;            /* when DENSITY brings it in; its own chances: octave, accent, slide */
+} riff_step_t;
+typedef struct { int deg[5], n, last_deg, last_oct, last_kind; } riff_walk_t;
+static int riff_pick(rng_t *r, const float *w, int n)
+{
+    float sum = 0.0f, u;
+    int i;
+    for (i = 0; i < n; i++)
+        sum += w[i];
+    u = rng_unit(r) * sum;
+    for (i = 0; i < n - 1; i++)
+        if ((u -= w[i]) < 0.0f)
+            break;
+    return i;
+}
+static void riff_step(riff_step_t *t, riff_walk_t *k, int s, int scale, rng_t *time_rng, rng_t *pitch_rng)
+{
+    float w[5];
+    int i, o;
+    t->kind = (uint8_t)riff_pick(time_rng, RIFF_RHYTHM[k->last_kind][s % 4], 3);
+    if (s == 0 && t->kind != ACID_NOTE)
+        t->kind = rng_unit(time_rng) < 0.85f ? ACID_NOTE : ACID_REST;
+    t->act = s % 16 == 0 ? 0.02f : 0.10f + 0.50f * rng_unit(time_rng) + (s % 4 == 0 ? 0.0f : s % 2 == 0 ? 0.20f : 0.35f);
+    t->uo = rng_unit(pitch_rng);
+    t->ua = rng_unit(pitch_rng);
+    t->us = rng_unit(pitch_rng);
+    if (t->kind == ACID_NOTE) {
+        int from = ACID_SCALES[scale].s[k->last_deg];
+        for (i = 0; i < k->n; i++) {
+            int to = ACID_SCALES[scale].s[k->deg[i]];
+            w[i] = RIFF_NEXT[from][to] + 0.25f * RIFF_NOTE[to] + 0.01f;
+        }
+        k->last_deg = k->deg[riff_pick(pitch_rng, w, k->n)];
+        o = riff_pick(pitch_rng, RIFF_OCTAVE[k->last_oct + 1], 3) - 1;
+        k->last_oct = o;
+    }
+    t->deg = (int8_t)k->last_deg;     /* (a tie, a rest: the note before's) */
+    t->oct = (int8_t)k->last_oct;
+    k->last_kind = t->kind;
+}
+int acid_generate_riff(acid_pattern_t *pat, const acid_params_t *params, uint32_t seed)
+{
+    static const float LEN_W[3] = {0.15f, 0.45f, 0.40f};
+    int length = imax(1, imin(params->steps, ACID_MAX_STEPS)), scale = imax(0, imin(params->scale, ACID_SCALES_LEN - 1));
+    float density = clamp01(params->density), range = clamp01(params->range), accent = clamp01(params->accent);
+    float slide = clamp01(params->slide), accent_curve = accent > 0.0f ? 0.90f * fm_powf(accent, 1.27f) : 0.0f, w[12];
+    static riff_step_t t[ACID_MAX_STEPS];
+    uint8_t on[ACID_MAX_STEPS];
+    rng_t style, time_rng, pitch_rng;
+    riff_walk_t k;
+    int s, i, m, bar, forced = 0, notes, tries, event = 0;
+
+    rng_init(&style, rng_mix(seed, S_STYLE));
+    rng_init(&time_rng, rng_mix(seed, S_TIME));
+    rng_init(&pitch_rng, rng_mix(seed, S_PITCH));
+    acid_clear(pat);
+    pat->seed = seed ? seed : 1u;
+    pat->algorithm_version = 6;
+    pat->time_length = (uint8_t)length;
+    /* the notes: the root and a few more of the scale */
+    k.n = imin(1 + riff_pick(&style, RIFF_NCLASS, 5), ACID_SCALES[scale].n);
+    k.deg[0] = 0;
+    for (i = 0; i < ACID_SCALES[scale].n; i++)
+        w[i] = i ? RIFF_NOTE[ACID_SCALES[scale].s[i]] + 0.004f : 0.0f;
+    for (m = 1; m < k.n; m++) {
+        k.deg[m] = riff_pick(&style, w, ACID_SCALES[scale].n);
+        w[k.deg[m]] = 0.0f;
+    }
+    m = 4 << riff_pick(&style, LEN_W, 3);
+    /* a bar: the motif, and its returns */
+    for (tries = 0; tries < 8; tries++) {
+        k.last_deg = k.last_oct = 0;
+        k.last_kind = ACID_REST;
+        for (s = 0; s < 16; s++) {
+            int back = m == 16 ? 8 : m, tail = back / 4 * (1 + (int)(rng_unit(&style) * 2.0f));
+            int again = s >= back && (m < 16 ? s < 16 - tail || rng_unit(&style) < 0.4f : rng_unit(&style) < 0.5f);
+            if (again) {
+                t[s] = t[s - back];
+                k.last_kind = t[s].kind;
+                k.last_deg = t[s].deg;
+                k.last_oct = t[s].oct;
+            } else
+                riff_step(&t[s], &k, s, scale, &time_rng, &pitch_rng);
+        }
+        for (s = notes = i = 0; s < 16; s++)
+            if (t[s].kind == ACID_NOTE) {
+                notes++;
+                i += t[s].deg != 0;
+            }
+        if (notes >= 5 && (i || k.n == 1))   /* (more than the root, when there is more) */
+            break;
+    }
+    /* the four bars: the same one, the last with another end (the second too, now and then) */
+    for (bar = 1; bar < ACID_MAX_STEPS / 16; bar++) {
+        int from = bar == 3 || (bar == 1 && rng_unit(&style) < 0.35f) ? 12 : 16;
+        for (s = 0; s < 16; s++)
+            t[bar * 16 + s] = t[s];
+        if (from < 16) {
+            k.last_deg = t[from - 1].deg;
+            k.last_oct = t[from - 1].oct;
+            k.last_kind = t[from - 1].kind;
+            for (s = from; s < 16; s++)
+                riff_step(&t[bar * 16 + s], &k, s, scale, &time_rng, &pitch_rng);
+        }
+    }
+    for (s = 0; s < ACID_MAX_STEPS; s++) {
+        if (t[s].kind == ACID_TIE && (!s || t[s - 1].kind == ACID_REST))
+            t[s].kind = ACID_REST;
+        if (t[s].kind == ACID_TIE)
+            t[s].act = t[s - 1].act;  /* (a tie comes and goes with its note) */
+        if (t[s].kind != ACID_REST && s < length && (t[forced].kind == ACID_REST || t[s].act < t[forced].act))
+            forced = s;
+        pat->pitch[s].degree = t[s].deg;
+        pat->pitch[s].octave = (int8_t)(t[s].uo < range * 1.25f ? t[s].oct : 0);
+    }
+    pat->pitch_length = ACID_MAX_STEPS;
+    fold_pitch_range(pat, scale, 12 + (int)lround_(range * 24.0f));
+    for (s = 0; s < length; s++)
+        on[s] = (t[s].kind != ACID_REST && t[s].act <= density) || s == forced;
+    for (s = 0; s < length; s++) {
+        int held = t[s].kind == ACID_TIE && params->tie > 0.0f && s != forced;
+        acid_pitch_t p = pat->pitch[s];
+        pat->time[s] = !on[s] ? ACID_REST : held ? ACID_TIE : ACID_NOTE;
+        if (pat->time[s] != ACID_NOTE)
+            continue;
+        p.accent = t[s].ua < fminf_(0.95f, RIFF_ACCENT[s % 4] * accent_curve);
+        i = (s + 1) % length;
+        p.slide_out = 0;
+        if (on[i] && !(t[i].kind == ACID_TIE && params->tie > 0.0f)) {
+            /* (the one after may be behind already, at the loop's end: from t, not from pat) */
+            int o = t[i].uo < range * 1.25f ? t[i].oct : 0;
+            int leap = iabs(acid_semi_of(t[i].deg, o, scale) - acid_semi_of(p.degree, p.octave, scale));
+            p.slide_out = leap && t[s].us < fminf_(0.95f, slide_base(leap) * 2.0f * slide);
+        }
+        pat->pitch[event++] = p;
+    }
+    pat->pitch_length = (uint8_t)event;
+    for (i = event; i < ACID_MAX_STEPS; i++)
+        pitch_zero(&pat->pitch[i]);
+    acid_sanitize(pat, scale);
+    return m;
 }
 
 /* ---------------------------------------------------------------- mutation --- */

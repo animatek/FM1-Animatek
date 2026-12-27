@@ -374,12 +374,12 @@ tap SAVE
 wait 100
 wheel mod 60
 wait 50
-wheel mod 0
+wheel mod 24
 wait 50
-expect saveslot 63
+expect saveslot 52
 tap SAVE
 wait 200
-expect preset 63
+expect preset 52
 expect draftat4 0
 tap HOME
 wait 100

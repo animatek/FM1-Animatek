@@ -1,0 +1,33 @@
+# OPTIONS > SOUND MODEL y SLIDE TIME en el FM-1: A de fábrica; B con el slide corto; el slide aparte
+#   app/build/host/atek303_host app/tests/model.txt app/build/host
+wait 600
+expect model 0
+expect slidems 120
+press OCT-
+wait 100
+tap HOME
+wait 60
+release OCT-
+wait 30
+expect opts 1
+turn SELECT 40
+wait 50
+expect optcur 19
+expect optval 0
+shot model_a.png
+turn K1 1
+wait 100
+expect optval 1
+expect model 1
+expect slidems 23
+shot model_b.png
+turn K1 1
+wait 50
+expect optval 1
+tap HOME
+wait 200
+expect opts 0
+reboot
+wait 600
+expect model 1
+expect slidems 23
