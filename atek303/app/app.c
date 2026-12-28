@@ -6414,6 +6414,12 @@ static void dial_label(int32_t cx, int32_t y, const char *s, uint16_t c, const f
  * all stands. Drawn whole each frame into a 240 x ANIM_H canvas */
 #define ANIM_Y 32
 #define ANIM_H 80
+#if PLAT_SMK37
+#define PG_BAND_MOVES PG_LFO                   /* from this page on the band moves when stopped too */
+#else
+#define PG_BAND_MOVES NPAGES
+#endif
+#define BAND_FIX 45u                           /* what the band is drawn from, the slow part (band_fix) */
 #define ANIM_MS 100u                           /* 10 frames a second while it moves */
 static float anim_beats;                       /* the ride so far, in beats */
 static float fracf(float v) { return v - (float)(int32_t)v - (v < 0.0f && v != (float)(int32_t)v ? -1.0f : 0.0f); }
@@ -7027,7 +7033,7 @@ static void draw_lfo(void)
     cv_blit(0, ANIM_Y);
 }
 #endif
-static void draw_ride(void)
+static void draw_band(void)
 {
 #if PLAT_SMK37
     if (set.page >= PG_LFO) {
@@ -7036,6 +7042,31 @@ static void draw_ride(void)
     }
 #endif
     draw_ride_at(ANIM_Y, 112.0f, 1);
+}
+/* the band on a computer (SysEx 44 to 46, tools/banda): of a mirrored screen (fm1-base's device/mirror.c) this band is
+ * nearly all the bytes, more than USB carries at its pace, and the dials wait behind it. A viewer that has this drawing
+ * asks for what it is drawn from instead: then the band's pixels stay here, and everything else is mirrored as ever */
+static void band_ask(int on);
+static struct {
+    uint8_t on, flags;                         /* a viewer draws it; what it was last told: 1 on view, 2 running */
+    uint32_t heard, session, at, fix_at;       /* its last request; when it was last told each */
+    uint8_t fix[BAND_FIX];
+} band;
+static void draw_ride(void)
+{
+#if FM1B_MIRROR
+    if (band.on && mirror_on) {
+        uint8_t was = mirror_on;
+        uint32_t y;
+        mirror_on = 0;
+        draw_band();
+        mirror_on = was;
+        for (y = ANIM_Y; y < ANIM_Y + ANIM_H; y++)
+            mr_set(mr.dirty, y, 0);            /* (not waited for: another screen there is sent whole, never "known") */
+        return;
+    }
+#endif
+    draw_band();
 }
 
 /* the intro, after the splash: the rider comes in from the left while the four biomes rush past, slowing to a stop
@@ -8882,6 +8913,17 @@ int app_sysex(const uint8_t *p, uint32_t n)
         ui.redraw = 1;
         break;
     }
+#if FM1B_MIRROR
+    case 44:                                   /* BAND: a viewer draws it (1, and again within 6 s) or not (0) */
+        if (n != 1u)
+            break;
+        band_ask(a[0]);
+        px_begin(44);
+        px_byte(1);                            /* the drawing's version (tools/banda) */
+        px_byte(band.on);
+        px_send();
+        break;
+#endif
     case 40:                                   /* MORE */
         px.more = 1;
         px_begin(40);
@@ -9056,6 +9098,101 @@ static void px_tick(uint32_t now)
     }
 }
 
+/* the band on a computer: 45, where it is (20 times a second while it moves), and 46, the rest (when it changes) */
+#if FM1B_MIRROR
+static void band_fix(uint8_t *b)
+{
+    const acid_grid_t *g = &sq.grid;
+    int i;
+    for (i = 0; i < (int)BAND_FIX; i++)
+        b[i] = 0;
+    b[0] = set.page;
+    b[1] = (uint8_t)seq_len();
+    b[2] = opt.v[OP_COLOR];
+    b[3] = (uint8_t)set.octave;
+    b[4] = (uint8_t)sq_xpose;
+    b[5] = set.locked;
+#if PLAT_SMK37
+    b[6] = set.pattern.rate;
+    b[7] = set.lfo[0];
+    b[8] = set.lfo[1];
+    b[9] = set.lfo[2];
+#endif
+    for (i = 0; i < ACID_MAX_STEPS; i++)
+        b[13 + i / 2] |= (uint8_t)(((g->gate[i] ? 1 : 0) | (g->tie[i] ? 2 : 0) | (g->accent[i] ? 4 : 0) | (g->slide[i] ? 8 : 0)) << (i % 2 * 4));
+}
+static void band_off(void)
+{
+    if (!band.on)
+        return;
+    band.on = 0;
+    mr_rows_dirty(ANIM_Y, ANIM_H);             /* its pixels again */
+}
+static void band_ask(int on)
+{
+    if (!on)
+        band_off();
+    else if (!band.on || band.session != plat_usb_session()) {
+        band.on = 1;
+        band.session = plat_usb_session();
+        band.flags = 255;
+        band.fix_at = plat_ms() - 1000u;
+    }
+    band.heard = plat_ms();
+}
+static void band_tick(uint32_t now, uint32_t dt)   /* dt: since anim_beats was moved */
+{
+    uint8_t f[BAND_FIX], d[18], fl;
+    float bar16, beats, ph;
+    uint32_t n = 0, i;
+    int moves;
+    if (!band.on)
+        return;
+    if (now - band.heard > 6000u || plat_usb_session() != band.session) {
+        band_off();
+        return;
+    }
+    if (!mirror_on || plat_sysex_room() < 100u)
+        return;
+    band_fix(f);
+    if (now - band.fix_at >= 1000u || memcmp(f, band.fix, sizeof f)) {
+        memcpy(band.fix, f, sizeof f);
+        band.fix_at = now;
+        px_begin(46);
+        px_pack7(f, sizeof f);
+        px_send();
+    }
+    fl = (uint8_t)((ui.opts || ui.save || ui.list || ui.edit || ui.view ? 0 : 1) | (sq.running ? 2 : 0));
+    moves = (fl & 1) && ((fl & 2) || set.page >= PG_BAND_MOVES);
+    if (fl == band.flags && now - band.at < (moves ? 50u : 500u))
+        return;
+    band.flags = fl;
+    band.at = now;
+    bar16 = sq.running && sq.t16 > 0.0f ? 1.0f / sq.t16 : (float)set.tempo * (1.0f / 15.0f);   /* sixteenths a second */
+    beats = anim_beats + (sq.running && dt < 500u ? (float)dt * 0.001f * 0.25f * bar16 : 0.0f);
+    ph = sq.running && sq.period > 0.0f ? clamp01(sq.step_time / sq.period) : 0.0f;
+    d[n++] = fl;
+    d[n++] = sq.step;
+    d[n++] = (uint8_t)(ph * 255.0f);
+    d[n++] = (uint8_t)(sq.period < 0.0f ? 0.0f : sq.period > 2.0f ? 250.0f : sq.period * 125.0f + 0.5f);   /* a step, in 8 ms */
+    memcpy(d + n, &beats, 4);
+    memcpy(d + n + 4, &bar16, 4);
+    n += 8;
+#if PLAT_SMK37
+    memcpy(d + n, &lfo_n, 4);
+    i = (uint32_t)(clamp01(lfo_at) * 65535.0f);
+#else
+    memset(d + n, 0, 4);
+    i = 0;
+#endif
+    d[n + 4] = (uint8_t)i;
+    d[n + 5] = (uint8_t)(i >> 8);
+    px_begin(45);
+    px_pack7(d, sizeof d);
+    px_send();
+}
+#endif
+
 void app_ui_init(void)
 {
     theme_apply(opt.v[OP_COLOR]);
@@ -9188,6 +9325,9 @@ void app_frame(void)
                     draw_ride();
             }
         }
+#if FM1B_MIRROR
+        band_tick(now, now - last_anim);
+#endif
     }
     if (ui.redraw) {
         ui.redraw = 0;
