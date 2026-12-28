@@ -46,6 +46,7 @@ typedef struct {
     uint8_t pitch_length;
     uint8_t time[ACID_MAX_STEPS];
     acid_pitch_t pitch[ACID_MAX_STEPS];
+    uint8_t rate;                     /* the SMK-37's RATE, 0 a sixteenth (it was the padding byte, always 0) */
 } acid_pattern_t;
 
 /* the rendered grid (AcidGen's fields) */

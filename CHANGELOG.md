@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-28
+
+- **Plan para llevar los pasos y los step locks al FM-1 (`docs/05-ideas-animatek.md`)**: las 16 teclas blancas como pasos en un modo aparte, sin perder la transposición. Sin empezar.
+- **ATEK303 en el SMK-37: LIVE REC (rama `atek303-fm1-1.7`; sin publicar)**. SEQ REC + SEQ PLAY: lo que se toca queda en la secuencia, cuantizado al paso; los mandos no se graban y la toma se deshace entera. Prueba `smk37_live` y 787 notas al azar sin ninguna colgada.
+- **ATEK303: el nombre de la página, arriba junto a la batería (rama `atek303-fm1-1.7`; sin publicar)**. Un recuadro del color del tema con letras negras en todas las páginas y pantallas; a la izquierda queda el nombre del patrón. En las dos placas.
+- **ATEK303 en el SMK-37: RATE, lo que dura cada paso del secuenciador (rama `atek303-fm1-1.7`; sin publicar)**. De 1 compás a 1/32, con tresillos: SEQ + `<` `>` (mitad o doble) y F4 en SEQUENCER y el editor. El delay, los LFO y el reloj MIDI siguen al tempo; se guarda con el patrón y los de antes entran a 1/16, con el mismo sonido. Pruebas `smk37_rate`, `smk37_rate_clock` y `smk37_rate_save`.
+- **ATEK303: arreglos de la segunda revisión de Codex (rama `atek303-fm1-1.7`; sin publicar)**. La cola de MIDI del SMK-37 compartía sin saberlo dos variables con la del USB de fm1-base: el MIDI por USB no era fiable en el teclado (el simulador no lo ve). Los slides salen ligados por MIDI; el tempo es exacto (se retrasaba un 0,4 % a 125 BPM; en los dos aparatos); LOW CUT no hace clic al ponerlo y quitarlo; ninguna nota queda sonando al cambiar de canal, al repetir tecla o si el reloj MIDI desaparece. TURING: REC vuelve a la línea de antes aunque se edite mientras cambia. DENSITY respeta la escala tras una nota de fuera de ella. Pruebas `smk37_midi_legato.txt` y `names.py`.
+
 ## 2026-12-27
 
 - **ATEK303 en el SMK-37: TURING, la tercera pantalla de SEQ (rama `atek303-fm1-1.7`; sin instalar)**. Las notas de la línea cambian mientras suena y se congelan con LOCK; NOTES hace bucles de 1 a 16 notas sobre el ritmo que haya, también el de EUCLID. SEQ recorre ahora tres pantallas. Prueba `app/tests/smk37_turing.txt`.

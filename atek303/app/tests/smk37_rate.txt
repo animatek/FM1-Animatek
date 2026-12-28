@@ -1,0 +1,105 @@
+# RATE (placa smk37): lo que dura un paso, 1 BAR .. 1/32. El tempo no cambia: los LFO y el reloj MIDI siguen igual
+#   app/build/host/atek303-smk37_host app/tests/smk37_rate.txt app/build/host
+wait 1700
+expect rate 5
+expect page 0
+# CLOCK OUT a ON
+tap GLO
+wait 60
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+expect optcur 4
+spin K1 1
+wait 40
+tap GLO
+wait 100
+tap SEQ
+wait 60
+tap SEQ
+wait 60
+expect view 2
+shot smk37_rate_16.png
+# SEQ + < : la mitad (1/8), sin cambiar de pantalla; a 125 BPM, 240 ms el paso
+press SEQ
+wait 30
+tap LEFT
+wait 30
+release SEQ
+wait 60
+expect view 2
+expect rate 3
+shot smk37_rate_8.png
+tap PLAY
+wait 1000
+expect step 4
+expect lfon 8
+expect clkout 54
+# SEQ + < otra vez: 1/4; el paso en curso acaba en su sitio y el siguiente ya es largo (480 ms, desde 1,2 s)
+press SEQ
+wait 20
+tap LEFT
+wait 20
+release SEQ
+expect rate 2
+wait 460
+expect step 6
+wait 500
+expect step 7
+# de 1/4 a 1/32 a medio paso: no espera al final, y va clavado a la rejilla
+fader 3 127
+wait 30
+fader 3 0
+wait 30
+expect rate 0
+fader 3 127
+wait 30
+expect rate 7
+wait 400
+expect running 1
+tap PLAY
+wait 100
+expect running 0
+# una vuelta entera a 1 BAR: el paso 1 llega a los 1,92 s, con 96 pulsos
+fader 3 0
+wait 50
+expect rate 0
+tap PLAY
+wait 1750
+expect step 0
+wait 200
+expect step 1
+expect lfon 16
+tap PLAY
+wait 100
+# el patrón la lleva: a la izquierda del todo ya no baja más; el editor también la tiene en F4
+press SEQ
+wait 20
+tap LEFT
+wait 20
+release SEQ
+wait 20
+expect rate 0
+tap EDIT
+wait 60
+expect edit 1
+fader 3 127
+wait 50
+expect rate 7
+shot smk37_rate_edit.png
+# desde un tresillo, SEQ + > va a la recta de al lado
+fader 3 110
+wait 50
+expect rate 6
+press SEQ
+wait 20
+tap RIGHT
+wait 20
+release SEQ
+wait 20
+expect rate 7

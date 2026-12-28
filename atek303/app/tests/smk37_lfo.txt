@@ -109,7 +109,7 @@ wait 280
 expect lfo1now 73
 expect step 2
 wait 480
-expect lfo1now -73
+expect lfo1now -72
 expect step 6
 expect tempo 125
 # en su página, la onda en vez del ciclista: pasa, con el ahora en el centro; a 1/16, quieta

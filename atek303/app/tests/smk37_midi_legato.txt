@@ -1,0 +1,28 @@
+# MIDI OUT del secuenciador (placa smk37): los slides salen ligados y el tempo no se retrasa
+wait 1700
+tap GLO
+wait 60
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+spin K6 1
+wait 30
+expect optcur 4
+spin K1 1
+wait 40
+expect optval 1
+tap GLO
+wait 100
+tap PLAY
+# la primera línea de fábrica durante 20 s, a 125: cada slide sale ligado, y el paso mide 120 ms justos (el 160 empieza a los 19,2 s)
+wait 19090
+expect step 15
+wait 60
+expect step 0
+wait 770
+expect outlegato 41
+tap PLAY
+wait 200

@@ -1,0 +1,75 @@
+# RATE va con el patrón (placa smk37): se guarda con él, entra con él, y uno sin tocar entra a 1/16; UNDO no lo cambia
+#   app/build/host/atek303-smk37_host app/tests/smk37_rate_save.txt app/build/host
+wait 1700
+tap SEQ
+wait 60
+tap SEQ
+wait 60
+expect view 2
+fader 3 127
+wait 60
+fader 3 54
+wait 60
+expect rate 3
+# UNDO devuelve la línea, no el RATE
+tap ENV
+wait 150
+press SEQ
+wait 20
+tap LEFT
+wait 20
+release SEQ
+wait 30
+expect rate 2
+press OCT-
+wait 60
+tap REC
+wait 60
+release OCT-
+wait 60
+expect rate 2
+# FADER BANK + pad 14: guardado con 1/4
+press FBANK
+wait 60
+pad 13 down 90
+wait 50
+pad 13 up
+wait 200
+release FBANK
+wait 100
+expect naming 14
+tap SAVE
+wait 300
+expect preset 13
+expect rate 2
+expect unsaved 0
+# el pad 1, de fábrica, entra a 1/16; el 14 vuelve a 1/4
+press KBANK
+wait 60
+pad 0 down 90
+wait 50
+pad 0 up
+wait 60
+release KBANK
+wait 300
+expect preset 0
+expect rate 5
+press KBANK
+wait 60
+pad 13 down 90
+wait 50
+pad 13 up
+wait 60
+release KBANK
+wait 300
+expect preset 13
+expect rate 2
+# sonando, un cambio de RATE cuenta como cambio sin guardar
+press SEQ
+wait 20
+tap RIGHT
+wait 20
+release SEQ
+wait 700
+expect rate 3
+expect unsaved 1

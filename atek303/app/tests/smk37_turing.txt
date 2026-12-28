@@ -98,3 +98,36 @@ expect asmark 0
 expect samerhythm 1
 tap PLAY
 wait 100
+# deshacer con la línea cambiando: editar un paso entre medias no hace perder la de antes
+tap KBANK
+wait 60
+pad 5 down 90
+wait 50
+pad 5 up
+wait 300
+tap KBANK
+wait 100
+expect mark 1
+fader 0 127
+wait 50
+tap PLAY
+wait 100
+fader 0 0
+wait 2100
+expect asmark 0
+pad 2 down 90
+wait 50
+pad 2 up
+wait 1000
+press OCT-
+wait 50
+tap REC
+wait 60
+release OCT-
+wait 60
+expect turlock 100
+expect asmark 1
+# parada, sigue igual
+tap PLAY
+wait 200
+expect asmark 1

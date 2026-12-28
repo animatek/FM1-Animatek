@@ -34,6 +34,18 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
   F3 RANGE, hasta dónde suben. El ritmo, los acentos, los slides y los step locks no se tocan: va encima de EUCLID. Un
   patrón entra siempre con LOCK al 100 % y NOTES en ALL, lo guardado no cambia y OCT− + REC devuelve la línea de antes.
   LOCK, NOTES y RANGE no se guardan; las notas, sí. Prueba `app/tests/smk37_turing.txt`.
+- **RATE** (solo SMK-37), lo que dura cada paso: 1 BAR, 1/2, 1/4, 1/8, 1/8T, 1/16 (el de siempre), 1/16T y 1/32. **SEQ mantenido
+  + `<` o `>`** lo hace la mitad o el doble de rápido, en cualquier pantalla; **F4** en SEQUENCER y en el editor recorre los ocho (antes
+  F4 era SLIDES en SEQUENCER, que sigue en K8). El tempo no cambia: el delay, los LFO y el reloj MIDI siguen igual, y sigue también al
+  reloj MIDI externo. Los pasos van siempre clavados a su rejilla desde PLAY, así que al volver a 1/16 cae a tempo. Se guarda con
+  el patrón, en un byte que estaba libre: los de antes entran a 1/16. Pruebas `app/tests/smk37_rate*.txt`.
+- **LIVE REC** (solo SMK-37): **SEQ REC + SEQ PLAY** a la vez. Suena la línea y lo que tocas queda en ella, siempre cuantizado al
+  paso más cercano y con la duración que mantengas la tecla, en pasos enteros. Sonando, no la para. Lo que cae sobre otra nota la
+  sustituye; los mandos no se graban. Las teclas no transportan mientras dura. CHORD y NOTE REPEAT ponen el acento y el slide de la
+  última nota; SEQ + el último Do vacía la línea; REC lo acaba y sigue sonando; PLAY para; OCT− + REC deshace la toma entera. REC
+  parpadea, y arriba LIVE REC en rojo. Prueba `app/tests/smk37_live.txt`.
+- **Dónde estás, siempre arriba**: junto a la batería, un recuadro del color del tema con el nombre de la página o la pantalla en
+  negro (VCF, DELAY, LFO 1, EUCLID, OPTIONS…). A la izquierda queda el nombre del patrón; un mensaje que no quepa lo tapa un momento.
 - **Dos generadores, por turnos**: una línea del de siempre (v5, el de VCV) y otra del nuevo (v7, `acid_generate_riff`), que
   hace líneas con un motivo de 4, 8 o 16 pasos que vuelve con el final cambiado. Tiene siete caracteres (hipnótica, con
   huecos, melódica, rodada, saltarina, de notas largas y a contratiempo), y ninguno se repite hasta pasadas cuatro líneas

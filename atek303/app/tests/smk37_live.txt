@@ -1,0 +1,95 @@
+# LIVE REC (placa smk37): SEQ REC + SEQ PLAY; lo que se toca queda en la secuencia, cuantizado al paso; los mandos no
+#   app/build/host/atek303-smk37_host app/tests/smk37_live.txt app/build/host
+wait 1700
+# desde una línea vacía: SEQ + el último Do
+press SEQ
+wait 30
+tapkey37 36
+wait 30
+release SEQ
+wait 100
+expect naccents 0
+expect gate0 0
+expect gate4 0
+# a 125 BPM un paso son 120 ms. REC y, sin soltarlo, PLAY
+press REC
+wait 40
+press PLAY
+wait 30
+release PLAY
+release REC
+wait 20
+expect live 2
+expect running 1
+expect rec 0
+expect edit 0
+expect view 2
+wait 400
+shot smk37_live.png
+# una nota corta: en un paso y solo en uno, sin transportar la línea
+tapkey37 12
+wait 700
+tapkey37 19
+wait 60
+expect xpose 0
+wait 900
+# REC la acaba y sigue sonando
+tap REC
+wait 60
+expect live 0
+expect running 1
+expect nnotes 2
+expect nties 0
+# otra vez, sonando: REC + PLAY no la para. Una nota mantenida 3 pasos (360 ms) dura 3
+press REC
+wait 40
+press PLAY
+wait 30
+release PLAY
+release REC
+wait 40
+expect live 2
+expect running 1
+expect nnotes 2
+# (al paso 8, con sitio detrás)
+wait 2280
+expect step 8
+key37 24 down 100
+wait 360
+key37 24 up
+wait 100
+expect nties 2
+# (pisa el sol que había debajo)
+expect nnotes 2
+# CHORD y NOTE REPEAT: el acento y el slide de la última
+tap ENV
+wait 30
+expect naccents 1
+tap LFO
+wait 30
+expect nslides 1
+# los mandos no se graban
+spin K1 5
+wait 100
+expect locks 0
+# PLAY para y sale
+tap PLAY
+wait 60
+expect running 0
+expect live 0
+# OCT- + REC: vuelve a antes de la segunda toma
+press OCT-
+wait 40
+tap REC
+wait 40
+release OCT-
+wait 60
+expect nnotes 2
+expect nties 0
+# y sin LIVE REC una tecla transporta, como siempre
+tap PLAY
+wait 100
+tapkey37 24
+wait 60
+expect xpose 12
+expect nnotes 2
