@@ -228,6 +228,17 @@ typedef char preset_fits[sizeof(preset_t) * PRESETS_PER_OBJ <= PLAT_STORE_MAX ? 
 #define PRESET_OBJ(b) ((uint32_t)(OBJ_PRESETS_A + (b)))
 #endif
 #if PLAT_SMK37
+/* plat_data_write, and in the simulator its one rule that the simulator does not have: what is written must be in RAM. A
+ * constant is in the flash on the keyboard, and the write is refused (BANK B and the tunings did not save, 27 and 28/12) */
+static int data_put(uint32_t off, const void *src, uint32_t n)
+{
+#if defined(PLAT_HOST) && defined(__linux__)
+    extern char __executable_start[], __data_start[];
+    if ((const char *)src >= __executable_start && (const char *)src < __data_start)
+        return -4;
+#endif
+    return plat_data_write(off, src, n);
+}
 /* BANK B (slots 64..127) is not in RAM: each eight presets have a pair of sectors in PLAT_XDATA1, one of them current, and
  * are read where they are (the render too: a write only masks it a page at a time, and never touches the current one). A
  * sector: the header, written last, and the eight presets, up to 0xF00 (plat.h: from there on these sectors stay erased).
@@ -2906,18 +2917,18 @@ static int b_seen(int g, int c)                /* that sector is whole */
 static int b_write(int g, int classics)        /* the eight as they are (or the classics) into the other sector, then that one is current */
 {
     int i, to = b_cur[g] == 0, first = NPRESETS + g * PRESETS_PER_OBJ;
-    static const uint32_t NOT = 0;
+    uint32_t NOT = 0;                          /* (not const: the flash takes nothing written from the flash) */
     uint32_t at = B_AT(g, to);
     const uint8_t *d = plat_data(at), *old = b_cur[g] < 0 ? 0 : plat_data(B_AT(g, !to));
     b_hdr_t h;
-    if (!d || plat_data_write(at, &NOT, sizeof NOT) || plat_data_erase(at))   /* (not valid any more first: an erase cut short leaves no doubt) */
+    if (!d || data_put(at, &NOT, sizeof NOT) || plat_data_erase(at))   /* (not valid any more first: an erase cut short leaves no doubt) */
         return 0;
     for (i = 0; i < PRESETS_PER_OBJ; i++) {
         if (!classics)
             b_tmp = *pre_at(first + i);
         else if (!classic_make(g * PRESETS_PER_OBJ + i, &b_tmp))
             bytes_zero(&b_tmp, sizeof b_tmp);
-        if (plat_data_write(at + sizeof h + (uint32_t)i * sizeof b_tmp, &b_tmp, sizeof b_tmp))
+        if (data_put(at + sizeof h + (uint32_t)i * sizeof b_tmp, &b_tmp, sizeof b_tmp))
             return 0;
         if (hash_of(1u, d + sizeof h + (uint32_t)i * sizeof b_tmp, sizeof b_tmp) != hash_of(1u, &b_tmp, sizeof b_tmp))
             return 0;                          /* read back: not what was written */
@@ -2927,7 +2938,7 @@ static int b_write(int g, int classics)        /* the eight as they are (or the 
     h.size = sizeof(preset_t);
     h.seq = old ? ((const b_hdr_t *)(const void *)old)->seq + 1u : 1u;
     h.hash = b_hash(d);
-    if (plat_data_write(at, &h, sizeof h) || !b_seen(g, to))
+    if (data_put(at, &h, sizeof h) || !b_seen(g, to))
         return 0;
     b_cur[g] = (int8_t)to;
     if (b_ed_slot >= first && b_ed_slot < first + PRESETS_PER_OBJ)
@@ -2947,17 +2958,17 @@ static int tune_write(int slot, const tune_t *t)   /* that one (0: emptied) and 
 {
     int i, to = tune_cur == 0;
     uint32_t j, at = T_AT(to);
-    static const uint32_t NOT = 0;
+    uint32_t NOT = 0;                          /* (not const: the flash takes nothing written from the flash) */
     const uint8_t *d = plat_data(at);
     b_hdr_t h;
-    if (!d || plat_data_write(at, &NOT, sizeof NOT) || plat_data_erase(at))
+    if (!d || data_put(at, &NOT, sizeof NOT) || plat_data_erase(at))
         return 0;
     for (i = 0; i < TUNES; i++) {
         const uint8_t *s = (const uint8_t *)(i == slot ? t : tune_at(i));
         bytes_zero(&b_tmp, sizeof b_tmp);
         for (j = 0; s && j < sizeof(tune_t); j++)
             ((uint8_t *)&b_tmp)[j] = s[j];
-        if (plat_data_write(at + 64u + (uint32_t)i * sizeof(tune_t), &b_tmp, sizeof(tune_t))
+        if (data_put(at + 64u + (uint32_t)i * sizeof(tune_t), &b_tmp, sizeof(tune_t))
             || hash_of(1u, d + 64u + (uint32_t)i * sizeof(tune_t), sizeof(tune_t)) != hash_of(1u, (const uint8_t *)&b_tmp, sizeof(tune_t)))
             return 0;
     }
@@ -2966,7 +2977,7 @@ static int tune_write(int slot, const tune_t *t)   /* that one (0: emptied) and 
     h.size = sizeof(tune_t);
     h.seq = tune_cur < 0 ? 1u : ((const b_hdr_t *)(const void *)plat_data(T_AT(!to)))->seq + 1u;
     h.hash = hash_of(2166136261u, d + 64, sizeof(tune_t) * TUNES);
-    if (plat_data_write(at, &h, sizeof h) || !t_seen(to))
+    if (data_put(at, &h, sizeof h) || !t_seen(to))
         return 0;
     tune_cur = (int8_t)to;
     return 1;

@@ -2,6 +2,7 @@
 
 ## 2026-12-28
 
+- **ATEK303 en el SMK-37: arreglado el guardado en BANK B y en los huecos USER (rama `atek303-fm1-1.7`; sin publicar)**. Fallaba en el teclado desde el 27/12 por la noche («the flash failed»): se escribía desde una constante, que está en la flash, y el chip solo acepta RAM. El simulador lo daba por bueno; ahora lo rechaza también.
 - **ATEK303 en el SMK-37: las afinaciones las pone cada uno (rama `atek303-fm1-1.7`; sin publicar)**. Fuera las de Aphex Twin: el firmware trae ocho huecos USER en SCALE y el editor web, una pestaña TUNINGS que lee `.scl`, `.kbm` y `.tun`. Además, cambiar la escala desde el editor ya reescribe la línea en ella, como el menú.
 - **ATEK303 en el SMK-37: las teclas se corrigen a la escala elegida (rama `atek303-fm1-1.7`; sin publicar)**, pedido por Javier. Al tocar, al grabar, con pad + tecla y por MIDI; con CHROMATIC, todas las notas. Dos teclas en la misma nota: suena hasta soltar la última. Prueba `smk37_fit`.
 - **ATEK303 en el SMK-37: en SCALE, F1 arriba es el principio de la lista (iba al revés) y CHROMATIC va la primera, seguida de ACID PENTATONIC (rama `atek303-fm1-1.7`; sin publicar)**, avisado por Javier.
