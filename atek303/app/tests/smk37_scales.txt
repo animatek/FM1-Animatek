@@ -55,9 +55,102 @@ wheel mod 127
 wait 200
 expect scale 7
 # 7 EQUAL
-spin K6 -80
-wait 60
-spin K6 45
+tap LEFT
+wait 12
+tap LEFT
+wait 12
+tap LEFT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
+tap RIGHT
+wait 12
 wait 200
 expect scale 45
 shot smk37_scales_micro.png
@@ -100,3 +193,14 @@ tap SAVE
 wait 40
 expect list 1
 shot smk37_presets_bt.png
+# K6 no cambia de trabajo en SCALE: es DENSITY, y la escala se queda
+tap SEL
+wait 60
+spin K6 -200
+wait 300
+expect density 0
+expect scale 45
+spin K6 200
+wait 300
+expect density 100
+expect scale 45

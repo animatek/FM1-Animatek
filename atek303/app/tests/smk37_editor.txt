@@ -1,0 +1,45 @@
+# El editor web en el SMK-37: MORE (40), los mandos desde el 32, los presets del banco B y las opciones (42, 43)
+#   app/build/host/atek303-smk37_host app/tests/smk37_editor.txt app/build/host
+wait 1700
+# sin pedir MORE, INFO es el de siempre
+sysex_out
+sysex F0 7D 41 54 01 F7
+wait 60
+expect_sysex F0 7D 41 54 01 44 45 56 00 01 20 20 08 58 03 70 01 F7
+# MORE: placa 1, 14 páginas, 8 x 16 presets, 22 opciones
+sysex_out
+sysex F0 7D 41 54 28 F7
+wait 60
+expect_sysex F0 7D 41 54 28 01 0E 08 16 00 00 00 F7
+# un hueco sin mando: tipo 3
+sysex_out
+sysex F0 7D 41 54 02 21 F7
+wait 60
+expect_sysex F0 7D 41 54 02 21 03 F7
+# la onda del LFO 1, a la tercera
+sysex_out
+sysex F0 7D 41 54 04 25 02 00 F7
+wait 60
+expect_sysex F0 7D 41 54 04 25 02 00 52 41 4E 44 4F 4D 00 F7
+expect lfo1wave 2
+# RATE a 1/8
+sysex_out
+sysex F0 7D 41 54 04 2C 03 00 F7
+wait 60
+expect_sysex F0 7D 41 54 04 2C 03 00 31 2F 38 00 F7
+# SOUND MODEL, la última opción, a B CIRCUIT
+sysex_out
+sysex F0 7D 41 54 2B 15 01 00 F7
+wait 60
+expect_sysex F0 7D 41 54 2B 15 16 02 00 01 00 53 4F 55 4E 44 20 4D 4F 44 45 4C 00 42 20 43 49 52 43 55 49 54 00 F7
+expect model 1
+# guardar en B64 (127), cargar A01 y volver
+sysex F0 7D 41 54 18 7F 41 42 43 F7
+wait 400
+expect preset 127
+sysex F0 7D 41 54 17 00 F7
+wait 400
+expect preset 0
+sysex F0 7D 41 54 17 7F F7
+wait 400
+expect preset 127

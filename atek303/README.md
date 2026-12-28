@@ -19,14 +19,14 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
 - **EUCLID** (SEQ dos veces seguidas) y la **pantalla en el navegador** por USB (issue #2).
 - **LOW CUT**, la novena página: quita graves después de DRIVE y antes de los demás efectos (OFF, 60, 90, 130, 190, 280, 400 y
   600 Hz, 12 dB por octava). Se guarda con el preset, en bits que estaban libres: los de antes lo llevan en OFF, y en OFF el
-  sonido sale bit a bit igual. El editor web no lo enseña. Prueba `app/tests/lowcut.txt`.
+  sonido sale bit a bit igual. Prueba `app/tests/lowcut.txt`.
 - **Dos LFO** (solo SMK-37): **ARP** abre el 1 y, otra vez, el 2. F1 DEPTH (a 0, de fábrica, está apagado), F2 WAVE (SINE, TRI, RANDOM suavizada),
   F3 RATE, siempre a tempo (8, 4, 2 y 1 compases, 1/2, 1/4, 1/8 y 1/16), y F4 DEST (CUTOFF, RESO, ENV MOD, DECAY, ACCENT,
   DRIVE, DLY MIX y REV MIX; el 2 empieza en RESO). Arrancan con PLAY y van clavados a los pasos, también con reloj MIDI; suman sobre el mando
   o el step lock, y dos al mismo destino se suman. DEPTH al 100 % es medio recorrido del mando a cada lado. Van con el sonido del preset, en bytes libres del registro: los de antes entran apagados, y apagados el sonido
   sale bit a bit igual. Mutar slides y acentos pasa a **OCT- + ARP**. En sus páginas la onda va en
   el sitio del ciclista, con el ahora en el centro (a 1/16 se queda quieta y se mueve el punto) y el otro LFO detrás, en
-  gris. El editor web no los enseña. Prueba `app/tests/smk37_lfo.txt`.
+  gris. Prueba `app/tests/smk37_lfo.txt`.
 - **TURING** (solo SMK-37), la tercera pantalla de SEQ (EUCLID, SEQUENCER, TURING; `<` y `>` también las recorren): las
   notas de la línea, en un bucle que cambia mientras suena, como la Turing Machine de Music Thing. F1 LOCK: al 100 % la
   línea se queda como está; más abajo, cada nota puede cambiarse por otra de la escala (al 50 %, una de cada cuatro; al
@@ -47,7 +47,7 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
   OCT− + PARA); **BT** abre la lista de presets y, dentro, carga el que esté marcado (guardar preset, con OCT− + BT, o FADER BANK +
   pad); **SCALE** abre las escalas.
 - **SCALE: 46 escalas** (solo SMK-37; el FM-1 sigue con sus ocho), CHROMATIC la primera y detrás siete grupos: ACID, MODES, MINOR, MAJOR, EAST, TENSE y MICRO.
-  `<` `>`, K6, F1 o la rueda MOD (en los dos, arriba es el principio) recorren la lista y F2 cambia la ROOT; SCALE otra vez vuelve. Debajo, una octava como la del
+  `<` `>`, F1 o la rueda MOD (en los dos, arriba es el principio) recorren la lista y F2 cambia la ROOT (K6 sigue siendo DENSITY); SCALE otra vez vuelve. Debajo, una octava como la del
   sistema original: en azul la escala, un punto en la tónica, en blanco lo que toca la secuencia y en lila lo que se toca, con el
   nombre de la nota o del acorde. La voz es de una nota: el acorde se ve y sale por MIDI, pero suena la última tecla.
   Las diez de MICRO afinan cada grado en cents (salen escritos en su tecla), también al tocar; por MIDI va el semitono más
@@ -91,8 +91,8 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
 - **BANK A y BANK B** (solo SMK-37): 64 patrones cada uno. Con KNOB BANK mantenido, OCT- es A y OCT+ es B, y al soltar se
   queda la pantalla; con FADER BANK mantenido, igual, para guardar. OCT± sueltos cambian de dieciséis dentro del banco. El A
   es el de siempre, del usuario; el B trae los clásicos y también se puede grabar. El B se lee directamente de la flash
-  (`0xA1000`–`0xB1FFF`, dos copias por grupo de ocho), así que solo gasta 1 KB de RAM. La copia de seguridad por USB y el
-  editor web solo ven el A. Prueba `app/tests/smk37_banks.txt`.
+  (`0xA1000`–`0xB1FFF`, dos copias por grupo de ocho), así que solo gasta 1 KB de RAM. La copia de seguridad por USB
+  solo ve el A; el editor web, los dos. Prueba `app/tests/smk37_banks.txt`.
 - **fm1-base** pasa de `e07ebca` a `d5d27c6`, con la pantalla de los FM-1 más nuevos.
 - Medido en el emulador estricto a 360 MHz, con todos los efectos puestos: 60 % de CPU, frente al 68 % de la 1.6.1.
 
@@ -113,6 +113,10 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
   las teclas PLAY, GENERATE, LOCK, MUTATE y UNDO. STEP EDIT: una hoja de patrón del 303 con las cuatro páginas, que se
   pinta arrastrando. PRESETS: cargar, guardar, renombrar, borrar y ficheros `.atek` / `.atekbank`. Sin editor conectado
   no gasta nada. El protocolo, en `EDITOR-PROPUESTA.md` y en `app/app.c` («the web editor's SysEx»).
+- **El editor se adapta al aparato**: pregunta qué hay (MORE, 40) y enseña lo que tenga. En los dos, LOW CUT y una pestaña OPTIONS
+  con el menú entero; en el SMK-37, además, RATE, SWING, los dos LFO, EUCLID y TURING (en STEP EDIT), los bancos A y B y TUNINGS. Con la
+  1.6.1 del FM-1 sigue como estaba. Un banco de 32 del FM-1 se carga en los 32 primeros del SMK-37. No tiene step locks, y «Play it here» es
+  la versión del FM-1. Prueba `app/tests/smk37_editor.txt`.
 - **Sin FM-1, suena en el navegador**: «Play it here» arranca en el editor la versión del navegador (la de `play/`, ahora
   con la pieza `midi` de fm1-base: `emu = ["midi"]` en `fm1.toml`) y el editor la maneja con el mismo SysEx. Sus presets
   se guardan en el navegador (los mismos que en «Try it»). Al enchufar un FM-1 el editor pasa a él y el navegador se

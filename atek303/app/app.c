@@ -3738,7 +3738,7 @@ static void home_pages(void)                   /* HOME: the four sound pages in 
  *            the faders, the pads and the keys do the sequence (only a menu's list has K6 walk it)
  *   PATCH    VCF, VOICE;  PARA  SEQ, PATTERN (OCT- + PARA: the step editor)
  *   BT       the presets; again, the one under the cursor at once (OCT- + BT: save this one)
- *   SCALE    the scales: < >, K6, F1 or MOD walk them, F2 the ROOT; the keys down show on its octave, a chord with its name
+ *   SCALE    the scales: < >, F1 or MOD walk them (K6 stays DENSITY), F2 the ROOT; the keys down show on its octave, a chord with its name
  *   F1..F4   the four knobs of the page on screen: a fader moves its value from where it is, by the share of the way left
  *            to it, so it answers at once and nothing jumps; at its stops, and from there on, the value is its place
  *   pads     the 16 steps on view (the top row 1..8, the bottom 9..16), lit as the road draws them: a note grey, an
@@ -4689,10 +4689,6 @@ static void smk_knob(int i, int32_t e)
 {
     if (ui.list && i == 5) {                   /* the preset list: K6 walks it, as it does OPTIONS */
         preset_step(e);
-        return;
-    }
-    if (ui.view == VIEW_SCALE && i == 5 && !ui.edit && !ui.oct_hold && !smk.held) {   /* so does it the scales */
-        scale_step((int)e);
         return;
     }
     if (smk.seq_hold && i == 0 && !ui.opts && !ui.save) {
@@ -7870,6 +7866,12 @@ void app_speak_dump(void)
  *  24 PRESET_SAVE slot, name             -> slot, rc: the sound as it is, into the slot
  *  25 PRESET_ERASE slot                  -> slot, rc
  *  26 PRESET_RENAME slot, name           -> slot, rc: the name only, the sound in the slot stays as it is
+ * The rest, for an editor that asks. What is above stays as it was for one that does not (it sees 32 params and 32 presets):
+ *  40 MORE                               -> board (0 FM-1, 1 SMK-37), pages, presets / 16, options, preset loaded + 1 (v14),
+ *                    page. From then on: ids from 32 are PX_MORE's (DESC, GET, SET, CHANGED; an id without a knob has
+ *                    kind 3 in DESC and nothing else), PAGE goes to the pages after the eighth, 20..26 take every slot (on both, asked or not)
+ *  42 OPT id                             -> id, how many options, its choices (v14), the one there is (v14), its name, its text
+ *  43 OPT_SET id v14                     -> the same; kept in the flash when it rests
  * The owner's tunings (the SMK-37 only; the editor knows by USR1 among SCALE's names), slot 0..7:
  *  30 TUNE_LIST                          -> count, then per slot: used (0/1), name
  *  31 TUNE_GET   slot, part              -> slot, part, record size (2 bytes), pack7: name (15 bytes, ended by a 0), used 1,
@@ -7881,6 +7883,25 @@ void app_speak_dump(void)
 #define PX_PROTO 1u
 #define PX_PAGES 8                              /* (the editor knows these; LOW CUT, the ninth, is not in its protocol) */
 #define PX_NPARAMS (PX_PAGES * 4)
+/* What the 1.7 and the SMK-37 have besides, for an editor that asks (cmd 40): more pages of four after those, ids from 32 */
+#define K_SWING 392                            /* (SEQ + K1: no knob of a page) */
+static const int PX_MORE[][4] = {{K_CUT, K_NONE, K_NONE, K_NONE},
+#if PLAT_SMK37
+    {K_LFO + LFO_DEPTH, K_LFO + LFO_WAVE, K_LFO + LFO_RATE, K_LFO + LFO_DEST},
+    {K_LFO + 4 + LFO_DEPTH, K_LFO + 4 + LFO_WAVE, K_LFO + 4 + LFO_RATE, K_LFO + 4 + LFO_DEST},
+    {K_RATE, K_SWING, K_NONE, K_NONE},
+    {K_EUC + EUC_HITS, K_EUC + EUC_STEPS, K_EUC + EUC_ROTATE, K_NONE},
+    {K_TUR + TUR_LOCK, K_TUR + TUR_NOTES, K_TUR + TUR_RANGE, K_NONE},
+#endif
+};
+static const char *const PX_MORE_NAME[][5] = {{"LOW CUT", "LOW CUT", "", "", ""},
+#if PLAT_SMK37
+    {"LFO 1", "DEPTH", "WAVE", "RATE", "DEST"}, {"LFO 2", "DEPTH", "WAVE", "RATE", "DEST"}, {"TIME", "RATE", "SWING", "", ""},
+    {"EUCLID", "HITS", "STEPS", "ROTATE", ""}, {"TURING", "LOCK", "NOTES", "RANGE", ""},
+#endif
+};
+#define PX_XPAGES (PX_PAGES + (int)(sizeof PX_MORE / sizeof PX_MORE[0]))
+#define PX_XPARAMS (PX_XPAGES * 4)
 #define PX_PART 240u                           /* the record's bytes a part (pack7: 275 on the wire) */
 enum { PX_CONT, PX_LIST, PX_COUNT };
 enum { RC_OK, RC_ARGS, RC_FLASH, RC_EMPTY, RC_RECORD, RC_BUSY };
@@ -7888,24 +7909,33 @@ static struct {
     uint8_t on;                                /* WATCH */
     int8_t preset;                             /* the preset the editor was last told of */
     uint32_t last_req, last_scan, session;
-    int32_t sent[PX_NPARAMS];                  /* the values the editor has, so a change is pushed once */
+    int32_t sent[PX_XPARAMS];                  /* the values the editor has, so a change is pushed once */
     preset_t stage;                            /* a preset coming in by parts (PRESET_PUT) */
     uint32_t stage_got;                        /* its bytes in so far, in order */
     int8_t stage_slot;
     uint8_t step_sent, run_sent, ver_sent;     /* what STEP last told the editor */
     uint8_t page_sent;                         /* the page PAGE last told it */
     uint32_t last_step_push;
+    uint8_t more;                              /* the editor asked for the rest (cmd 40) */
+    uint32_t opt_at;                           /* an option of the editor's, to be kept when it rests (ms | 1) */
 } px;
 static uint8_t px_buf[340];
 static uint32_t px_n;
 
-static int px_knob(int id) { return id >= 0 && id < PX_NPARAMS ? PAGE_KNOB[id / 4][id % 4] : K_NONE; }
+static int px_knob(int id) { return id < 0 || id >= PX_XPARAMS ? K_NONE : id < PX_NPARAMS ? PAGE_KNOB[id / 4][id % 4] : PX_MORE[id / 4 - PX_PAGES][id % 4]; }
+static int px_page(void) { return set.page < (px.more ? NPAGES : PX_PAGES) ? set.page : PX_PAGES - 1; }
 static int px_kind(int k)
 {
     if (k == AT_WAVE || k == K_SCALE || k == K_ROOT || k == K_FX + FX_DRIVE_TYPE || k == K_FX + FX_MOD_TYPE
         || k == K_FX + FX_DLY_TIME)
         return PX_LIST;
-    return k == K_STEPS || k == K_TEMPO ? PX_COUNT : PX_CONT;
+#if PLAT_SMK37
+    if (k == K_RATE || (k >= K_LFO && k < K_LFO + 8 && (k - K_LFO) % 4 != LFO_DEPTH))
+        return PX_LIST;
+    if (k >= K_LFO && k != K_LEN && k != K_CUR)
+        return PX_COUNT;
+#endif
+    return k == K_STEPS || k == K_TEMPO || k == K_CUT ? PX_COUNT : PX_CONT;
 }
 static void px_range(int k, int32_t *lo, int32_t *hi)
 {
@@ -7929,7 +7959,23 @@ static void px_range(int k, int32_t *lo, int32_t *hi)
     } else if (k == K_TEMPO) {
         *lo = 30;
         *hi = 300;
+    } else if (k == K_CUT)
+        *hi = FX_LOWCUTS - 1;
+#if PLAT_SMK37
+    else if (k == K_RATE)
+        *hi = RATES - 1;
+    else if (k == K_SWING)
+        *hi = SWING_N;
+    else if (k >= K_LFO && k < K_LFO + 8)
+        *hi = LFO_N[(k - K_LFO) % 4] - 1;
+    else if (k >= K_EUC && k < K_EUC + 3) {
+        *lo = k == K_EUC + EUC_STEPS;
+        *hi = k == K_EUC + EUC_ROTATE ? ACID_MAX_STEPS - 1 : ACID_MAX_STEPS;
+    } else if (k >= K_TUR && k < K_TUR + TUR_N) {
+        *lo = k == K_TUR + TUR_NOTES;
+        *hi = k == K_TUR + TUR_NOTES ? TUR_ALL : 100;
     }
+#endif
 }
 static const char *px_list_name(int k, int i)
 {
@@ -7941,6 +7987,12 @@ static const char *px_list_name(int k, int i)
         return ACID_NOTE_NAMES[i];
     if (k == K_FX + FX_DRIVE_TYPE)
         return FX_DRIVE_NAME[i];
+#if PLAT_SMK37
+    if (k == K_RATE)
+        return RATE_NAME[i];
+    if (k >= K_LFO && k < K_LFO + 8)
+        return (k - K_LFO) % 4 == LFO_WAVE ? LFO_WAVE_NAME[i] : (k - K_LFO) % 4 == LFO_RATE ? LFO_RATE_NAME[i] : LFO_DEST_NAME[i];
+#endif
     if (k == K_FX + FX_MOD_TYPE)
         return FX_MOD_NAME[i];
     return FX_DLY_NAME[i];
@@ -7962,6 +8014,20 @@ static int32_t px_get(int k)
         return set.tempo;
     if (k == K_ROOT)
         return set.root;
+    if (k == K_CUT)
+        return CUT_OF(&set);
+#if PLAT_SMK37
+    if (k == K_RATE)
+        return rate_get();
+    if (k == K_SWING)
+        return swing_get();
+    if (k >= K_LFO && k < K_LFO + 8)
+        return lfo_get((k - K_LFO) / 4, (k - K_LFO) % 4);
+    if (k >= K_EUC && k < K_EUC + 3)
+        return euc_now(k - K_EUC);
+    if (k >= K_TUR && k < K_TUR + TUR_N)
+        return tur[k - K_TUR];
+#endif
     if (px_kind(k) == PX_LIST)
         return (int32_t)set.fx[k - K_FX];
     return px_q(set.fx[k - K_FX]);
@@ -7978,7 +8044,26 @@ static void px_set(int k, int32_t v)
             return;
         set.param[k] = x;
         post(EV_PARAM, (uint32_t)k, (uint32_t)(x * 1000.0f + 0.5f));
-    } else if (k >= K_SQ && k < K_SQ + SQ_NKNOBS) {
+    } else if (k == K_CUT) {
+        set.locked = (uint8_t)((set.locked & ~SET_CUT) | (uint32_t)v << 3);
+        fx_low_cut((int)v);
+    }
+#if PLAT_SMK37
+    else if (k == K_RATE)
+        rate_put((int)v);
+    else if (k == K_SWING)
+        swing_turn(v - swing_get());
+    else if (k >= K_LFO && k < K_LFO + 8)
+        lfo_put((k - K_LFO) / 4, (k - K_LFO) % 4, (int)v);
+    else if (k >= K_EUC && k < K_EUC + 3) {
+        euc_put(k - K_EUC, (int)v);
+        return;
+    } else if (k >= K_TUR && k < K_TUR + TUR_N) {
+        tur_set(k - K_TUR, k == K_TUR + TUR_NOTES ? (float)(v - 1) / (float)TUR_MAX : (float)v / 100.0f);
+        return;                                /* (not the pattern's: nothing to save) */
+    }
+#endif
+    else if (k >= K_SQ && k < K_SQ + SQ_NKNOBS) {
         float y = fm_clampf((float)v / 16383.0f, k == K_SQ + SQ_GATE ? 0.05f : 0.0f, 1.0f);
         if (y == set.seqk[k - K_SQ])
             return;
@@ -8080,21 +8165,69 @@ static void px_send(void)
     px_buf[px_n++] = 0xF7;
     plat_sysex_send(px_buf, px_n);
 }
+static void px_text(int k, char *t)
+{
+#if PLAT_SMK37
+    if (k == K_RATE) {
+        t[0] = 0;
+        text_cat(t, RATE_NAME[rate_get()]);
+        return;
+    }
+    if (k == K_SWING) {
+        swing_text(t);
+        return;
+    }
+    if (k >= K_EUC) {
+        int v = px_get(k);
+        t[0] = 0;
+        if (k == K_TUR + TUR_NOTES && v == TUR_ALL)
+            text_cat(t, "ALL");
+        else
+            int_text(v, t);
+        if (k == K_TUR + TUR_LOCK || k == K_TUR + TUR_RANGE)
+            text_cat(t, "%");
+        return;
+    }
+#endif
+    knob_text(k, t);
+}
+static void px_all_sent(void)
+{
+    int i;
+    for (i = 0; i < PX_XPARAMS; i++)
+        px.sent[i] = px_get(px_knob(i));
+}
+static void px_opt(uint32_t cmd, int i)        /* an option of the menu: its choices, the one there is, both names */
+{
+    char t[16];
+    px_begin(cmd);
+    px_byte((uint32_t)i);
+    px_byte(OP_N);
+    px_v14(opt_count(i));
+    px_v14(opt.v[i]);
+    px_str(OPT_LABEL[i], 20);
+    opt_value_text(i, t);
+    px_str(t, sizeof t);
+    px_send();
+}
 static void px_value(int id)                   /* id, v14, the text as on the screen */
 {
     char t[24];
     int k = px_knob(id);
     px_byte((uint32_t)id);
     px_v14(px_get(k));
-    knob_text(k, t);
+    px_text(k, t);
     px_str(t, sizeof t);
 }
 
 static int px_store_bank(int slot)
 {
-    int bank = slot / PRESETS_PER_OBJ;
-    return plat_store_save(PRESET_OBJ(bank), &presets[bank * PRESETS_PER_OBJ],
-                           sizeof(preset_t) * PRESETS_PER_OBJ) == 0;
+    int ok = preset_flash(slot);
+#if PLAT_SMK37
+    if (!ok)
+        b_ed_slot = -1;                        /* (B: what was there still is) */
+#endif
+    return ok;
 }
 static void px_name(char *dst, const uint8_t *s, uint32_t n)   /* a preset name from the editor: A-Z 0-9 space - */
 {
@@ -8138,8 +8271,17 @@ int app_sysex(const uint8_t *p, uint32_t n)
     case 2: {                                  /* DESC */
         int id, k, pg;
         int32_t lo, hi;
-        if (n != 1u || (k = px_knob(id = a[0])) == K_NONE)
+        if (n != 1u)
             break;
+        if ((k = px_knob(id = a[0])) == K_NONE) {
+            if (id < PX_NPARAMS || id >= PX_XPARAMS)
+                break;
+            px_begin(2);                       /* no knob there: kind 3, and nothing else */
+            px_byte((uint32_t)id);
+            px_byte(3);
+            px_send();
+            break;
+        }
         pg = id / 4;
         px_range(k, &lo, &hi);
         px_begin(2);
@@ -8148,8 +8290,8 @@ int app_sysex(const uint8_t *p, uint32_t n)
         px_v14(lo);
         px_v14(hi);
         px_byte((uint32_t)pg);
-        px_str(PAGE_NAME[pg][id % 4], 16);
-        px_str(PAGE_TAB[pg], 16);
+        px_str(pg < PX_PAGES ? PAGE_NAME[pg][id % 4] : PX_MORE_NAME[pg - PX_PAGES][1 + id % 4], 16);
+        px_str(pg < PX_PAGES ? PAGE_TAB[pg] : PX_MORE_NAME[pg - PX_PAGES][0], 16);
         if (px_kind(k) == PX_LIST) {
             px_byte((uint32_t)(hi + 1));
             for (i = 0; i <= (uint32_t)hi; i++)
@@ -8179,11 +8321,10 @@ int app_sysex(const uint8_t *p, uint32_t n)
         px_begin(5);
         px_byte((uint32_t)(cur_preset < PX_NPRESETS ? cur_preset + 1 : 0));
         px_byte(set_dirty ? 1u : 0u);
-        px_byte(set.page < PX_PAGES ? set.page : PX_PAGES - 1);
-        for (i = 0; i < PX_NPARAMS; i++) {
-            px.sent[i] = px_get(px_knob((int)i));
+        px_byte((uint32_t)px_page());
+        px_all_sent();                         /* (the ones past these too: it asks for them next) */
+        for (i = 0; i < PX_NPARAMS; i++)
             px_v14(px.sent[i]);
-        }
         px.preset = cur_preset;
         px_send();
         break;
@@ -8192,10 +8333,11 @@ int app_sysex(const uint8_t *p, uint32_t n)
             break;
         px.on = a[0] ? 1u : 0u;
         px.session = plat_usb_session();
+        if (!px.on)
+            px.more = 0;
         px.page_sent = set.page;
         px.preset = cur_preset;
-        for (i = 0; i < PX_NPARAMS; i++)
-            px.sent[i] = px_get(px_knob((int)i));
+        px_all_sent();
         px_begin(6);
         px_byte(px.on);
         px_send();
@@ -8292,7 +8434,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
         break;
     }
     case 16:                                   /* PAGE */
-        if (n > 1u || (n == 1u && a[0] >= PX_PAGES))
+        if (n > 1u || (n == 1u && a[0] >= (px.more ? NPAGES : PX_PAGES)))
             break;
         if (n == 1u && !ui.save && !ui.opts && set.page != a[0]) {
             set.page = a[0];
@@ -8303,16 +8445,16 @@ int app_sysex(const uint8_t *p, uint32_t n)
         }
         px.page_sent = set.page;
         px_begin(16);
-        px_byte(set.page < PX_PAGES ? set.page : PX_PAGES - 1);
+        px_byte((uint32_t)px_page());
         px_send();
         break;
     case 26: {                                 /* PRESET_RENAME */
         uint32_t slot, rc = RC_OK;
         char name[15];
-        if (n < 1u || (slot = a[0]) >= NPRESETS)
+        if (n < 1u || (slot = a[0]) >= NSLOTS)
             break;
         px_name(name, a + 1, n - 1u);
-        if (!presets[slot].used)
+        if (!pre_at((int)slot)->used)
             rc = RC_EMPTY;
         else if (!name[0])
             rc = RC_ARGS;
@@ -8332,36 +8474,36 @@ int app_sysex(const uint8_t *p, uint32_t n)
     }
     case 20: {                                 /* PRESET_LIST */
         uint32_t start, count;
-        if (n != 2u || (start = a[0]) >= NPRESETS || (count = a[1]) < 1u || count > 16u)
+        if (n != 2u || (start = a[0]) >= NSLOTS || (count = a[1]) < 1u || count > 16u)
             break;
-        if (start + count > NPRESETS)
-            count = NPRESETS - start;
+        if (start + count > NSLOTS)
+            count = NSLOTS - start;
         px_begin(20);
         px_byte(start);
         px_byte(count);
         for (i = start; i < start + count; i++) {
-            px_byte(presets[i].used);
-            px_str(presets[i].used ? presets[i].name : "", 15);
+            px_byte(pre_at((int)i)->used);
+            px_str(pre_at((int)i)->used ? pre_at((int)i)->name : "", 15);
         }
         px_send();
         break;
     }
     case 21: {                                 /* PRESET_GET */
         uint32_t slot, part, off, len;
-        if (n != 2u || (slot = a[0]) >= NPRESETS || (off = (part = a[1]) * PX_PART) >= sizeof(preset_t))
+        if (n != 2u || (slot = a[0]) >= NSLOTS || (off = (part = a[1]) * PX_PART) >= sizeof(preset_t))
             break;
         len = sizeof(preset_t) - off < PX_PART ? (uint32_t)sizeof(preset_t) - off : PX_PART;
         px_begin(21);
         px_byte(slot);
         px_byte(part);
         px_v14((int32_t)sizeof(preset_t));
-        px_pack7((const uint8_t *)&presets[slot] + off, len);
+        px_pack7((const uint8_t *)pre_at((int)slot) + off, len);
         px_send();
         break;
     }
     case 22: {                                 /* PRESET_PUT */
         uint32_t slot, part, size, got, rc = RC_OK;
-        if (n < 5u || (slot = a[0]) >= NPRESETS)
+        if (n < 5u || (slot = a[0]) >= NSLOTS)
             break;
         part = a[1];
         size = a[2] | (uint32_t)a[3] << 7;
@@ -8382,8 +8524,8 @@ int app_sysex(const uint8_t *p, uint32_t n)
                 if (px.stage.s.magic != SET_MAGIC || !px.stage.used)
                     rc = RC_RECORD;
                 else {
-                    px_name(presets[slot].name, (const uint8_t *)px.stage.name, 15);
-                    presets[slot].s = px.stage.s;
+                    px_name(pre_edit((int)slot)->name, (const uint8_t *)px.stage.name, 15);
+                    pre_edit((int)slot)->s = px.stage.s;
                     pre_edit(slot)->used = 1;
 #if PLAT_SMK37
                     post(EV_DROP, (uint32_t)slot, 0);
@@ -8406,9 +8548,9 @@ int app_sysex(const uint8_t *p, uint32_t n)
     case 23:                                   /* PRESET_LOAD */
     case 25: {                                 /* PRESET_ERASE */
         uint32_t slot, rc = RC_OK;
-        if (n < 1u || (slot = a[0]) >= NPRESETS)
+        if (n < 1u || (slot = a[0]) >= NSLOTS)
             break;
-        if (!presets[slot].used)
+        if (!pre_at((int)slot)->used)
             rc = RC_EMPTY;
         else if (cmd == 23)
             post(EV_LOAD, slot, n > 1u && a[1] ? 1u : 0u);
@@ -8416,7 +8558,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
             rc = RC_BUSY;
         else {
             preset_delete((int)slot);
-            rc = presets[slot].used ? RC_FLASH : RC_OK;
+            rc = pre_at((int)slot)->used ? RC_FLASH : RC_OK;
         }
         px_begin(cmd);
         px_byte(slot);
@@ -8428,7 +8570,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
     case 24: {                                 /* PRESET_SAVE */
         uint32_t slot, rc = RC_OK;
         char name[15];
-        if (n < 1u || (slot = a[0]) >= NPRESETS)
+        if (n < 1u || (slot = a[0]) >= NSLOTS)
             break;
         px_name(name, a + 1, n - 1u);
         if (!name[0])
@@ -8445,6 +8587,36 @@ int app_sysex(const uint8_t *p, uint32_t n)
         px_byte(rc);
         px_send();
         ui.redraw = 1;
+        break;
+    }
+    case 40:                                   /* MORE */
+        px.more = 1;
+        px_begin(40);
+        px_byte(PLAT_SMK37);
+        px_byte(PX_XPAGES);
+        px_byte(NSLOTS / 16);
+        px_byte(OP_N);
+        px_v14(cur_preset + 1);
+        px_byte((uint32_t)px_page());
+        px_send();
+        break;
+    case 42:                                   /* OPT */
+        if (n == 1u && a[0] < OP_N)
+            px_opt(42, a[0]);
+        break;
+    case 43: {                                 /* OPT_SET: step after step, as the menu's knob */
+        int v, was;
+        if (n != 3u || a[0] >= OP_N)
+            break;
+        v = a[1] | a[2] << 7;
+        if (v < opt_count(a[0]))
+            for (was = -1; opt.v[a[0]] != v && opt.v[a[0]] != was; ) {
+                was = opt.v[a[0]];
+                opt_change(a[0], v > was ? 1 : -1);
+                px.opt_at = plat_ms() | 1u;
+            }
+        ui.redraw = 1;
+        px_opt(43, a[0]);
         break;
     }
 #if PLAT_SMK37
@@ -8540,6 +8712,10 @@ int app_sysex(const uint8_t *p, uint32_t n)
 static void px_tick(uint32_t now)
 {
     uint32_t i, pushed = 0;
+    if (px.opt_at && now - px.opt_at > 1200u && !ui.opts && !backup_hold) {   /* the editor's options, kept once they rest */
+        px.opt_at = 0;
+        opt_close();
+    }
     if (!px.on)
         return;
     if (now - px.last_req > 3000u || plat_usb_session() != px.session) {
@@ -8551,8 +8727,7 @@ static void px_tick(uint32_t now)
     px.last_scan = now;
     if (cur_preset != px.preset) {             /* another preset: the editor reads everything again */
         px.preset = cur_preset;
-        for (i = 0; i < PX_NPARAMS; i++)
-            px.sent[i] = px_get(px_knob((int)i));
+        px_all_sent();
         px_begin(9);
         px_byte((uint32_t)(cur_preset < PX_NPRESETS ? cur_preset + 1 : 0));
         px_send();
@@ -8561,7 +8736,7 @@ static void px_tick(uint32_t now)
     if (set.page != px.page_sent && plat_sysex_room() >= 16u) {   /* the FM-1 turned to another page: PAGE */
         px.page_sent = set.page;
         px_begin(16);
-        px_byte(set.page < PX_PAGES ? set.page : PX_PAGES - 1);
+        px_byte((uint32_t)px_page());
         px_send();
     }
     if (now - px.last_step_push >= 40u && plat_sysex_room() >= 16u
@@ -8576,9 +8751,9 @@ static void px_tick(uint32_t now)
         px_byte(px.ver_sent);
         px_send();
     }
-    for (i = 0; i < PX_NPARAMS && pushed < 4u; i++) {   /* a few a pass, the latest value of each */
+    for (i = 0; i < (px.more ? PX_XPARAMS : PX_NPARAMS) && pushed < 4u; i++) {   /* a few a pass, the latest value of each */
         int32_t v = px_get(px_knob((int)i));
-        if (v == px.sent[i] || plat_sysex_room() < 48u)
+        if (px_knob((int)i) == K_NONE || v == px.sent[i] || plat_sysex_room() < 48u)
             continue;
         px.sent[i] = v;
         px_begin(8);
