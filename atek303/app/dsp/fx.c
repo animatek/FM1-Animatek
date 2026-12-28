@@ -229,7 +229,7 @@ static void reverb_init(void)
     room_init();
     reverb_params(1);
 }
-static void reverb_run(float *l, float *r, uint32_t n, float mix, float step)   /* the last of the chain: over the whole block */
+static void reverb_run(float *l, float *r, uint32_t n, float mix, float step, float in, float instep)   /* the last of the chain: over the whole block */
 {
     int32_t x[RM_CHUNK], yl[RM_CHUNK], yr[RM_CHUNK];
     float g = mix * RM_GAIN / RM_UNIT, gs = step * RM_GAIN / RM_UNIT;
@@ -237,7 +237,10 @@ static void reverb_run(float *l, float *r, uint32_t n, float mix, float step)   
     while (n) {
         uint32_t i, c = n < RM_CHUNK ? n : RM_CHUNK;
         for (i = 0; i < c; i++)
-            x[i] = (int32_t)clampf(0.5f * RM_UNIT * (l[i] + r[i]), -65535.0f, 65535.0f);
+        {
+            x[i] = (int32_t)clampf(0.5f * RM_UNIT * (l[i] + r[i]) * in, -65535.0f, 65535.0f);
+            in += instep;
+        }
         room_process(x, yl, yr, c);
         for (i = 0; i < c; i++) {
             l[i] += g * (float)yl[i];
@@ -355,6 +358,7 @@ void fx_set(int p, float v)
         par[p] = v;
 }
 
+float fx_get(int p) { return p >= 0 && p < FX_NPARAMS ? par[p] : 0.0f; }
 /* the LFOs' three: a block goes from the last one's value to its own, in a line (no steps); with none on, the knob as it is */
 static const uint8_t FXM_P[FX_NMODS] = {FX_DRIVE, FX_DLY_MIX, FX_REV_MIX};
 static struct { float add, last; uint8_t on, was; } fxm[FX_NMODS];
@@ -372,6 +376,51 @@ static float fxm_from(int m, float *to)        /* the block's first value, and i
     fxm[m].was = fxm[m].on;
     fxm[m].last = *to = x;
     return from;
+}
+/* step locks: LEVEL and the MOD's MIX, and the three above, go to a lock's value in a block's line */
+static float lk_level, lk_mmix;
+static uint8_t lk_ramp;
+void fx_lock(int p, float v)
+{
+    int m;
+    if (p < 0 || p >= FX_NPARAMS || par[p] == v)
+        return;
+    par[p] = v;
+    lk_ramp = 1;
+    for (m = 0; m < FX_NMODS; m++)
+        if (FXM_P[m] == p)
+            fxm[m].was = 1;                    /* (.last is the block before's: from there) */
+}
+/* a MIX with locks on some steps is a send: the step's own sound goes in that much and its echoes, which come when the step is
+ * over, are heard whole. With one MIX for all it sounds the same. Going from one way to the other the two gains move
+ * together, half a second a tenth of the way or so, and what is in the lines stays as loud as it was */
+static struct { float in, ret; uint8_t on, act; } snd[2];
+void fx_send(int m, int on) { snd[m == FX_M_REV].on = on != 0; }
+static void send_block(int i, float m0, float m1, float blk, float g[4])   /* g: the way in from .. to, the way out from .. to */
+{
+    float to, ret;
+    g[0] = g[1] = 1.0f;
+    g[2] = m0;
+    g[3] = m1;
+    if (!snd[i].act) {
+        if (!snd[i].on)
+            return;
+        snd[i].act = 1;
+        snd[i].ret = m0 > 0.02f ? m0 : 1.0f;
+        snd[i].in = m0 > 0.02f ? 1.0f : m0;
+    }
+    to = (snd[i].on ? 1.0f : m1) - snd[i].ret;
+    ret = snd[i].ret + clampf(to, -0.5f * blk, 0.5f * blk);
+    if (to <= 0.5f * blk && to >= -0.5f * blk)
+        ret = snd[i].on ? 1.0f : m1;
+    g[0] = snd[i].in;
+    g[1] = ret > 0.001f ? fm_minf(m1 / ret, 2.0f) : 0.0f;
+    g[2] = snd[i].ret;
+    g[3] = ret;
+    snd[i].in = g[1];
+    snd[i].ret = ret;
+    if (!snd[i].on && ret == m1)
+        snd[i].act = 0;
 }
 static inline float drive_gain(int type, float x) { return 1.0f + (type == 3 ? 120.0f : type == 2 ? 60.0f : 12.0f) * x * x; }
 
@@ -418,8 +467,9 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
     float level = 1.2f * par[FX_LEVEL] * par[FX_LEVEL];      /* 0.6: about the dry level */
     float mmix = par[FX_MOD_MIX], drv, dto, rto, k = 1.0f / (float)(n ? n : 1u);
     float drv0 = fxm_from(FX_M_DRIVE, &drv), dmix = fxm_from(FX_M_DLY, &dto), rmix = fxm_from(FX_M_REV, &rto);
-    float dstep = (dto - dmix) * k, rstep = (rto - rmix) * k, gstep;
-    int dly = dmix > 0.0f || dto > 0.0f || fxm[FX_M_DLY].on, rev = rmix > 0.0f || rto > 0.0f || fxm[FX_M_REV].on;
+    float dstep, rstep, gstep, dg[4], rg[4], din, dins, lstep, mstep;
+    int dly = dmix > 0.0f || dto > 0.0f || fxm[FX_M_DLY].on || snd[0].on || snd[0].act;
+    int rev = rmix > 0.0f || rto > 0.0f || fxm[FX_M_REV].on || snd[1].on || snd[1].act;
     float fb = 0.95f * par[FX_DLY_FEEDBACK];
     float dlp = onepole_c((float)DLY_DECIM * 800.0f * fm_exp2f(4.0f * par[FX_DLY_TONE]));   /* 800 Hz .. 12.8 kHz */
     float dhp = onepole_c((float)DLY_DECIM * 120.0f);
@@ -434,6 +484,14 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
     float damp = onepole_c(1500.0f * fm_exp2f(3.5f * (1.0f - par[FX_REV_DAMP])));   /* 1.5 .. 17 kHz */
     uint32_t pre = (uint32_t)(par[FX_REV_PRE] * (float)(PRE_MAX - 1u));
 #endif
+    send_block(0, dmix, dto, (float)n / sr, dg);
+    send_block(1, rmix, rto, (float)n / sr, rg);
+    din = dg[0];
+    dins = (dg[1] - dg[0]) * k;
+    dmix = dg[2];
+    dstep = (dg[3] - dg[2]) * k;
+    rmix = rg[2];
+    rstep = (rg[3] - rg[2]) * k;
     dr.gain_s = drive_gain(dtype, drv0);
     gstep = (drive_gain(dtype, drv) - dr.gain_s) * k;
     dr.tone_c = onepole_c(700.0f * fm_exp2f(4.1f * par[FX_TONE]));
@@ -447,11 +505,24 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
         level *= 1.0f / 0.432f;                /* (no gain of its own: LEVEL at 0.6 is the dry level here too) */
     }
 #endif
+    lstep = lk_ramp ? (level - lk_level) * k : 0.0f;
+    mstep = lk_ramp ? (mmix - lk_mmix) * k : 0.0f;
+    {
+        float a = level, b = mmix;
+        if (lk_ramp) {
+            level = lk_level;
+            mmix = lk_mmix;
+        }
+        lk_level = a;
+        lk_mmix = b;
+        lk_ramp = 0;
+    }
     for (i = 0; i < n; i++) {
         float x = in[i], l, r;
         /* DRIVE */
         if (dtype)
             x = drive_sample(x, dtype) * level;
+        level += lstep;
         dr.gain_s += gstep;
         if (lc.want != lc.now)
             low_cut_set();
@@ -488,9 +559,11 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
             l = x + mmix * (wl - x * (mtype ? 0.0f : 0.5f));
             r = x + mmix * (wr - x * (mtype ? 0.0f : 0.5f));
         }
+        mmix += mstep;
         /* DELAY: ping-pong; the left line feeds the right and back; the input enters on the left */
         if (dly) {
-            float a, b, mono = 0.5f * (l + r);
+            float a, b, mono = 0.5f * (l + r) * din;
+            din += dins;
 #ifdef FX_SMK
             delay_half(mono, target, fb, dlp, dhp, &a, &b);
 #else
@@ -560,6 +633,6 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
     }
 #ifdef FX_SMK
     if (rev)
-        reverb_run(outl, outr, n, rmix, rstep);
+        reverb_run(outl, outr, n, rmix, rstep, rg[0], (rg[1] - rg[0]) * k);
 #endif
 }

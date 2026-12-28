@@ -220,11 +220,12 @@ press SEQ
 wait 50
 pad 11 down 90
 wait 50
+expect steps 16
+pad 11 up
+wait 50
 expect steps 12
 expect padrgb11 16777215
 expect padrgb12 0
-pad 11 up
-wait 50
 pad 0 down 90
 pad 0 up
 wait 50

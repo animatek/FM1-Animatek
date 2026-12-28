@@ -131,3 +131,25 @@ expect asmark 1
 tap PLAY
 wait 200
 expect asmark 1
+# NOTES 5 con LOCK al 100 %: el bucle es el mismo siempre, y es lo que se ve; no gira aunque dé la vuelta sobre los golpes
+fader 0 0
+wait 40
+fader 0 127
+wait 40
+fader 1 127
+wait 40
+fader 1 32
+wait 60
+expect turlock 100
+expect turnotes 5
+tap PLAY
+wait 200
+shot smk37_turing_bucle1.png
+expect turmark 1
+wait 2500
+expect turas 1
+wait 2170
+expect turas 1
+shot smk37_turing_bucle2.png
+tap PLAY
+wait 60

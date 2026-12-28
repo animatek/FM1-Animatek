@@ -1,0 +1,85 @@
+# ATEK303 en el SMK-37: en SEQ REC, OCT-/OCT+ mueven las teclas y no la línea
+#   app/build/host/atek303-smk37_host app/tests/smk37_rec_oct.txt app/build/host
+wait 1700
+press SEQ
+wait 40
+tapkey37 36
+wait 30
+release SEQ
+wait 60
+expect octave -1
+expect root 0
+tap REC
+wait 50
+expect rec 1
+tapkey37 5
+wait 40
+tap OCT+
+wait 60
+expect recoct 1
+expect octave -1
+key37 5 down 90
+wait 40
+expect note 53
+key37 5 up
+wait 40
+tap OCT-
+wait 40
+tap OCT-
+wait 60
+expect recoct -1
+expect octave -1
+key37 5 down 90
+wait 40
+expect note 29
+key37 5 up
+wait 40
+expect semi0 5
+expect semi1 17
+expect semi2 -7
+expect cursor37 3
+shot smk37_rec_oct.png
+# un pad mantenido: la octava de su paso, como antes
+pad 0 down 90
+wait 40
+tap OCT+
+wait 40
+pad 0 up
+wait 60
+expect semi0 17
+expect recoct -1
+# fuera de SEQ REC, la de siempre; y otra toma empieza de cero
+tap REC
+wait 50
+expect rec 0
+tap OCT+
+wait 60
+expect octave 0
+tap OCT-
+wait 60
+expect octave -1
+tap REC
+wait 50
+expect recoct 0
+tap REC
+wait 50
+# LIVE REC, igual
+press REC
+wait 40
+press PLAY
+wait 30
+release PLAY
+release REC
+wait 40
+expect live 2
+tap OCT+
+wait 60
+expect octave -1
+expect recoct 1
+key37 3 down 90
+wait 60
+expect note 51
+key37 3 up
+wait 60
+tap PLAY
+wait 60

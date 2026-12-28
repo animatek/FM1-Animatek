@@ -27,13 +27,20 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
   sale bit a bit igual. Mutar slides y acentos pasa a **OCT- + ARP**. En sus páginas la onda va en
   el sitio del ciclista, con el ahora en el centro (a 1/16 se queda quieta y se mueve el punto) y el otro LFO detrás, en
   gris. Prueba `app/tests/smk37_lfo.txt`.
+- **Bucle de pasos** (solo SMK-37): SEQ mantenido + dos pads repite de uno al otro, en la página de 16 que se ve. Un pad solo lo quita y STEPS se
+  queda como estaba; la línea sigue contando por debajo y vuelve donde le toca. No se guarda y otro patrón lo quita. SEQ + un pad sigue
+  siendo el último paso, ahora al soltarlo. Prueba `app/tests/smk37_loop.txt`.
+- **Step locks de efectos, LOW CUT y LFO** (solo SMK-37): pad + fader en su página. Mientras el pad está pulsado, el dial se pone
+  violeta con el valor del paso, y un punto blanco marca dónde está el mando. DLY MIX y REV MIX con locks son un envío: el eco del paso sigue
+  cuando acaba. Como los demás locks, no se guardan con el patrón. Prueba `app/tests/smk37_locks_fx.txt`.
+- **Octava al grabar** (solo SMK-37): en SEQ REC y LIVE REC, OCT- y OCT+ mueven las teclas y no la línea. Prueba `app/tests/smk37_rec_oct.txt`.
 - **TURING** (solo SMK-37), la tercera pantalla de SEQ (EUCLID, SEQUENCER, TURING; `<` y `>` también las recorren): las
   notas de la línea, en un bucle que cambia mientras suena, como la Turing Machine de Music Thing. F1 LOCK: al 100 % la
   línea se queda como está; más abajo, cada nota puede cambiarse por otra de la escala (al 50 %, una de cada cuatro; al
   0 %, todas). F2 NOTES: cuántas notas tiene el bucle, 1–16 o ALL; con 5 notas sobre 8 golpes caen en otro sitio cada vuelta.
   F3 RANGE, hasta dónde suben. El ritmo, los acentos, los slides y los step locks no se tocan: va encima de EUCLID. Un
   patrón entra siempre con LOCK al 100 % y NOTES en ALL, lo guardado no cambia y OCT− + REC devuelve la línea de antes.
-  LOCK, NOTES y RANGE no se guardan; las notas, sí. Prueba `app/tests/smk37_turing.txt`.
+  Con NOTES se ve el bucle de notas, no los pasos. LOCK, NOTES y RANGE no se guardan; las notas, sí. Prueba `app/tests/smk37_turing.txt`.
 - **RATE** (solo SMK-37), lo que dura cada paso: 1 BAR, 1/2, 1/4, 1/8, 1/8T, 1/16 (el de siempre), 1/16T y 1/32. **SEQ mantenido
   + `<` o `>`** lo hace la mitad o el doble de rápido, en cualquier pantalla; **F4** en SEQUENCER y en el editor recorre los ocho (antes
   F4 era SLIDES en SEQUENCER, que sigue en K8). El tempo no cambia: el delay, los LFO y el reloj MIDI siguen igual, y sigue también al
@@ -63,6 +70,8 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
   alturas (SysEx 30 a 34, `app/app.c`). Pruebas: `node tests/tunings.mjs` (el lector) y `app/tests/smk37_tune.txt` (el firmware; la
   escribe la primera con `--script`). Para usarlo sin publicar: `python3 -m http.server` en esta carpeta y
   `http://localhost:8000/editor/` en Chrome.
+- **CHORD: EUCLID solo en EUCLID** (solo SMK-37): en cualquier otra pantalla hace una línea ACID. En EUCLID no repite los golpes de las
+  tres últimas, casi nunca hace 4 u 8 y busca tres notas distintas. Prueba `app/tests/smk37_chord_kind.txt`.
 - **CHORD espera al final del patrón** (solo SMK-37): sonando, la secuencia nueva (CHORD) y las mutaciones (CHORD mantenido, NOTE
   REPEAT, OCT− + ARP) entran en el paso 1, con NEXT en ámbar arriba mientras esperan. Parado son al momento, y en una cadena
   también. OCT− + REC las anula. Prueba `smk37_next.txt`.

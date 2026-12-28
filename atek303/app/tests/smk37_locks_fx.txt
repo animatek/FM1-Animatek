@@ -1,0 +1,186 @@
+# ATEK303 en el SMK-37: step locks de los efectos, LOW CUT y los LFO (pad + fader en su página), y el anillo en el dial
+#   app/build/host/atek303-smk37_host app/tests/smk37_locks_fx.txt app/build/host
+wait 1700
+# locks: 7..22 los efectos (18 DLY MIX, 11 el tipo de CHORUS), 23 LOW CUT, 24..31 los LFO (27 DEPTH, 25 RATE)
+press SEQ
+wait 40
+tapkey37 36
+wait 30
+release SEQ
+wait 60
+tap REC
+wait 40
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tap REC
+wait 60
+expect nnotes 16
+expect locks 0
+# DELAY: MIX solo en el paso 5
+tap FX
+wait 60
+expect page 4
+fader 3 127
+wait 30
+fader 3 0
+wait 60
+expect dly_mix 0
+pad 4 down 90
+wait 40
+fader 3 127
+wait 60
+fader 0 0
+wait 30
+fader 0 127
+wait 200
+expect dly_mix 0
+expect lockat4_18 200
+expect lockat4_15 200
+expect ring 200
+shot smk37_lock_ring.png
+pad 4 up
+wait 60
+expect ring -1
+shot smk37_lock_off.png
+expect locks 2
+expect gate4 1
+tap PLAY
+wait 470
+expect step 4
+expect fxnow11 100
+expect fxnow8 500
+wait 120
+expect step 5
+expect fxnow11 0
+tap PLAY
+wait 40
+# DRIVE: el tipo, por pasos, es una lista
+tap FX
+wait 40
+tap FX
+wait 60
+expect page 6
+pad 2 down 90
+wait 40
+fader 0 64
+wait 30
+fader 0 127
+wait 200
+shot smk37_lock_drive.png
+pad 2 up
+wait 60
+expect lockat2_7 200
+expect drive_type 0
+# LFO 1: DEPTH y RATE en el paso 9; con DEPTH a 0 en los demás
+tap ARP
+wait 60
+expect page 9
+expect lfo1depth 0
+pad 8 down 90
+wait 40
+fader 0 64
+wait 30
+fader 0 127
+wait 30
+fader 2 64
+wait 30
+fader 2 127
+wait 60
+pad 8 up
+wait 60
+expect lfo1depth 0
+expect lockat8_27 200
+expect lockat8_25 200
+tap PLAY
+wait 950
+expect step 8
+expect lfoeff3 15
+expect lfoeff1 7
+wait 120
+expect lfoeff3 0
+expect lfoeff1 3
+tap PLAY
+wait 60
+expect lfoeff3 0
+# LOW CUT
+tap LEFT
+wait 60
+expect page 8
+pad 1 down 90
+wait 40
+fader 0 64
+wait 30
+fader 0 127
+wait 40
+pad 1 up
+wait 60
+expect lockat1_23 200
+expect cut 0
+expect locks 6
+# el último Do + un fader: ese mando, sin locks
+key37 36 down 90
+wait 40
+fader 0 60
+wait 40
+key37 36 up
+wait 60
+expect lockat1_23 -1
+expect locks 5
+# pad + REC: los del paso, y deshacer los devuelve
+pad 4 down 90
+wait 40
+tap REC
+wait 40
+pad 4 up
+wait 60
+expect locks 3
+press OCT-
+wait 30
+tap REC
+wait 30
+release OCT-
+wait 60
+expect locks 5
+# un lock del CUTOFF, con su anillo en VCF
+tap HOME
+wait 60
+expect page 0
+pad 6 down 90
+wait 40
+spin K1 -100
+wait 200
+expect ring 0
+shot smk37_lock_vcf.png
+pad 6 up
+wait 60
+expect ring -1

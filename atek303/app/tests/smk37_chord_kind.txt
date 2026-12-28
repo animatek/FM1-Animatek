@@ -1,0 +1,76 @@
+# ATEK303 en el SMK-37: CHORD hace EUCLID solo en la pantalla EUCLID; en las demás, ACID, aunque EUCLID sea la última de SEQ
+#   app/build/host/atek303-smk37_host app/tests/smk37_chord_kind.txt app/build/host
+wait 1700
+tap SEQ
+wait 60
+expect view 1
+tap ENV
+wait 60
+expect chordkind 1
+expect even 1
+tap ENV
+wait 77
+expect chordkind 1
+expect even 1
+tap ENV
+wait 94
+expect chordkind 1
+expect even 1
+tap ENV
+wait 111
+expect chordkind 1
+expect even 1
+tap ENV
+wait 128
+expect chordkind 1
+expect even 1
+tap ENV
+wait 145
+expect chordkind 1
+expect even 1
+# VCF: ACID
+tap HOME
+wait 60
+expect view 0
+tap ENV
+wait 70
+expect chordkind 0
+tap ENV
+wait 93
+expect chordkind 0
+tap ENV
+wait 116
+expect chordkind 0
+# FX: ACID
+tap FX
+wait 60
+expect view 0
+tap ENV
+wait 70
+expect chordkind 0
+tap ENV
+wait 93
+expect chordkind 0
+tap ENV
+wait 116
+expect chordkind 0
+# y de vuelta en EUCLID, EUCLID; sonando, al final del patrón
+tap SEQ
+wait 60
+expect view 1
+tap ENV
+wait 60
+expect chordkind 1
+expect even 1
+tap PLAY
+wait 200
+tap HOME
+wait 60
+tap ENV
+wait 60
+expect pendgen 3
+wait 2200
+expect pendgen 0
+expect chordkind 0
+tap PLAY
+wait 60
