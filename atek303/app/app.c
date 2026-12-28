@@ -537,6 +537,8 @@ enum { EV_NOTE_ON, EV_NOTE_OFF, EV_PARAM, EV_PANIC, EV_PLAY, EV_GENERATE, EV_MUT
 enum { ED_NOTE, ED_GATE, ED_ACC, ED_SLIDE, ED_OCT, ED_SEMI, ED_ARTIC, ED_SETGATE, ED_SETART,
        ED_SETACC, ED_SETSLD };                 /* (the SMK-37's pad + K7 / K8: the accent or the slide alone) */
 #define ED_KEEP 0x80u
+#define ED_TAKE 0x40u                          /* played in SEQ REC or LIVE REC: its pitch is the player's, but DENSITY can thin it and
+                                                  its accent and slide are still ACCENTS' and SLIDES' */
 #define QN 64u
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -696,6 +698,7 @@ typedef struct {
     uint8_t wait[ACID_MAX_STEPS];              /* the note of a step EUCLID or DENSITY made a rest, semitones + 25 (0: none), for when it has one again */
     uint16_t gone[ACID_MAX_STEPS];             /* DENSITY took it: from what value, per mille + 1 (0: it did not) */
     uint8_t scale;                             /* (in the undo copy: the scale its pattern was in, */
+    uint32_t take[2];                          /* a bit a step: ED_TAKE's */
     uint8_t blank, rot, len;                   /* SET_BLANK, EUCLID's rotation, and STEPS if the change moved them) */
 } smk_steps_t;
 /* EUCLID on the SMK-37 is a way to write the steps, not another pattern: HITS, STEPS and ROTATE lay the gates there and
@@ -731,6 +734,7 @@ static void steps_clear(void)
         for (k = 0; k < AT_NPARAMS; k++)
             steps.lock[i][k] = LOCK_NONE;
     }
+    steps.take[0] = steps.take[1] = 0;
     lock_step = -1;
 }
 #if PLAT_SMK37
@@ -977,7 +981,7 @@ static void density_less(acid_grid_t *g, const uint8_t *had, int was)
                 steps.hand[st] |= WAS_REST;
             continue;
         }
-        if ((hand & HAND_NOTE) || (tune.gate[st] && !(g->tie[st] && (!st || !g->gate[st - 1])))) {
+        if (((hand & HAND_NOTE) && !(steps.take[st >> 5] >> (st & 31) & 1u)) || (tune.gate[st] && !(g->tie[st] && (!st || !g->gate[st - 1])))) {
             left |= st < n;
             continue;
         }
@@ -985,7 +989,7 @@ static void density_less(acid_grid_t *g, const uint8_t *had, int was)
             first = st;
         steps.wait[st] = (uint8_t)(acid_semi_of(g->deg[st], g->oct[st], set.scale) + 25);
         steps.gone[st] = (uint16_t)(was + 1);
-        steps.hand[st] = (uint8_t)((hand & (HAND_ACC | HAND_SLIDE)) | (g->accent[st] ? WAIT_ACC : 0)
+        steps.hand[st] = (uint8_t)((hand & (HAND_ACC | HAND_SLIDE)) | (hand & HAND_NOTE ? WAIT_HAND : 0) | (g->accent[st] ? WAIT_ACC : 0)
                                    | (g->slide[st] ? WAIT_SLIDE : 0) | (g->tie[st] ? WAIT_TIE : 0));
         g->gate[st] = g->tie[st] = g->accent[st] = g->slide[st] = 0;
     }
@@ -994,7 +998,7 @@ static void density_less(acid_grid_t *g, const uint8_t *had, int was)
         g->gate[first] = 1;
         g->accent[first] = (hand & WAIT_ACC) != 0;
         g->slide[first] = (hand & WAIT_SLIDE) != 0;
-        steps.hand[first] = (uint8_t)(hand & (HAND_ACC | HAND_SLIDE));
+        steps.hand[first] = (uint8_t)((hand & (HAND_ACC | HAND_SLIDE)) | (hand & WAIT_HAND ? HAND_NOTE : 0));
         steps.wait[first] = 0;
         steps.gone[first] = 0;
     }
@@ -1662,8 +1666,8 @@ static void live_on(int note)
         semi += 12;
     while (semi > 35)
         semi -= 12;
-    seq_edit(st, ED_NOTE | (lv.kept && sq.has_undo ? (int)ED_KEEP : 0), semi + 64);
-    seq_edit(st, ED_SETART | (int)ED_KEEP, 0);
+    seq_edit(st, ED_NOTE | (int)ED_TAKE | (lv.kept && sq.has_undo ? (int)ED_KEEP : 0), semi + 64);
+    seq_edit(st, ED_SETART | (int)(ED_KEEP | ED_TAKE), 0);
     live_cut(st, n);
     lv.kept = 1;
     lv.note = (int16_t)note;
@@ -1686,7 +1690,7 @@ static void live_hold(int n)                   /* the key is down past the middl
 {
     if (lv.note < 0 || lv.at < 0 || lv.tgt >= 0 || sq.step != lv.at + 1 || sq.step >= n || sq.step_time < 0.5f * sq.period)
         return;
-    seq_edit(sq.step, ED_SETGATE | (int)ED_KEEP, 2);
+    seq_edit(sq.step, ED_SETGATE | (int)(ED_KEEP | ED_TAKE), 2);
     live_cut(sq.step, n);
     lv.at++;
 }
@@ -2005,15 +2009,18 @@ static void grid_to_chromatic(acid_grid_t *g)       /* every step's degree as a 
 static void seq_edit(int step, int op, int val)
 {
     acid_grid_t g = sq.grid;
-    int d = 0, o = 0, semi, keep = op & (int)ED_KEEP;
-    op &= ~(int)ED_KEEP;
+    int d = 0, o = 0, semi, keep = op & (int)ED_KEEP, take = op & (int)ED_TAKE;
+    op &= ~(int)(ED_KEEP | ED_TAKE);
     if (step < 0 || step >= ACID_MAX_STEPS)
         return;
     if (!keep) {
         undo_mark(&set.pattern, set.mutation_counter);
     }
 #if SEQ_KEEPS
-    steps.hand[step] |= op == ED_ACC || op == ED_SETACC ? HAND_ACC : op == ED_SLIDE || op == ED_SETSLD ? HAND_SLIDE
+    if (op == ED_NOTE || op == ED_SETGATE)
+        steps.take[step >> 5] = (steps.take[step >> 5] & ~(1u << (step & 31))) | (take ? 1u << (step & 31) : 0u);
+    if (!take || op == ED_NOTE || op == ED_SETGATE)
+        steps.hand[step] |= op == ED_ACC || op == ED_SETACC ? HAND_ACC : op == ED_SLIDE || op == ED_SETSLD ? HAND_SLIDE
                       : op == ED_ARTIC || op == ED_SETART ? HAND_ACC | HAND_SLIDE : HAND_NOTE;
     if (op == ED_SETGATE && !val) {            /* a rest: nothing of the note stays */
         int k;
@@ -3654,14 +3661,29 @@ static void knob_set(int k, float x)
 }
 
 /* the pads held are steps: the edit, for each. The first of a hold is the one UNDO goes back to */
+static int note_head(int st)                   /* where the note under a step was struck: a tie is of the one before */
+{
+    while (st > 0 && sq.grid.gate[st] && sq.grid.tie[st])
+        st--;
+    return st;
+}
 static void smk_steps_edit(uint32_t pads, int op, int val)
 {
+    uint32_t done[2] = {0, 0};
     int i;
     for (i = 0; i < NPADS; i++)
         if (pads >> i & 1u) {
-            post(EV_EDIT, smk.pad_step[i], (uint32_t)op | (smk.marked ? ED_KEEP : 0u) | (uint32_t)val << 8);
+            int st = smk.pad_step[i];
+            if (op == ED_OCT || op == ED_ACC || op == ED_SLIDE || op == ED_SETACC || op == ED_SETSLD)
+                st = note_head(st);            /* (held on from a step before: they are that note's) */
+            if (done[st >> 5] >> (st & 31) & 1u)   /* (and once, with both pads down) */
+                continue;
+            done[st >> 5] |= 1u << (st & 31);
+            post(EV_EDIT, (uint32_t)st, (uint32_t)op | (smk.marked ? ED_KEEP : 0u) | (uint32_t)val << 8);
             smk.marked = 1;
         }
+    if (rec_on())
+        smk.rec_kept = 1;                      /* (in the take, for UNDO) */
     smk.used |= pads;
     set_dirty = 1;
 }
@@ -3710,9 +3732,9 @@ static void rec_note(int key)                  /* key 0..36, C3 = 0 */
             return;
         }
     }
-    rec_op(ui.cursor, ED_NOTE, semi + 64);
-    rec_op(ui.cursor, ED_SETACC, 0);          /* (CHORD puts it: played, nearly every key is a hard one) */
-    rec_op(ui.cursor, ED_SETSLD, 0);
+    rec_op(ui.cursor, ED_NOTE | (int)ED_TAKE, semi + 64);
+    rec_op(ui.cursor, ED_SETACC | (int)ED_TAKE, 0);          /* (CHORD puts it: played, nearly every key is a hard one) */
+    rec_op(ui.cursor, ED_SETSLD | (int)ED_TAKE, 0);
     rec_move(1);
 }
 /* LIVE REC: SEQ REC and SEQ PLAY together. It plays, and the keys go into the pattern; the knobs do not. REC ends it, and it
@@ -3800,6 +3822,8 @@ static void smk_step_lock(int k, int val, int abs)
             smk.marked = 1;
             smk.lock_said_step = smk.pad_step[i];
         }
+    if (rec_on())
+        smk.rec_kept = 1;
     smk.used |= smk.held;
     smk.lock_said = (int8_t)k;                 /* shown once the render has it */
     smk.lock_at = plat_ms();
@@ -4274,7 +4298,10 @@ static void smk_pads(void)
         int st = view_base() + i;
         if ((smk.held & bit) && (!(down & bit) || (hit & bit))) {   /* let go (or struck again) */
             if (!(smk.used & bit) && now - smk.pad_t[i] < 500u) {
-                post(EV_EDIT, smk.pad_step[i], (uint32_t)ED_SETGATE);
+                if (rec_on())
+                    rec_op(smk.pad_step[i], ED_SETGATE, 0);
+                else
+                    post(EV_EDIT, smk.pad_step[i], (uint32_t)ED_SETGATE);
                 set_dirty = 1;
             }
             smk.held &= ~bit;
@@ -4292,14 +4319,28 @@ static void smk_pads(void)
         }
         if (!(hit & bit) || st >= seq_len())
             continue;
-        if (rec_on()) {                        /* that step, with a note; the one the cursor is on, out */
-            if (!sq.grid.gate[st] || st == ui.cursor)
-                rec_op(st, ED_SETGATE, !sq.grid.gate[st]);
-            smk.rec_free = 0;
-        }
-        if (ui.edit || rec_on()) {
+        if (ui.edit || rec_on()) {             /* the cursor there. SEQ REC: with a note; the one it was on already, out as the
+                                                * pad is let go. Held it is that step's, as on the other screens */
+            int here = st == ui.cursor;
             ui.cursor = (uint8_t)st;
             ui.redraw = 1;
+            smk.pad_step[i] = (uint8_t)st;
+            smk.pad_t[i] = now;
+            smk.held |= bit;
+            smk.used |= bit;
+            if (rec_on()) {
+                if (!sq.grid.gate[st])
+                    rec_op(st, ED_SETGATE, 1);
+                else if (here)
+                    smk.used &= ~bit;
+                smk.rec_free = 0;
+            }
+            smk.marked = rec_on() && smk.rec_kept;
+            if (!(down & bit)) {               /* down and up between two frames */
+                if (!(smk.used & bit))
+                    rec_op(st, ED_SETGATE, 0);
+                smk.held &= ~bit;
+            }
             continue;
         }
         smk.pad_step[i] = (uint8_t)st;
@@ -4614,7 +4655,7 @@ static void smk_controls(void)
                 set_dirty = 1;
                 ui.redraw = 1;
             }
-            if (!sq.running || !smk.held) {
+            if (!sq.running || !smk.held || ui.edit || rec_on()) {
                 smk_key_out((int)i, (int)note, v ? v : 1u);
                 smk.outer |= bit;
             }
@@ -4626,7 +4667,7 @@ static void smk_controls(void)
             smk_key_out((int)i, (int)note, 0);
         }
     }
-    if (kp && smk.held && !ui.edit) {          /* a pad held: the key is its step's note, as the key sounds */
+    if (kp && smk.held && !ui.edit && !rec_on()) {          /* a pad held: the key is its step's note, as the key sounds */
         char t[8];
         int semi;
         for (i = NKEYS37 - 1; i >= 0; i--)
@@ -4958,7 +4999,7 @@ static void input(void)
                                                   OPTIONS, + K4 in the editor STEPS */
             ui.oct_used = 0;
 #if PLAT_SMK37
-            smk.oct_pads = ui.edit ? 0u : smk.held;
+            smk.oct_pads = smk.held;
             if (patt_letter(0)) {
                 smk.oct_pads = 0;
                 ui.oct_used = 1;
@@ -4969,7 +5010,7 @@ static void input(void)
 #if PLAT_SMK37
         else if (k == B_OCTUP && patt_letter(1))
             ;
-        else if (k == B_OCTUP && smk.held && !ui.edit) {   /* a pad held: its step an octave up */
+        else if (k == B_OCTUP && smk.held) {   /* a pad held: its step an octave up */
             smk_step_edit(ED_OCT, 1);
             app_say("STEP OCTAVE", "+1");
         }
@@ -5006,7 +5047,7 @@ static void input(void)
             smk.seq_hold = 1;                  /* (on release, unless a pad set STEPS meanwhile) */
             smk.seq_used = 0;
         } else if ((k == B_ENV || k == B_LFO) && smk.held && !ui.edit && !rec_on()) {
-            const uint32_t st = smk_held_step();   /* a pad held + CHORD / NOTE REPEAT: its accent / slide, as in SEQ REC */
+            const int st = note_head((int)smk_held_step());   /* a pad held + CHORD / NOTE REPEAT: its accent / slide, as in SEQ REC */
             const int on = !(k == B_ENV ? sq.grid.accent[st] : sq.grid.slide[st]);
             smk_step_edit(k == B_ENV ? ED_SETACC : ED_SETSLD, on);
             smk_step_say(k == B_ENV ? (on ? "ACCENT ON" : "ACCENT OFF") : on ? "SLIDE ON" : "SLIDE OFF");
@@ -5288,6 +5329,14 @@ static void note_name(int32_t note, char *b)
 static int32_t view_base(void)
 {
     int32_t s = EDITING || LOOKING ? ui.cursor : sq.running ? sq.step : 0;
+#if PLAT_SMK37
+    if (smk.held && !EDITING) {                /* a pad held: its page, though it plays another */
+        int32_t i = 0;
+        while (!(smk.held >> i & 1u))
+            i++;
+        s = smk.pad_step[i];
+    }
+#endif
     return s / 16 * 16;
 }
 

@@ -1,0 +1,149 @@
+# Tras grabar (SEQ REC o LIVE REC), K6, K7 y K8 siguen mandando, y un pad mantenido edita su paso también con SEQ REC
+# activo y en un paso ligado (placa smk37)
+#   app/build/host/atek303-smk37_host app/tests/smk37_rec_knobs.txt app/build/host
+wait 1700
+tap SEQ
+wait 60
+tap SEQ
+wait 60
+tap REC
+wait 100
+expect rec 1
+tapkey37 0
+wait 60
+tapkey37 5
+wait 60
+tapkey37 10
+wait 60
+tapkey37 15
+wait 60
+tapkey37 20
+wait 60
+tapkey37 1
+wait 60
+tapkey37 6
+wait 60
+tapkey37 11
+wait 60
+tapkey37 16
+wait 60
+tapkey37 21
+wait 60
+tapkey37 2
+wait 60
+tapkey37 7
+wait 60
+tapkey37 12
+wait 60
+tapkey37 17
+wait 60
+tapkey37 22
+wait 60
+tapkey37 3
+wait 60
+expect cursor37 0
+expect naccents 0
+# con SEQ REC: pad + K7, K8 y OCT son de ese paso; al soltarlo la nota sigue ahí
+pad 4 down 60
+wait 100
+spin K7 1
+wait 60
+expect acc4 1
+expect naccents 1
+spin K8 1
+wait 60
+expect sld4 1
+press OCT+
+wait 60
+release OCT+
+wait 60
+expect semi4 32
+press OCT-
+wait 60
+release OCT-
+wait 60
+expect semi4 20
+spin K7 -1
+spin K8 -1
+wait 60
+expect acc4 0
+expect sld4 0
+pad 4 up
+wait 100
+expect gate4 1
+expect cursor37 4
+expect rec 1
+tap REC
+wait 100
+expect rec 0
+# y después los mandos: K7 y K8 ponen y quitan
+spin K7 100
+wait 250
+expect naccents 15
+spin K7 -100
+wait 250
+expect naccents 0
+spin K8 100
+wait 250
+expect nslides 6
+spin K8 -100
+wait 250
+expect nslides 0
+# K6 quita notas y las devuelve, las mismas
+spin K6 -100
+wait 250
+expect nnotes 1
+spin K6 100
+wait 250
+expect nnotes 16
+expect semi0 0
+expect semi1 5
+expect semi2 10
+expect semi3 15
+expect semi4 20
+expect semi5 1
+expect semi6 6
+expect semi7 11
+expect semi8 16
+expect semi9 21
+expect semi10 2
+expect semi11 7
+expect semi12 12
+expect semi13 17
+expect semi14 22
+expect semi15 3
+# LIVE REC: una nota mantenida; el pad de un paso ligado es de la nota entera
+press REC
+wait 40
+press PLAY
+wait 30
+release PLAY
+release REC
+wait 700
+key37 12 down 100
+wait 420
+key37 12 up
+wait 60
+tap PLAY
+wait 100
+expect running 0
+expect nties 3
+expect gate6 1
+expect gate8 2
+pad 8 down 60
+wait 100
+spin K7 1
+wait 60
+expect acc6 1
+spin K8 1
+wait 60
+expect sld6 1
+press OCT-
+wait 60
+release OCT-
+wait 60
+expect semi6 0
+expect semi8 0
+pad 8 up
+wait 60
+expect gate8 2

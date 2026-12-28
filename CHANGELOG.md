@@ -2,6 +2,7 @@
 
 ## 2026-12-28
 
+- **ATEK303 en el SMK-37: mandos muertos tras grabar (rama `atek303-fm1-1.7`; sin publicar)**, avisado por Javier. Tras SEQ REC o LIVE REC, K6 (DENSITY), K7 (ACCENTS) y K8 (SLIDES) no hacían nada; pad + K1–K8 y pad + OCT no valían con SEQ REC activo ni en los pasos ligados. Arreglado, con prueba `smk37_rec_knobs`.
 - **ATEK303 en el SMK-37: SWING (rama `atek303-fm1-1.7`; sin publicar)**. SEQ + K1, de 50 a 75 %, guardado con el patrón y visible en la pantalla de inicio. Medido en el simulador: exacto con el reloj propio y sin notas de más con reloj externo; a 50 % el sonido no cambia. Pruebas `smk37_swing` y `smk37_swing_clock`.
 - **Plan para llevar los pasos y los step locks al FM-1 (`docs/05-ideas-animatek.md`)**: las 16 teclas blancas como pasos en un modo aparte, sin perder la transposición. Sin empezar.
 - **ATEK303 en el SMK-37: LIVE REC (rama `atek303-fm1-1.7`; sin publicar)**. SEQ REC + SEQ PLAY: lo que se toca queda en la secuencia, cuantizado al paso; los mandos no se graban y la toma se deshace entera. Prueba `smk37_live` y 787 notas al azar sin ninguna colgada.

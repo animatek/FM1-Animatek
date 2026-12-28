@@ -39,6 +39,10 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
   F4 era SLIDES en SEQUENCER, que sigue en K8). El tempo no cambia: el delay, los LFO y el reloj MIDI siguen igual, y sigue también al
   reloj MIDI externo. Los pasos van siempre clavados a su rejilla desde PLAY, así que al volver a 1/16 cae a tempo. Se guarda con
   el patrón, en un byte que estaba libre: los de antes entran a 1/16. Pruebas `app/tests/smk37_rate*.txt`.
+- **Mandos tras grabar** (solo SMK-37): lo tocado en SEQ REC o LIVE REC conserva sus notas, pero DENSITY puede quitarlas (y las
+  devuelve al subir) y ACCENTS y SLIDES ponen los suyos; lo puesto a mano con un pad se queda. **Pad mantenido + K1–K8 y OCT** valen
+  también con SEQ REC activo y en el editor. En un paso ligado, acento, slide y octava son de la nota entera. Con más de 16
+  pasos sonando, la página no cambia mientras hay un pad mantenido. Prueba `smk37_rec_knobs.txt`.
 - **SWING** (solo SMK-37): **SEQ mantenido + K1**, de 50 % (recto) a 75 %; 66 % es el de tresillo. De cada dos pasos, el segundo
   llega más tarde. Vale para pasos de 1/8, 1/16 y 1/32; en los tresillos y en los de 1/4 o más no hace nada. Se ve en la
   carretera de la pantalla de inicio (en ámbar si no está recto) y se guarda con el patrón, como RATE. La rejilla no se mueve:
