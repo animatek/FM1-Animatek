@@ -213,6 +213,19 @@ void room_init(void)
     room_silence(&room);
 }
 void room_set(int id, int32_t v) { room_param(&room, id, v); }
+uint32_t room_wipe(uint32_t at, uint32_t n)    /* n more of the lines' samples to silence, from `at`; -> where it is, ~0 done */
+{
+    unsigned i;
+    if (at >= ROOM_MEM)
+        return 0xFFFFFFFFu;
+    for (; n && at < ROOM_MEM; n--)
+        room_buf[at++] = 0;
+    if (at < ROOM_MEM)
+        return at;
+    for (i = 0; i < ROOM_COMBS; i++)
+        room.lp[i] = 0;
+    return 0xFFFFFFFFu;
+}
 void room_process(const int32_t *in, int32_t *l, int32_t *r, uint32_t n)
 {
     room.ran = 1;

@@ -1,0 +1,71 @@
+# ATEK303 en el SMK-37: un LFO que un paso lleva a DECAY cuenta en el ataque de ese paso
+#   app/build/host/atek303-smk37_host app/tests/smk37_lfo_decay.txt app/build/host
+wait 1700
+press SEQ
+wait 40
+tapkey37 36
+wait 30
+release SEQ
+wait 100
+tap REC
+wait 40
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tapkey37 12
+wait 30
+tap REC
+wait 60
+tap ARP
+wait 60
+expect page 9
+pad 4 down 90
+wait 40
+fader 3 0
+wait 30
+fader 3 54
+wait 30
+fader 0 0
+wait 30
+fader 0 127
+wait 60
+pad 4 up
+wait 60
+expect lockat4_27 200
+expect lfo1depth 0
+tap PLAY
+wait 400
+expect notedecay 307
+wait 100
+expect step 4
+expect notedecay 1087
+wait 120
+expect notedecay 307
+tap PLAY

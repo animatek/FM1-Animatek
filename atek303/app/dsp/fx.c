@@ -395,8 +395,26 @@ void fx_lock(int p, float v)
  * over, are heard whole. With one MIX for all it sounds the same. Going from one way to the other the two gains move
  * together, half a second a tenth of the way or so, and what is in the lines stays as loud as it was */
 static struct { float in, ret; uint8_t on, act; } snd[2];
+#ifdef FX_SMK
+/* the lines of a DELAY or a REVERB that is off empty, some each block: a lock that turns it on whole must not bring back
+ * what was in them when it went off */
+static uint32_t wiped[2];
+static int wipe(int i)                         /* 1: empty */
+{
+    uint32_t k;
+    if (i)
+        return (wiped[1] = room_wipe(wiped[1], 512u)) == 0xFFFFFFFFu;
+    for (k = 0; k < 256u && wiped[0] < DLY_N; k++, wiped[0]++)
+        dly_buf[0][wiped[0]] = dly_buf[1][wiped[0]] = 0;
+    if (wiped[0] < DLY_N)
+        return 0;
+    dl.lp[0] = dl.lp[1] = dl.hp[0] = dl.hp[1] = 0.0f;
+    dh.x0 = dh.x1 = dh.p[0] = dh.p[1] = dh.c[0] = dh.c[1] = 0.0f;
+    return 1;
+}
+#endif
 void fx_send(int m, int on) { snd[m == FX_M_REV].on = on != 0; }
-static void send_block(int i, float m0, float m1, float blk, float g[4])   /* g: the way in from .. to, the way out from .. to */
+static void send_block(int i, float m0, float m1, float blk, int empty, float g[4])   /* g: the way in from .. to, the way out from .. to */
 {
     float to, ret;
     g[0] = g[1] = 1.0f;
@@ -406,15 +424,15 @@ static void send_block(int i, float m0, float m1, float blk, float g[4])   /* g:
         if (!snd[i].on)
             return;
         snd[i].act = 1;
-        snd[i].ret = m0 > 0.02f ? m0 : 1.0f;
-        snd[i].in = m0 > 0.02f ? 1.0f : m0;
+        snd[i].ret = m0 > 0.0f || !empty ? m0 : 1.0f;   /* (nothing in them: whole at once; else from as loud as it is) */
+        snd[i].in = m0 > 0.0f ? 1.0f : 0.0f;
     }
     to = (snd[i].on ? 1.0f : m1) - snd[i].ret;
     ret = snd[i].ret + clampf(to, -0.5f * blk, 0.5f * blk);
     if (to <= 0.5f * blk && to >= -0.5f * blk)
         ret = snd[i].on ? 1.0f : m1;
     g[0] = snd[i].in;
-    g[1] = ret > 0.001f ? fm_minf(m1 / ret, 2.0f) : 0.0f;
+    g[1] = ret > 0.001f ? fm_minf(m1 / ret, 1.0f) : 0.0f;
     g[2] = snd[i].ret;
     g[3] = ret;
     snd[i].in = g[1];
@@ -484,8 +502,22 @@ void fx_process(const float *in, float *outl, float *outr, uint32_t n)
     float damp = onepole_c(1500.0f * fm_exp2f(3.5f * (1.0f - par[FX_REV_DAMP])));   /* 1.5 .. 17 kHz */
     uint32_t pre = (uint32_t)(par[FX_REV_PRE] * (float)(PRE_MAX - 1u));
 #endif
-    send_block(0, dmix, dto, (float)n / sr, dg);
-    send_block(1, rmix, rto, (float)n / sr, rg);
+#ifdef FX_SMK
+    {
+        static uint8_t empty[2];
+        send_block(0, dmix, dto, (float)n / sr, empty[0], dg);
+        send_block(1, rmix, rto, (float)n / sr, empty[1], rg);
+        if (dly)
+            wiped[0] = 0;
+        if (rev)
+            wiped[1] = 0;
+        empty[0] = !dly && wipe(0);
+        empty[1] = !rev && wipe(1);
+    }
+#else
+    send_block(0, dmix, dto, (float)n / sr, 0, dg);
+    send_block(1, rmix, rto, (float)n / sr, 0, rg);
+#endif
     din = dg[0];
     dins = (dg[1] - dg[0]) * k;
     dmix = dg[2];

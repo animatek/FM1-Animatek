@@ -857,6 +857,7 @@ static int undo_mark(const acid_pattern_t *p, uint32_t counter)   /* REC comes b
  * Not kept with the pattern; another one coming in ends it */
 static volatile uint8_t loop_a, loop_e;        /* its first step, and the one after its last; 0: none */
 static uint8_t loop_in, line_step;             /* the step playing is the loop's; the line's own, meanwhile */
+static uint8_t step_jump;                      /* it did not follow the one before (into the loop, round it, out of it) */
 #endif
 static int seq_top(void) { return set.steps < 1 ? 1 : set.steps > ACID_MAX_STEPS ? ACID_MAX_STEPS : set.steps; }
 #if PLAT_SMK37
@@ -1355,8 +1356,8 @@ static void smk_new(int euclid)
         return;
     h = step_hash(set.pattern.seed, 128u) << 8 | step_hash(set.pattern.seed, 129u);
     k = lo + (int)(h % (uint32_t)(hi - lo + 1));
-    for (i = 0; i <= hi - lo; i++) {           /* (from there on, the first that will do) */
-        int even = n % k == 0 && step_hash(set.pattern.seed, 131u) >= 64u;
+    for (i = 0; i < 2 * (hi - lo + 1); i++) {  /* (from there on, the first that will do; if none, a straight one) */
+        int even = i <= hi - lo && n % k == 0 && step_hash(set.pattern.seed, 131u) >= 64u;
         if (!even && k != was && k != last[0] && k != last[1] && k != last[2])
             break;
         k = k < hi ? k + 1 : lo;
@@ -1484,6 +1485,7 @@ static void tur_reset(void)
     tur[TUR_LOCK] = 100;
     tur[TUR_NOTES] = TUR_ALL;
     tur_has = tur_on = 0;
+    memset(tur_new, 0, sizeof tur_new);
 }
 static uint32_t tur_random(uint32_t n)         /* 0 .. n - 1 */
 {
@@ -1858,7 +1860,7 @@ static void live_step(int st)                  /* a step begins */
     if (st == lv.tgt)
         lv.tgt = -1;
     else {
-        if (st == 0 || (loop_in && st == loop_a))
+        if (st == 0 || step_jump)
             lv.at = -1;                        /* (a held note does not go round) */
         if (lv.note < 0 && !sq.grid.tie[st])
             lv.mute = 0;
@@ -1893,6 +1895,7 @@ static void seq_play(int on)
         loop_in = (uint8_t)loop_on();
         if (loop_in)
             sq.step = loop_a;
+        step_jump = sq.step != 0;
         tur_step(sq.step);
 #endif
         sq.ticks = 0;
@@ -1950,8 +1953,9 @@ static void seq_next_step(uint32_t t0)         /* the next step, from tick t0 */
     int len = seq_len();
     float late = sq.sn;                        /* (SWING: as late as it does start) */
 #if PLAT_SMK37
-    int from = loop_in ? line_step : sq.step, end;
+    int from = loop_in ? line_step : sq.step, end, on = (sq.step + 1) % len;
     sq.step = (uint8_t)seq_after(len);
+    step_jump = sq.step != on;
     line_step = (uint8_t)((from + 1) % len);
     loop_in = (uint8_t)loop_on();
     end = line_step == 0;                      /* (the line's own end, in a loop too) */
@@ -1986,7 +1990,7 @@ static void seq_next_step(uint32_t t0)         /* the next step, from tick t0 */
         chain_to((chain.pos + 1) % chain.n);
     if (loop_in && !loop_on()) {               /* (another pattern came in: from its start) */
         sq.step = line_step;
-        loop_in = 0;
+        loop_in = step_jump = 0;
     }
     tur_step(sq.step);
     live_step(sq.step);
@@ -1995,32 +1999,37 @@ static void seq_next_step(uint32_t t0)         /* the next step, from tick t0 */
     sq.sw = sq.ext ? swing_ticks(t0) : late;
     step_len(step_ticks(t0));                  /* (a pattern that came in brings its own RATE) */
 }
+#ifdef PLAT_HOST
+static uint32_t note_attacks;
+#endif
 /* the gate, tie and slide of the step under way (Atek303Seq::process), into the voice */
 static void seq_apply(void)
 {
     int len = seq_len(), step = sq.step >= len ? 0 : sq.step, si = set.scale;
 #if PLAT_SMK37
-    int next = seq_after(len);
-#define LOOP_HEAD(st) (loop_in && (st) == loop_a)   /* a held note cut by the loop's start: struck there */
+    /* a step the line jumps to in the middle of a held note is that note's: struck there, with its accent, slide and locks */
+    int next = seq_after(len), next_cut = next != (sq.step + 1) % len, cut = step_jump, head = step;
 #else
     int next = (step + 1) % len;
-#define LOOP_HEAD(st) 0
+    enum { next_cut, cut = 0 };
+    const int head = step;
 #endif
     const acid_grid_t *g = &sq.grid;
     int active = sq.started && g->gate[step], next_active = sq.started && g->gate[next];
-    int next_tie = g->tie[next] && !LOOP_HEAD(next);
-    int tie_in = active && g->tie[step] && !LOOP_HEAD(step), tie_out = active && next_active && next_tie;
+    int next_tie = g->tie[next] && !next_cut;
+    int tie_in = active && g->tie[step] && !cut, tie_out = active && next_active && next_tie;
     int step_semi = acid_semi_of(g->deg[step], g->oct[step], si);
     /* a slide into another note glides; into the same note it is legato (held, no new attack), as on a 303;
      * into a rest or a tie it does nothing. (Generated patterns never slide to the same note.) */
-    int slide = active && g->slide[step] && next_active && !tie_in && !next_tie;
+    int slide;
 #if PLAT_SMK37
-    if (tie_in && next_active && !next_tie) {   /* the end of a held note: its slide, from where it was struck */
-        int head = step;
-        while (head > 0 && g->tie[head])
-            head--;
-        slide = g->slide[head];
-    }
+    while (active && head > 0 && g->tie[head])   /* the end of a held note: its slide, from where it was struck */
+        head--;
+    slide = active && g->slide[head] && next_active && !next_tie;
+    if (tie_in || step_locked(step))
+        head = step;
+#else
+    slide = active && g->slide[step] && next_active && !tie_in && !next_tie;
 #endif
     float period = sq.period;
     float gap = fm_maxf(0.0015f, 0.03f * period);
@@ -2029,13 +2038,13 @@ static void seq_apply(void)
     int gate = active && (tie_out || sq.step_time < (tie_in ? tied_hold : normal_hold))
                && !(sq.ext && sq.step_time > 1.0f + period + sq.t16);   /* (the MIDI clock gone without a stop: no note for ever) */
     int note = 36 + 12 * (set.octave + 1) + set.root + sq_xpose + step_semi;
-    int accent = active && g->accent[step];
+    int accent = active && g->accent[head];
 #if PLAT_SMK37
     if (active && (!tie_in || step_locked(step)))   /* a note brings its locks (or none); a rest or a tie keeps the last */
     {
-        if (lock_step != (int16_t)step) {
-            lock_step = (int16_t)step;
-            locks_note(step);
+        if (lock_step != (int16_t)head) {
+            lock_step = (int16_t)head;
+            locks_note(head);
         }
     }
 #endif
@@ -2074,6 +2083,9 @@ static void seq_apply(void)
         ui_slide = (uint8_t)slide;
     } else if (sq.was_gate)
         ui_note = -1;
+#ifdef PLAT_HOST
+    note_attacks += gate && !sq.was_gate;
+#endif
     sq.was_gate = (uint8_t)gate;
 }
 static void seq_fire(void);
@@ -2448,20 +2460,18 @@ static float lfo_when(int l, uint32_t n, float at, int wave, int rate)   /* -1..
     return 0.0f;
 }
 static volatile int lfo_said[2];               /* (the tests': each one's value, -100..100) */
-static void lfo_apply(float *mod, uint32_t n)  /* render, each chunk: what they add to each destination */
+static void lfo_where(void)                    /* where the step is, in sixteenths since PLAY: RATE does not change them */
 {
-    int l;
-    if (sq.running) {                          /* where the step is, in sixteenths since PLAY: RATE does not change them */
         float x = (float)(sq.tick0 % 6u) / 6.0f + (sq.sw > 0.0f || sq.sn > 0.0f
                       ? fm_clampf(sq.step_time / sq.t16 + sq.sw / 6.0f, 0.0f, ((float)sq.len + sq.sn) / 6.0f)
                       : (float)sq.len / 6.0f * fm_clampf(sq.step_time / sq.period, 0.0f, 1.0f));
         lfo_n = sq.tick0 / 6u + (uint32_t)x;
         lfo_at = x - (float)(uint32_t)x;
-    } else if ((lfo_at += (float)n / SR * (float)set.tempo * (1.0f / 15.0f)) >= 1.0f) {   /* stopped: on, at TEMPO */
-        lfo_at -= 1.0f;
-        lfo_n++;
-    }
+}
+static uint32_t lfo_sum(float *mod)            /* what they add to each destination, there; a bit each: one is on it */
+{
     uint32_t fxs = 0;
+    int l;
     for (l = 0; l < LFO_DESTS; l++)
         mod[l] = 0.0f;
     for (l = 0; l < 2; l++) {
@@ -2475,6 +2485,19 @@ static void lfo_apply(float *mod, uint32_t n)  /* render, each chunk: what they 
         mod[to] += v * 0.5f * d;               /* half the knob's way, up and down */
         fxs |= 1u << to;
     }
+    return fxs;
+}
+static void lfo_apply(float *mod, uint32_t n)  /* render, each chunk */
+{
+    uint32_t fxs;
+    int l;
+    if (sq.running)
+        lfo_where();
+    else if ((lfo_at += (float)n / SR * (float)set.tempo * (1.0f / 15.0f)) >= 1.0f) {   /* stopped: on, at TEMPO */
+        lfo_at -= 1.0f;
+        lfo_n++;
+    }
+    fxs = lfo_sum(mod);
     {                                          /* each one as a CC, 64 at rest: LFO 1 on 20, LFO 2 on 21, every 12 ms */
         static uint32_t since;
         static int8_t out[2] = {64, 64};
@@ -2554,8 +2577,17 @@ static void locks_out(int st)                  /* a step's locks as their knobs'
         out[i] = l == LOCK_NONE ? 0 : (uint8_t)(v + 1u);
     }
 }
-static void locks_note(int st)                 /* before a note starts: its own DECAY and ACCENT are read there and then */
+static const uint8_t LFO_TO[5] = {AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT_DECAY, AT_ACCENT};
+static void locks_note(int st)                 /* before a note starts: its own DECAY and ACCENT are read there and then, the LFOs' too */
 {
+    float by[LFO_DESTS];
+    int k;
+    if (sq.running) {
+        lfo_where();
+        lfo_sum(by);
+        for (k = 0; k < 5; k++)
+            lk_add[LFO_TO[k]] = by[k];
+    }
     locks_out(st);
     if (locks_set(st))
         at_now(&voice);
@@ -2563,12 +2595,11 @@ static void locks_note(int st)                 /* before a note starts: its own 
 static void locks_apply(uint32_t n)                  /* render, each chunk: the step's values, or the knobs', and the wheels */
 {
     static float bend;                         /* smoothed, as MOD: about 7 ms */
-    static const uint8_t TO[5] = {AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT_DECAY, AT_ACCENT};
     float d = whl_bend - bend, by[LFO_DESTS];
     int k;
     lfo_apply(by, n);
     for (k = 0; k < 5; k++)
-        lk_add[TO[k]] = by[k];
+        lk_add[LFO_TO[k]] = by[k];
     lk_mod += (whl_mod - lk_mod) * 0.1f;
     if (lk_mod < 0.001f && whl_mod == 0.0f)
         lk_mod = 0.0f;
@@ -2820,6 +2851,10 @@ static void app_render_events(void)
 #endif
         q_r++;
     }
+#if PLAT_SMK37
+    if (loop_e && loop_a >= seq_top())         /* (STEPS went under it: it is no more) */
+        loop_e = 0;
+#endif
     midi_in();
     fx_tempo(sq.running && sq.ext ? sq.t16 : 15.0f / (float)(set.tempo < 30u ? 30u : set.tempo));
 }
@@ -4171,10 +4206,10 @@ static void rec_octave(int d)
 static int rec_fit(int i)                      /* key 0..36 as it sounds, in semitones from C3 (the line's octave apart) */
 {
     int fit = smk_fit(i), of = set.root + sq_xpose;
-    if (!rec_keys() || !smk.rec_oct)
+    if (!rec_keys())
         return fit;
     fit += 12 * smk.rec_oct;
-    while (fit - of < -24)
+    while (fit - of < -24 || 48 + fit + 12 * set.octave < 0)
         fit += 12;
     while (fit - of > 35 || 48 + fit + 12 * set.octave > 127)
         fit -= 12;
@@ -4337,8 +4372,8 @@ static void smk_unlock_all(int k)
     smk.c6_used = 1;
     if (smk.c6_done >> k & 1u)
         return;
+    post(EV_LOCK, LOCK_ALL, (uint32_t)k | (smk.c6_done ? LOCK_KEEP : 0u));   /* (one UNDO for all of the hold) */
     smk.c6_done |= 1u << k;
-    post(EV_LOCK, LOCK_ALL, (uint32_t)k);
     app_say(lock_name(k), "LOCKS OFF");
 }
 static void smk_transpose(int i)
@@ -4366,6 +4401,8 @@ static void tur_set(int k, float x)            /* a fader */
     char t[8];
     if (v == tur[k])
         return;
+    if (k == TUR_NOTES && (v == TUR_ALL) != (tur[k] == TUR_ALL))
+        memset(tur_new, 0, sizeof tur_new);    /* (steps' or the loop's: not the same places) */
     tur[k] = (uint8_t)v;
     if (k == TUR_NOTES && v == TUR_ALL)
         tur_has = 0;                           /* (stopped, too: the loop is the line's at that moment) */
@@ -4823,6 +4860,7 @@ static void smk_pads(void)
     if (of != loaded_n) {                      /* another pattern came in under them: they are not its steps */
         of = loaded_n;
         smk.held = 0;
+        smk.len_pad = 0;
     }
     if (smk.len_pad && (!(down >> (smk.len_pad - 1) & 1u) || (hit >> (smk.len_pad - 1) & 1u)))
         smk_len_pad_up();
@@ -5649,7 +5687,7 @@ static void input(void)
             ui.redraw = 1;
         } else if (k == B_SEQ && !ui.oct_hold) { /* the sequence on screen: EUCLID, then the sequencer */
             smk.seq_hold = 1;                  /* (on release, unless a pad set STEPS meanwhile) */
-            smk.seq_used = 0;
+            smk.seq_used = smk.len_pad != 0;   /* (a pad in the same frame: smk_pads had it first) */
         } else if ((k == B_ENV || k == B_LFO) && smk.held && !ui.edit && !rec_on()) {
             const int st = note_head((int)smk_held_step());   /* a pad held + CHORD / NOTE REPEAT: its accent / slide, as in SEQ REC */
             const int on = !(k == B_ENV ? sq.grid.accent[st] : sq.grid.slide[st]);
@@ -7500,7 +7538,7 @@ static void draw_turing(void)
             oct[i] = tur_oct[i];
         }
     for (i = 0; i < ACID_MAX_STEPS; i++)       /* (those that lit up, on view or not) */
-        if (tur_new[i] && (uint16_t)((uint16_t)now - tur_new[i]) >= 500u)
+        if (tur_new[i] && (uint16_t)((uint16_t)now - tur_new[i] - 500u) < 60000u)
             tur_new[i] = 0;
     for (band = 0; band < 2; band++) {
         int32_t oy = -104 * band;
@@ -7523,7 +7561,7 @@ static void draw_turing(void)
                 for (k = 0; k < 13; k++)
                     for (j = -4; j < 5; j++) {
                         px_blend(x + k, y + j, C_LOGO, 255u);
-                        if (tur_new[i])
+                        if (tur_new[i] && age < 500u)   /* (one from after `now` is none yet) */
                             px_blend(x + k, y + j, C_WHITE, 255u - age * 255u / 500u);
                     }
             }
@@ -7554,7 +7592,7 @@ static void draw_turing(void)
                 uint32_t age = (uint16_t)((uint16_t)now - tur_new[st]);
                 for (j = -4; j < 5; j++) {
                     px_blend(x + k, y + j, c, 255u);
-                    if (tur_new[st])
+                    if (tur_new[st] && age < 500u)
                         px_blend(x + k, y + j, C_WHITE, 255u - age * 255u / 500u);
                 }
             }
@@ -9578,6 +9616,13 @@ int app_expect(const char *what, int *got)
         for (i = 0; i < seq_len(); i++)
             n += sq.grid.gate[i] && !sq.grid.tie[i] == (what[2] == 'o');
         *got = n;
+    }
+    else if (!strncmp(what, "tieat", 5))       /* the test's own: step N a tie of the one before */
+        *got = sq.grid.tie[atoi(what + 5) & 63];
+    else if (!strcmp(what, "attacks")) {       /* notes struck since the last time it was asked */
+        static uint32_t last;
+        *got = (int)(note_attacks - last);
+        last = note_attacks;
     }
     else if (!strcmp(what, "loopa"))           /* the loop's first step, -1 none; its last */
         *got = loop_on() ? loop_a : -1;

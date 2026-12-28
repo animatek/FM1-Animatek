@@ -1,0 +1,45 @@
+# ATEK303 en el SMK-37: un bucle que empieza o acaba dentro de una nota larga: se ataca en cada vuelta y no se arrastra
+#   app/build/host/atek303-smk37_host app/tests/smk37_loop_tie.txt app/build/host
+wait 1700
+press SEQ
+wait 40
+tapkey37 36
+wait 30
+release SEQ
+wait 100
+press REC
+wait 40
+press PLAY
+wait 30
+release PLAY
+release REC
+wait 460
+key37 12 down 100
+wait 560
+key37 12 up
+wait 60
+tap PLAY
+wait 100
+expect running 0
+expect nnotes 1
+expect tieat6 1
+expect tieat7 1
+press SEQ
+wait 40
+pad 6 down 90
+wait 40
+pad 7 down 90
+wait 40
+pad 6 up
+pad 7 up
+wait 40
+release SEQ
+wait 60
+expect loopa 6
+tap PLAY
+wait 30
+expect attacks 2
+wait 960
+expect attacks 4
+tap PLAY
+wait 60

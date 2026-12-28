@@ -28,7 +28,7 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
   el sitio del ciclista, con el ahora en el centro (a 1/16 se queda quieta y se mueve el punto) y el otro LFO detrás, en
   gris. Prueba `app/tests/smk37_lfo.txt`.
 - **Bucle de pasos** (solo SMK-37): SEQ mantenido + dos pads repite de uno al otro, en la página de 16 que se ve. Un pad solo lo quita y STEPS se
-  queda como estaba; la línea sigue contando por debajo y vuelve donde le toca. No se guarda y otro patrón lo quita. SEQ + un pad sigue
+  queda como estaba; la línea sigue contando por debajo y vuelve donde le toca. No se guarda; otro patrón, o STEPS por debajo de su inicio, lo quita. SEQ + un pad sigue
   siendo el último paso, ahora al soltarlo. Prueba `app/tests/smk37_loop.txt`.
 - **Step locks de efectos, LOW CUT y LFO** (solo SMK-37): pad + fader en su página. Mientras el pad está pulsado, el dial se pone
   violeta con el valor del paso, y un punto blanco marca dónde está el mando. DLY MIX y REV MIX con locks son un envío: el eco del paso sigue
