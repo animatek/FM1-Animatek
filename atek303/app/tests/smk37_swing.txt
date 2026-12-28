@@ -1,0 +1,90 @@
+# SWING (placa smk37): SEQ + K1, de 50 a 75 %; se guarda con el patrón, UNDO no lo cambia y no mueve el RATE ni el CUTOFF
+#   app/build/host/atek303-smk37_host app/tests/smk37_swing.txt app/build/host
+wait 1700
+expect swing 50
+expect rate 5
+shot smk37_swing50.png
+press SEQ
+wait 30
+spin K1 12
+wait 60
+expect swing 62
+release SEQ
+wait 60
+# (SEQ no abre su pantalla: era para el mando)
+expect view 0
+expect rate 5
+wait 1600
+shot smk37_swing62.png
+# los topes
+press SEQ
+wait 30
+spin K1 60
+wait 60
+expect swing 75
+spin K1 -90
+wait 60
+expect swing 50
+spin K1 16
+wait 60
+expect swing 66
+# RATE y SWING no se pisan
+tap LEFT
+wait 30
+expect rate 3
+expect swing 66
+tap RIGHT
+wait 30
+expect rate 5
+release SEQ
+wait 60
+# UNDO devuelve la línea, no el SWING
+tap ENV
+wait 150
+press SEQ
+wait 20
+spin K1 -6
+wait 40
+release SEQ
+wait 60
+press OCT-
+wait 60
+tap REC
+wait 60
+release OCT-
+wait 60
+expect swing 60
+# guardado en el pad 14; el 1, de fábrica, entra recto; el 14 vuelve con el suyo
+press FBANK
+wait 60
+pad 13 down 90
+wait 50
+pad 13 up
+wait 200
+release FBANK
+wait 100
+tap SAVE
+wait 300
+expect preset 13
+expect unsaved 0
+press KBANK
+wait 60
+pad 0 down 90
+wait 50
+pad 0 up
+wait 60
+release KBANK
+wait 300
+expect preset 0
+expect swing 50
+press KBANK
+wait 60
+pad 13 down 90
+wait 50
+pad 13 up
+wait 60
+release KBANK
+wait 300
+expect preset 13
+expect swing 60
+expect rate 5

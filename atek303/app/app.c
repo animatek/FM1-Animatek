@@ -615,6 +615,7 @@ static struct {
     uint8_t due_on;
     uint32_t now;                              /* samples since boot (render) */
     float step_time, period;                   /* seconds: into the step, and its length */
+    float sw, sn;                              /* SWING: how late this step and the next start, in ticks */
     float t16;                                 /* ... a sixteenth's: the tempo, whatever RATE a step has */
     uint32_t tick0;                            /* where the step began, in ticks (24 a quarter) since PLAY */
     uint8_t len;                               /* ... and its ticks: RATE's, or fewer to be back on its grid */
@@ -639,9 +640,22 @@ static volatile uint32_t midi_count;
 #define RATE_16 5
 static const char *const RATE_NAME[RATES] = {"1 BAR", "1/2", "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
 static const uint8_t RATE_TICKS[RATES] = {96, 48, 24, 12, 8, 6, 4, 3};
-static int rate_get(void) { int v = set.pattern.rate ^ RATE_16; return v < RATES ? v : RATE_16; }   /* (kept so that 0 is 1/16) */
+static int rate_get(void) { int v = (set.pattern.rate & 7u) ^ RATE_16; return v < RATES ? v : RATE_16; }   /* (kept so that 0 is 1/16) */
 static uint32_t rate_ticks(void) { return RATE_TICKS[rate_get()]; }
+/* SWING (SEQ + K1): of each two steps from PLAY, how much of their time the first has: 50 % straight .. 75, 66 a triplet's. The
+ * second one starts late and is that much shorter; steps of 1/8, 1/16 and 1/32 only. It is the pattern's, in RATE's byte.
+ * The grid (tick0, len) stays straight, and the MIDI clock out and the LFOs with it: only the notes move */
+#define SWING_N 25
+static int swing_get(void) { int v = set.pattern.rate >> 3; return v > SWING_N ? SWING_N : v; }   /* over 50 */
+static float swing_ticks(uint32_t t0)          /* how late the step on tick t0 starts */
+{
+    uint32_t k = rate_ticks();
+    if (k > 12u || k == 8u || k == 4u || t0 % k || !(t0 / k & 1u))
+        return 0.0f;
+    return (float)(k * (uint32_t)swing_get()) * (1.0f / 50.0f);
+}
 #else
+#define swing_ticks(t) 0.0f
 #define rate_ticks() 6u
 #endif
 static uint8_t step_ticks(uint32_t t0) { uint32_t k = rate_ticks(); return (uint8_t)(k - t0 % k); }
@@ -653,7 +667,8 @@ static uint8_t step_cut(uint32_t t0, uint32_t len, uint32_t at)   /* `at` ticks 
 static void step_len(uint8_t len)
 {
     sq.len = len;
-    sq.period = sq.t16 * ((float)len / 6.0f);
+    sq.sn = swing_ticks(sq.tick0 + len);
+    sq.period = sq.t16 * (((float)len + sq.sn - sq.sw) / 6.0f);
 }
 static void step_t16(float t, int keep)        /* the tempo is another: the step goes on from the same place in it */
 {
@@ -1697,6 +1712,7 @@ static void seq_play(int on)
         sq.ticks = 0;
         sq.out_ticks = 0;
         sq.tick0 = sq.clk_t0 = 0;
+        sq.sw = 0.0f;
         step_len(step_ticks(0));
         sq.clk_len = sq.len;
         if (opt.v[OP_CLOCK_OUT] && !sq.ext) {
@@ -1742,11 +1758,14 @@ static int seq_len(void)
 static void seq_next_step(uint32_t t0)         /* the next step, from tick t0 */
 {
     int len = seq_len();
+    float late = sq.sn;                        /* (SWING: as late as it does start) */
     sq.step = (uint8_t)((sq.step + 1) % len);
     sq.step_time -= sq.period;                 /* what the step ran over (up to a chunk) is the next one's: else the tempo drags */
+    if (!sq.ext && sq.step_time > (float)CHUNK / SR)   /* SWING turned down past it: the step after is on its time all the same */
+        late += 6.0f * sq.step_time / sq.t16;
     if (sq.ext || sq.step_time < 0.0f || sq.step_time > (float)CHUNK / SR)
         sq.step_time = 0.0f;
-    sq.out_ticks = 0;
+    sq.out_ticks = sq.out_ticks > sq.len ? (uint8_t)(sq.out_ticks - sq.len) : 0;   /* (a late step's first ticks went out already) */
     if (sq.step % 16 == 0 && pend_gen) {       /* a bar ended: the new pattern from here */
         int fresh = pend_gen == 2u;
         pend_gen = 0;
@@ -1764,6 +1783,7 @@ static void seq_next_step(uint32_t t0)         /* the next step, from tick t0 */
     live_step(sq.step);
 #endif
     sq.tick0 = t0;
+    sq.sw = sq.ext ? swing_ticks(t0) : late;
     step_len(step_ticks(t0));                  /* (a pattern that came in brings its own RATE) */
 }
 /* the gate, tie and slide of the step under way (Atek303Seq::process), into the voice */
@@ -1847,7 +1867,7 @@ static void seq_chunk(uint32_t n)              /* the internal clock, n samples 
     if (!sq.ext) {
         step_t16(15.0f / (float)(set.tempo < 30u ? 30u : set.tempo), 1);
         if (sq.step_time < sq.period)
-            step_len(step_cut(sq.tick0, sq.len, (uint32_t)(6.0f * sq.step_time / sq.t16)));
+            step_len(step_cut(sq.tick0, sq.len, (uint32_t)(6.0f * sq.step_time / sq.t16 + sq.sw)));
         if (sq.step_time >= sq.period)
             seq_next_step(sq.tick0 + sq.len);
     } else if (sq.due_on && (int32_t)(sq.now - sq.due) >= 0) {   /* CLK OFFSET: the step held or guessed, now */
@@ -1860,7 +1880,7 @@ static void seq_chunk(uint32_t n)              /* the internal clock, n samples 
 #endif
     seq_apply();
     if (!sq.ext && opt.v[OP_CLOCK_OUT])         /* MIDI clock out, 24 a quarter: a tick each sixth of a sixteenth */
-        while (sq.out_ticks < sq.len && sq.step_time >= (float)sq.out_ticks * sq.t16 * (1.0f / 6.0f)) {
+        while ((float)sq.out_ticks < (float)sq.len + sq.sn && sq.step_time >= ((float)sq.out_ticks - sq.sw) * sq.t16 * (1.0f / 6.0f)) {
             midi_rt_out(0xF8u);
 #ifdef PLAT_HOST
             clk_out++;
@@ -1905,18 +1925,20 @@ static void seq_clock(uint32_t st)             /* render: MIDI realtime messages
         if (!sq.running)
             return;
         {
-            int32_t ofs = (int32_t)opt.v[OP_CLK_OFS] - CLK_OFS_MAX;            /* ms */
+            float ofs = (float)((int32_t)opt.v[OP_CLK_OFS] - CLK_OFS_MAX) * (SR / 1000.0f), at, tick;   /* samples */
             if (++sq.m_ticks >= 6u) {          /* a sixteenth went by: the tempo, whatever RATE is */
                 uint32_t span = sq.now - sq.ext_last;
                 sq.m_ticks = 0;
                 if (span > 0u) {
-                    step_t16(fm_clampf((float)span / SR, 0.002f, 4.0f), sq.len > 6u);
+                    step_t16(fm_clampf((float)span / SR, 0.002f, 4.0f), sq.len > 6u || sq.sw > 0.0f || sq.sn > 0.0f);   /* (a sixteenth goes by
+                                                * inside those: a note let go does not open again) */
                     if (sq.m_n)                /* (the first span runs from the start) */
                         sq.ext_p = sq.ext_p > 0.0f ? sq.ext_p + 0.25f * ((float)span - sq.ext_p) : (float)span;
                 }
                 sq.ext_last = sq.now;
                 sq.m_n = 1;
             }
+            tick = (sq.ext_p > 0.0f ? sq.ext_p : sq.t16 * SR) * (1.0f / 6.0f);
             sq.ticks++;
             if (sq.fired <= sq.clk_steps && sq.ticks < sq.clk_len) {   /* RATE turned shorter: this step ends sooner */
                 uint8_t cut = step_cut(sq.clk_t0, sq.clk_len, sq.ticks);
@@ -1928,29 +1950,28 @@ static void seq_clock(uint32_t st)             /* render: MIDI realtime messages
             }
             /* CLK OFFSET: + holds each step that many ms; - plays the next one that much before the clock asks for it, by
              * the tempo (smoothed: the clock comes at a render block's grain) from its last sixteenth. A step the clock
-             * asks for and not yet played plays now (the first after a start, or a tempo change faster than the guess) */
+             * asks for and not yet played plays now (the first after a start, or a tempo change faster than the guess).
+             * SWING is more of the same: a late step's own delay, with the offset */
             if (sq.ticks >= sq.clk_len) {
                 sq.ticks = 0;
                 sq.clk_t0 += sq.clk_len;
                 sq.clk_steps++;
-                if (ofs >= 0) {
-                    if (sq.due_on)
+                at = ofs + swing_ticks(sq.clk_t0) * tick;
+                if (at >= 1.0f) {
+                    if (sq.due_on && sq.fired + 1u < sq.clk_steps)
                         seq_fire();
-                    sq.due = sq.now + (uint32_t)((float)ofs * (SR / 1000.0f));
-                    sq.due_on = 1;
-                    if (!ofs) {
-                        sq.due_on = 0;
-                        seq_fire();
-                    }
+                    sq.due_on = sq.fired < sq.clk_steps;
+                    sq.due = sq.now + (uint32_t)at;
                 } else {
-                    if (sq.fired < sq.clk_steps)
+                    while (sq.fired < sq.clk_steps)
                         seq_fire();
                     sq.due_on = 0;
                 }
                 sq.clk_len = sq.fired == sq.clk_steps ? sq.len : step_ticks(sq.clk_t0);
             }
-            if (ofs < 0 && !sq.due_on && sq.fired <= sq.clk_steps && sq.ext_p > 0.0f && sq.clk_len - sq.ticks <= 6) {
-                float ahead = sq.ext_p * ((float)(sq.clk_len - sq.ticks) / 6.0f) + (float)ofs * (SR / 1000.0f);
+            at = ofs + swing_ticks(sq.clk_t0 + sq.clk_len) * tick;
+            if (at < 0.0f && !sq.due_on && sq.fired <= sq.clk_steps && sq.ext_p > 0.0f && sq.clk_len - sq.ticks <= 6) {
+                float ahead = sq.ext_p * ((float)(sq.clk_len - sq.ticks) / 6.0f) + at;
                 sq.due = sq.now + (uint32_t)(ahead > 0.0f ? ahead : 0.0f);
                 sq.due_on = 1;
             }
@@ -2142,7 +2163,9 @@ static void lfo_apply(float *mod, uint32_t n)  /* render, each chunk: what they 
 {
     int l;
     if (sq.running) {                          /* where the step is, in sixteenths since PLAY: RATE does not change them */
-        float x = (float)(sq.tick0 % 6u) / 6.0f + (float)sq.len / 6.0f * fm_clampf(sq.step_time / sq.period, 0.0f, 1.0f);
+        float x = (float)(sq.tick0 % 6u) / 6.0f + (sq.sw > 0.0f || sq.sn > 0.0f
+                      ? fm_clampf(sq.step_time / sq.t16 + sq.sw / 6.0f, 0.0f, ((float)sq.len + sq.sn) / 6.0f)
+                      : (float)sq.len / 6.0f * fm_clampf(sq.step_time / sq.period, 0.0f, 1.0f));
         lfo_n = sq.tick0 / 6u + (uint32_t)x;
         lfo_at = x - (float)(uint32_t)x;
     } else if ((lfo_at += (float)n / SR * (float)set.tempo * (1.0f / 15.0f)) >= 1.0f) {   /* stopped: on, at TEMPO */
@@ -3889,10 +3912,25 @@ static void rate_put(int v)                    /* RATE_NAME's */
 {
     v = v < 0 ? 0 : v >= RATES ? RATES - 1 : v;
     if (v != rate_get()) {
-        set.pattern.rate = (uint8_t)(v ^ RATE_16);
+        set.pattern.rate = (uint8_t)((set.pattern.rate & ~7u) | (uint32_t)(v ^ RATE_16));
         set_dirty = 1;
     }
     app_say("RATE", RATE_NAME[v]);
+}
+static void swing_text(char *t)                /* "62%" */
+{
+    int_text(50 + swing_get(), t);
+    text_cat(t, "%");
+}
+static void swing_turn(int32_t e)              /* SEQ + K1, 1 % a detent */
+{
+    char t[8];
+    int v = swing_get() + (int)e;
+    set.pattern.rate = (uint8_t)((set.pattern.rate & 7u) | (uint32_t)(v < 0 ? 0 : v > SWING_N ? SWING_N : v) << 3);
+    set_dirty = 1;
+    swing_text(t);
+    app_say("SWING", t);
+    ui.redraw = 1;
 }
 static void rate_double(int d)                 /* SEQ + >: twice as fast; <: half (from a triplet, the straight one next to it) */
 {
@@ -4293,6 +4331,11 @@ static void smk_knob(int i, int32_t e)
 {
     if (ui.list && i == 5) {                   /* the preset list: K6 walks it, as it does OPTIONS */
         preset_step(e);
+        return;
+    }
+    if (smk.seq_hold && i == 0 && !ui.opts && !ui.save) {
+        smk.seq_used = 1;
+        swing_turn(e);
         return;
     }
     if (ui.oct_hold && i >= 5)
@@ -6239,6 +6282,13 @@ static void draw_ride_at(int32_t at_y, float bike_x, int with_oct)
     }
     cv_rect(228 - text_w(&FONT_T, t), (int32_t)GY, text_w(&FONT_T, t) + 12, ANIM_H - (int32_t)GY, ROAD);
     cv_text(234 - text_w(&FONT_T, t), (int32_t)GY - 1, &FONT_T, t, C_HI);
+#if PLAT_SMK37
+    t[0] = 0;                                  /* and SWING, on the other side */
+    text_cat(t, "SWING ");
+    swing_text(t + 6);
+    cv_rect(0, (int32_t)GY, text_w(&FONT_T, t) + 12, ANIM_H - (int32_t)GY, ROAD);
+    cv_text(6, (int32_t)GY - 1, &FONT_T, t, swing_get() ? AK_AMBER : C_HI);
+#endif
     cv_blit(0, (uint32_t)at_y);
 }
 #if PLAT_SMK37
@@ -8101,6 +8151,8 @@ int app_expect(const char *what, int *got)
 #if PLAT_SMK37
     else if (!strcmp(what, "live"))
         *got = smk.live;
+    else if (!strcmp(what, "swing"))
+        *got = 50 + swing_get();
     else if (!strcmp(what, "rate"))            /* RATE_NAME's index */
         *got = rate_get();
     else if (!strcmp(what, "clkout"))

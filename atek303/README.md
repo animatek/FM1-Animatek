@@ -39,6 +39,10 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
   F4 era SLIDES en SEQUENCER, que sigue en K8). El tempo no cambia: el delay, los LFO y el reloj MIDI siguen igual, y sigue también al
   reloj MIDI externo. Los pasos van siempre clavados a su rejilla desde PLAY, así que al volver a 1/16 cae a tempo. Se guarda con
   el patrón, en un byte que estaba libre: los de antes entran a 1/16. Pruebas `app/tests/smk37_rate*.txt`.
+- **SWING** (solo SMK-37): **SEQ mantenido + K1**, de 50 % (recto) a 75 %; 66 % es el de tresillo. De cada dos pasos, el segundo
+  llega más tarde. Vale para pasos de 1/8, 1/16 y 1/32; en los tresillos y en los de 1/4 o más no hace nada. Se ve en la
+  carretera de la pantalla de inicio (en ámbar si no está recto) y se guarda con el patrón, como RATE. La rejilla no se mueve:
+  el CLOCK OUT y los LFO siguen rectos, y también funciona con reloj externo. Pruebas `smk37_swing.txt` y `smk37_swing_clock.txt`.
 - **LIVE REC** (solo SMK-37): **SEQ REC + SEQ PLAY** a la vez. Suena la línea y lo que tocas queda en ella, siempre cuantizado al
   paso más cercano y con la duración que mantengas la tecla, en pasos enteros. Sonando, no la para. Lo que cae sobre otra nota la
   sustituye; los mandos no se graban. Las teclas no transportan mientras dura. CHORD y NOTE REPEAT ponen el acento y el slide de la
