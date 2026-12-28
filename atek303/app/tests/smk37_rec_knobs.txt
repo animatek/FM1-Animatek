@@ -57,12 +57,12 @@ press OCT+
 wait 60
 release OCT+
 wait 60
-expect semi4 32
+expect semi4 31
 press OCT-
 wait 60
 release OCT-
 wait 60
-expect semi4 20
+expect semi4 19
 spin K7 -1
 spin K8 -1
 wait 60
@@ -100,13 +100,13 @@ expect semi0 0
 expect semi1 5
 expect semi2 10
 expect semi3 15
-expect semi4 20
-expect semi5 1
-expect semi6 6
-expect semi7 11
-expect semi8 16
-expect semi9 21
-expect semi10 2
+expect semi4 19
+expect semi5 0
+expect semi6 5
+expect semi7 10
+expect semi8 15
+expect semi9 22
+expect semi10 3
 expect semi11 7
 expect semi12 12
 expect semi13 17

@@ -14,13 +14,16 @@
 #include <stdint.h>
 
 #define ACID_MAX_STEPS 64                /* as the ATEK303 SEQ in VCV Rack: 4 pages of 16 */
-#define ACID_SCALES_LEN 8
+#define ACID_SCALES_LEN 54               /* a preset keeps the index: new ones go at the end */
+#define ACID_CROM 7                      /* the chromatic one */
+#define ACID_USER 46                     /* from here on, the owner's tunings (app.c): chromatic to the pattern */
 
 typedef struct {
     const char *name;                 /* the long name */
     const char *short_name;           /* for the screen */
     int n;
     int8_t s[12];
+    int8_t c[12];                     /* each degree away from its semitone, in cents */
 } acid_scale_t;
 extern const acid_scale_t ACID_SCALES[ACID_SCALES_LEN];
 extern const char *const ACID_NOTE_NAMES[12];

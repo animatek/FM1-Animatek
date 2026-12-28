@@ -13,7 +13,10 @@ wait 100
 tap REC
 wait 50
 expect semi0 24
+press OCT-
+wait 30
 tap EDIT
+release OCT-
 wait 50
 tapkey37 36
 wait 100

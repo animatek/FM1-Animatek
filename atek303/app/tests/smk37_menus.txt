@@ -40,7 +40,7 @@ wait 150
 expect voicecut 8
 
 # la lista de presets: la rueda mueve el cursor y carga al pararse; el valor de DENSITY no cambia con K6
-tap SEL
+tap SAVE
 wait 50
 expect list 1
 expect listcur 0
@@ -63,7 +63,10 @@ wait 100
 expect list 0
 
 # SAVE: la ranura, y NO / YES
+press OCT-
+wait 30
 tap SAVE
+release OCT-
 wait 50
 expect save 1
 expect saveslot 0

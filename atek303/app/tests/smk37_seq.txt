@@ -203,7 +203,10 @@ wait 100
 fader 0 56
 wait 1200
 expect hits 7
+press OCT-
+wait 30
 tap SAVE
+release OCT-
 wait 50
 spin K8 12
 wait 50
@@ -214,15 +217,15 @@ wait 100
 fader 0 93
 wait 300
 expect hits 12
-tap SEL
+tap SAVE
 wait 50
 expect listcur 20
-tap SEL
+tap SAVE
 wait 300
 expect hits 7
 expect even 1
 expect view 1
-tap SEL
+tap SAVE
 wait 50
 expect list 1
 # SEQ cierra la lista y deja la pantalla que había
@@ -238,7 +241,7 @@ wait 50
 pad 3 up
 wait 50
 expect gate3 1
-expect semi3 14
+expect semi3 15
 # < > pasan de una pantalla de SEQ a la otra, sin salir
 tap RIGHT
 wait 100
@@ -272,17 +275,22 @@ wait 60
 release OCT-
 wait 60
 expect locked 0
-# sonando, CHORD es al momento: no espera al compás
+# sonando, CHORD espera al final del patrón (smk37_next.txt)
 tap PLAY
 wait 700
 tap ENV
 wait 60
+expect pendgen 3
+wait 1900
 expect changed 1
 expect pendgen 0
 tap PLAY
 wait 100
 # EDIT desde el secuenciador, y vuelta a él
+press OCT-
+wait 30
 tap EDIT
+release OCT-
 wait 100
 expect edit 1
 tap EDIT

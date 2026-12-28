@@ -1,0 +1,83 @@
+# las teclas, en la escala que hay (placa smk37): la nota más cercana; con CHROMATIC, todas
+#   app/build/host/atek303-smk37_host app/tests/smk37_fit.txt app/build/host
+wait 1700
+expect scale 0
+# ACID: C D# F G A#. D da D#, E da D# (a igual distancia, la de abajo), B da A#
+key37 14 down 100
+wait 60
+expect note 51
+key37 14 up
+wait 60
+expect note -1
+key37 16 down 100
+wait 60
+expect note 51
+# D# también: la misma nota; al soltar una, la otra la sostiene
+key37 15 down 100
+wait 60
+expect note 51
+key37 16 up
+wait 60
+expect note 51
+key37 15 up
+wait 60
+expect note -1
+key37 23 down 100
+wait 60
+expect note 58
+key37 23 up
+wait 60
+# la primera tecla y la última
+key37 1 down 100
+wait 60
+expect note 36
+key37 1 up
+wait 60
+key37 35 down 100
+wait 60
+expect note 70
+key37 35 up
+wait 60
+# en CHROMATIC, cada una la suya
+tap SEL
+wait 60
+tap LEFT
+wait 60
+expect scale 7
+key37 14 down 100
+wait 60
+expect note 50
+key37 14 up
+wait 60
+# la octava de la pantalla enseña lo que suena
+tap RIGHT
+wait 60
+expect scale 0
+key37 14 down 100
+key37 18 down 100
+wait 60
+shot smk37_fit.png
+key37 14 up
+key37 18 up
+wait 60
+expect note -1
+# LIVE REC: lo tocado queda en la escala
+press SEQ
+wait 30
+tapkey37 36
+wait 30
+release SEQ
+wait 100
+press REC
+wait 40
+press PLAY
+wait 30
+release PLAY
+release REC
+wait 300
+tapkey37 14
+wait 300
+tap PLAY
+wait 100
+expect scale 0
+expect running 0

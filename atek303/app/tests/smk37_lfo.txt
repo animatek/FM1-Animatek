@@ -67,7 +67,10 @@ tap FX
 wait 30
 expect page 4
 # guardado con el preset, y tras apagar y encender
+press OCT-
+wait 30
 tap SAVE
+release OCT-
 wait 200
 tap SAVE
 wait 500
@@ -105,7 +108,7 @@ expect lfo1depth 15
 expect lfo2dest 7
 # en marcha van con los pasos: el 1, un seno de media nota (8 pasos), arriba a los 2 pasos y abajo a los 6
 tap PLAY
-wait 280
+wait 275
 expect lfo1now 73
 expect step 2
 wait 480

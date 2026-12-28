@@ -185,11 +185,11 @@ wait 50
 expect hits 2
 tapkey37 4
 wait 50
-expect semi9 4
+expect semi9 3
 expect cursor37 2
 tapkey37 6
 wait 50
-expect semi2 6
+expect semi2 5
 expect hits 2
 press SEQ
 wait 50
@@ -204,7 +204,7 @@ expect even 1
 expect hitsgt0 1
 tapkey37 9
 wait 50
-expect semi0 9
+expect semi0 10
 # SEQ pasa al secuenciador y suelta la grabación; allí SEQ REC es el de los pasos seguidos
 tap SEQ
 wait 100

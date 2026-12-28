@@ -42,7 +42,10 @@ wait 100
 expect view 2
 expect chain 2
 # desde el editor, al editor
+press OCT-
+wait 30
 tap EDIT
+release OCT-
 wait 50
 expect edit 1
 press KBANK

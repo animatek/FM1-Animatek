@@ -165,7 +165,10 @@ wait 60
 expect volume 100
 tap REC
 wait 80
+press OCT-
+wait 30
 tap EDIT
+release OCT-
 wait 80
 expect edit 1
 expect rec 0

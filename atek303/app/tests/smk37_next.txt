@@ -1,0 +1,59 @@
+# CHORD (secuencia nueva), CHORD mantenido y NOTE REPEAT (mutaciones), sonando: esperan al final del patrón (placa smk37)
+#   app/build/host/atek303-smk37_host app/tests/smk37_next.txt app/build/host
+wait 1700
+tap SEQ
+wait 60
+tap SEQ
+wait 60
+expect view 2
+# parado: al momento
+tap ENV
+wait 60
+expect pendgen 0
+tap PLAY
+wait 400
+tap ENV
+wait 60
+expect pendgen 3
+shot smk37_next.png
+# a 125 BPM quedan casi doce pasos: sigue esperando
+wait 1300
+expect pendgen 3
+expect step 15
+wait 200
+expect pendgen 0
+expect step 1
+# mantenido, una mutación: también espera
+wait 200
+press ENV
+wait 600
+release ENV
+wait 60
+expect pendgen 5
+wait 1200
+expect pendgen 0
+# NOTE REPEAT igual; y una secuencia nueva pedida después manda
+wait 100
+tap LFO
+wait 60
+expect pendgen 5
+tap ENV
+wait 60
+expect pendgen 3
+# OCT- + REC: se anula, y la línea se queda
+press OCT-
+wait 30
+tap REC
+wait 30
+release OCT-
+wait 60
+expect pendgen 0
+expect running 1
+# pararla: lo que esperaba, ya
+tap ENV
+wait 60
+expect pendgen 3
+tap PLAY
+wait 60
+expect running 0
+expect pendgen 0

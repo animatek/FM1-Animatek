@@ -110,7 +110,7 @@ wait 200
 expect opts 0
 # las opciones no son del preset: nada sin guardar, y cargar otro no las cambia
 expect unsaved 0
-tap SEL
+tap SAVE
 wait 50
 spin K6 1
 wait 1000

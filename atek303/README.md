@@ -43,6 +43,29 @@ Lo nuevo del SMK-37 que le vale al FM-1. **Falta probarla en el FM-1 real.**
   devuelve al subir) y ACCENTS y SLIDES ponen los suyos; lo puesto a mano con un pad se queda. **Pad mantenido + K1–K8 y OCT** valen
   también con SEQ REC activo y en el editor. En un paso ligado, acento, slide y octava son de la nota entera. Con más de 16
   pasos sonando, la página no cambia mientras hay un pad mantenido. Prueba `smk37_rec_knobs.txt`.
+- **Botones con otro reparto** (solo SMK-37): **PATCH** alterna VCF y VOICE; **PARA**, SEQ y PATTERN (el editor de pasos, con
+  OCT− + PARA); **BT** abre la lista de presets y, dentro, carga el que esté marcado (guardar preset, con OCT− + BT, o FADER BANK +
+  pad); **SCALE** abre las escalas.
+- **SCALE: 46 escalas** (solo SMK-37; el FM-1 sigue con sus ocho), CHROMATIC la primera y detrás siete grupos: ACID, MODES, MINOR, MAJOR, EAST, TENSE y MICRO.
+  `<` `>`, K6, F1 o la rueda MOD (en los dos, arriba es el principio) recorren la lista y F2 cambia la ROOT; SCALE otra vez vuelve. Debajo, una octava como la del
+  sistema original: en azul la escala, un punto en la tónica, en blanco lo que toca la secuencia y en lila lo que se toca, con el
+  nombre de la nota o del acorde. La voz es de una nota: el acorde se ve y sale por MIDI, pero suena la última tecla.
+  Las diez de MICRO afinan cada grado en cents (salen escritos en su tecla), también al tocar; por MIDI va el semitono más
+  cercano. Un patrón cromático (los clásicos) pasa a las notas más próximas de la escala y vuelve intacto con CHROMATIC. Un patrón
+  guardado con una escala nueva no lo leen los firmwares anteriores. Pruebas `smk37_scales.txt` y `smk37_scales_classic.txt`.
+- **Las teclas, en la escala** (solo SMK-37): una tecla fuera de la escala elegida da la nota más cercana de ella (a igual distancia, la de
+  abajo), al tocar, por MIDI, en LIVE REC, SEQ REC, el editor y pad + tecla. La octava de SCALE enseña lo que suena. Con CHROMATIC y
+  USER suenan todas. No cambia el MIDI que entra de fuera ni la transposición con el secuenciador en marcha. Prueba `smk37_fit.txt`.
+- **USER 1 a 8: las afinaciones del dueño** (solo SMK-37), al final de la lista de SCALE. Se cargan desde el editor web, pestaña TUNINGS:
+  se suelta un `.scl` de Scala (con su `.kbm` si lo tiene) o un `.tun`, se elige nombre, octava y hueco, y queda en el teclado (sectores
+  0xB2000 y 0xB3000, con copia). Cada tecla tiene su altura; por MIDI sale la tecla. Vacía o borrada, suena CHROMATIC. Un patrón guarda
+  el número del hueco, no la afinación. El firmware no trae ninguna de otros. El cálculo es del editor y el firmware solo guarda las 128
+  alturas (SysEx 30 a 34, `app/app.c`). Pruebas: `node tests/tunings.mjs` (el lector) y `app/tests/smk37_tune.txt` (el firmware; la
+  escribe la primera con `--script`). Para usarlo sin publicar: `python3 -m http.server` en esta carpeta y
+  `http://localhost:8000/editor/` en Chrome.
+- **CHORD espera al final del patrón** (solo SMK-37): sonando, la secuencia nueva (CHORD) y las mutaciones (CHORD mantenido, NOTE
+  REPEAT, OCT− + ARP) entran en el paso 1, con NEXT en ámbar arriba mientras esperan. Parado son al momento, y en una cadena
+  también. OCT− + REC las anula. Prueba `smk37_next.txt`.
 - **SWING** (solo SMK-37): **SEQ mantenido + K1**, de 50 % (recto) a 75 %; 66 % es el de tresillo. De cada dos pasos, el segundo
   llega más tarde. Vale para pasos de 1/8, 1/16 y 1/32; en los tresillos y en los de 1/4 o más no hace nada. Se ve en la
   carretera de la pantalla de inicio (en ámbar si no está recto) y se guarda con el patrón, como RATE. La rejilla no se mueve:

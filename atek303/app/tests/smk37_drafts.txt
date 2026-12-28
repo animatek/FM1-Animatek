@@ -186,7 +186,7 @@ release KBANK
 wait 100
 expect hits 3
 expect unsaved 0
-# SCALE, y SCALE otra vez: como estaba guardado; el borrador se va
+# BT, y BT otra vez: como estaba guardado; el borrador se va
 press KBANK
 wait 50
 pad 3 down 90
@@ -197,9 +197,9 @@ release KBANK
 wait 100
 expect hits 1
 expect unsaved 1
-tap SEL
+tap SAVE
 wait 50
-tap SEL
+tap SAVE
 wait 200
 expect preset 3
 expect unsaved 0
@@ -370,7 +370,10 @@ wait 50
 release KBANK
 wait 100
 expect draftat4 1
+press OCT-
+wait 30
 tap SAVE
+release OCT-
 wait 100
 wheel mod 60
 wait 50

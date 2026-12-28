@@ -117,7 +117,7 @@ static int classic_make(int i, preset_t *p)    /* the i-th as a preset; 0: there
     for (k = 0; k < 7; k++)
         set.param[k] = (float)c->v[k] * 0.01f;
     set.seqk[SQ_GATE] = 0.75f;
-    set.scale = ACID_SCALES_LEN - 1;           /* chromatic: the notes as they are */
+    set.scale = ACID_CROM;                     /* chromatic: the notes as they are */
     set.root = c->root;
     set.tempo = c->tempo;
     set.steps = (uint8_t)classic_steps(c->steps, c->root, &g);

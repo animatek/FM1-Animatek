@@ -1,0 +1,40 @@
+# un clásico (cromático) por varias escalas y vuelta: las mismas notas
+wait 1700
+press KBANK
+wait 50
+tap OCT+
+wait 50
+pad 2 down 90
+wait 50
+pad 2 up
+release KBANK
+wait 300
+expect preset 66
+expect scale 7
+expect semi0 0
+expect semi6 4
+expect semi8 4
+expect semi15 4
+tap SEL
+wait 60
+tap RIGHT
+wait 200
+expect scale 0
+expect semi6 3
+tap RIGHT
+wait 100
+expect scale 5
+tap RIGHT
+wait 100
+expect scale 34
+expect semi6 3
+spin K6 42
+wait 100
+expect scale 45
+spin K6 -60
+wait 100
+expect scale 7
+expect semi6 4
+expect semi8 4
+expect semi15 4
+wait 100

@@ -60,6 +60,7 @@ typedef struct {
     int gate, slide, note_held, held_note;
 
     /* Open303 state */
+    float detune;                              /* semitones on the next note (a scale's cents) */
     float tuning, cutoff, env_mod, accent, normal_decay, accent_decay;
     float cut_lo;                     /* CUTOFF's bottom, Hz (AT_OPT_CUT_MIN): its top stays 2394 Hz */
     float env_scaler, env_offset, accent_gain, osc_freq, pitch_wheel, amp_scaler;

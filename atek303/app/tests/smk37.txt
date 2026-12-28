@@ -85,7 +85,10 @@ wait 50
 expect cutoff 21
 
 # el editor: un pad lleva el cursor a su paso; < > de 16 en 16
+press OCT-
+wait 30
 tap EDIT
+release OCT-
 expect edit 1
 pad 7 down
 pad 7 up
@@ -96,8 +99,8 @@ expect cursor 7
 tap EDIT
 expect edit 0
 
-# SCALE (SEL): la lista de presets
-tap SEL
+# BT: la lista de presets
+tap SAVE
 expect list 1
 wait 300
 shot smk37_list.png

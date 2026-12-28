@@ -224,7 +224,7 @@ wait 50
 expect cursor37 0
 tapkey37 9
 wait 50
-expect semi0 9
+expect semi0 10
 fader 1 0
 wait 100
 expect stepsn 49
@@ -331,7 +331,7 @@ expect gate0 1
 expect hits 4
 tapkey37 11
 wait 50
-expect semi4 11
+expect semi4 10
 expect cursor37 8
 tap REC
 wait 50

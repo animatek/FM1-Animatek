@@ -85,7 +85,10 @@ wait 20
 release SEQ
 wait 20
 expect rate 0
+press OCT-
+wait 30
 tap EDIT
+release OCT-
 wait 60
 expect edit 1
 fader 3 127

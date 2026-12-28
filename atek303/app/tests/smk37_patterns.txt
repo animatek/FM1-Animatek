@@ -325,15 +325,18 @@ pad 4 up
 wait 100
 expect preset 52
 expect tempo 30
-tap SEL
+tap SAVE
 wait 100
 expect list 1
-tap SEL
+tap SAVE
 wait 100
 expect preset 52
 expect tempo 125
 # en BT, el nombre también se escribe
+press OCT-
+wait 30
 tap SAVE
+release OCT-
 wait 100
 expect save 1
 expect saveslot 52

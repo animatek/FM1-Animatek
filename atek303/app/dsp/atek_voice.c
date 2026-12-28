@@ -441,7 +441,7 @@ static void trigger_note(at_voice_t *v, int note, int has_accent)
         bq_reset(&v->declick);
     }
     set_accent_and_decay(v, has_accent);
-    v->osc_freq = pitch_to_freq((float)note, v->tuning);
+    v->osc_freq = pitch_to_freq((float)note + v->detune, v->tuning);
     v->slew_y = fm_logf(v->osc_freq);
     v->main_y = v->main_init;                      /* mainEnv.trigger() */
     v->amp_time = 0.0f;                            /* ampEnv.noteOn(true): from the current level */
@@ -450,7 +450,7 @@ static void trigger_note(at_voice_t *v, int note, int has_accent)
 }
 static void slide_to_note(at_voice_t *v, int note, int has_accent)
 {
-    v->osc_freq = pitch_to_freq((float)note, v->tuning);
+    v->osc_freq = pitch_to_freq((float)note + v->detune, v->tuning);
     set_accent_and_decay(v, has_accent);
     v->idle = 0;
 }

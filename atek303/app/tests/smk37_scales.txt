@@ -1,0 +1,102 @@
+# SCALE (placa smk37): la lista de escalas, la octava con lo que se toca y el acorde; BT presets, PARA SEQ/PATTERN, PATCH VCF/VOICE
+#   app/build/host/atek303-smk37_host app/tests/smk37_scales.txt app/build/host
+wait 1700
+tap SEL
+wait 60
+expect view 5
+shot smk37_scales.png
+# un acorde: Fa# mayor, como en la foto del sistema original
+key37 6 down 100
+key37 10 down 100
+key37 13 down 100
+wait 60
+shot smk37_scales_chord.png
+key37 6 up
+key37 10 up
+key37 13 up
+wait 60
+# una nota
+key37 12 down 100
+wait 60
+shot smk37_scales_note.png
+key37 12 up
+# > pasa a la siguiente, < vuelve
+tap RIGHT
+wait 60
+expect scale 5
+tap LEFT
+wait 60
+expect scale 0
+# la primera es CHROMATIC, y detrás ACID PENTATONIC; no se pasa del principio
+tap LEFT
+wait 60
+expect scale 7
+tap LEFT
+wait 60
+expect scale 7
+shot smk37_scales_first.png
+# F1 y la rueda MOD, igual que la lista: arriba el principio, abajo el final
+fader 0 64
+wait 100
+fader 0 0
+wait 200
+expect scale 53
+fader 0 127
+wait 200
+expect scale 7
+wheel mod 0
+wait 100
+wheel mod 60
+wait 100
+wheel mod 0
+wait 200
+expect scale 53
+wheel mod 127
+wait 200
+expect scale 7
+# 7 EQUAL
+spin K6 -80
+wait 60
+spin K6 45
+wait 200
+expect scale 45
+shot smk37_scales_micro.png
+key37 2 down 100
+wait 60
+expect cents -29
+key37 2 up
+wait 60
+key37 0 down 100
+wait 60
+expect cents 0
+key37 0 up
+# sale a donde estaba
+tap SEL
+wait 60
+expect view 0
+# PARA: SEQ, PATTERN, SEQ
+tap EDIT
+wait 40
+expect page 3
+tap EDIT
+wait 40
+expect page 2
+tap EDIT
+wait 40
+expect page 3
+expect edit 0
+# PATCH: VCF, VOICE, VCF
+tap HOME
+wait 40
+expect page 0
+tap HOME
+wait 40
+expect page 1
+tap HOME
+wait 40
+expect page 0
+# BT: la lista de presets
+tap SAVE
+wait 40
+expect list 1
+shot smk37_presets_bt.png

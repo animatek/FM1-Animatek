@@ -99,14 +99,14 @@ main { max-width: 1240px; margin: 0 auto; padding: 18px 16px 40px; }
 .key:focus-visible { outline: 2px solid var(--hi); outline-offset: 3px; }
 .key:disabled { opacity: .4; cursor: default; }
 .page { padding: 22px 0 24px; }
-#seq, #presets { padding-top: 16px; padding-bottom: 16px; }
+#seq, #presets, #tunings { padding-top: 16px; padding-bottom: 16px; }
 /* the three pages share one cell, so the module keeps the size of the tallest whichever tab is open; a hidden page
    keeps its place and is only not seen. SOUND keeps its rail at the module's foot. */
 .pages { display: grid; }
 .pages > .page { grid-area: 1 / 1; min-width: 0; }
 .pages > .page[hidden] { visibility: hidden; }
 /* SOUND sets the height: STEP EDIT and PRESETS add none to the cell, fill it, and scroll inside if they need more */
-.pages > #seq, .pages > #presets { height: 0; min-height: 100%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--rim) transparent; }
+.pages > #seq, .pages > #presets, .pages > #tunings { height: 0; min-height: 100%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--rim) transparent; }
 #sound { display: flex; flex-direction: column; }
 #sound > .rail { margin-top: auto; }
 #rowSeq { margin-bottom: 18px; }
@@ -222,6 +222,21 @@ button.name:not(:disabled):hover { color: var(--text); }
 .menu button.danger:hover { background: var(--red); }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 input.rename { font: inherit; font-weight: 800; color: var(--text); background: #000; border: 1px solid var(--acc); border-radius: 4px; padding: 0 6px; width: 100%; min-width: 0; text-transform: uppercase; }
+/* ---- TUNINGS (the SMK-37 only) ---- */
+.tun { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.tun .slots { display: block; }
+.tun .drop { border: 1px dashed var(--rim); border-radius: 8px; padding: 14px 16px; color: var(--gray); font-size: 15px; }
+.tun .drop.over { border-color: var(--hi); }
+.tun .drop h3 { margin: 0 0 4px; color: var(--text); font-size: 17px; }
+.tun .drop p { margin: 0 0 12px; }
+.tun a { color: var(--hi); }
+.tun .f { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px 10px; align-items: center; margin-bottom: 12px; }
+.tun .f .w { grid-column: span 3; }
+.tun input[type=text], .tun select { background: #000; color: var(--text); border: 1px solid var(--rim); border-radius: 4px; padding: 5px 8px; width: 100%; min-width: 0; font-weight: 700; }
+.tun input[type=text] { text-transform: uppercase; }
+.tkeys { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-bottom: 14px; }
+.tkeys div { background: rgba(0,0,0,.72); border-radius: 4px; padding: 5px 6px; font-size: 13px; color: var(--hi); font-variant-numeric: tabular-nums; }
+.tkeys b { display: block; color: var(--gray); font-size: 12px; }
 footer { max-width: 1240px; margin: 0 auto; padding: 0 16px 32px; color: var(--dim); font-size: 14px; }
 footer a { color: var(--gray); }
 [hidden]:not(.page) { display: none !important; }
@@ -245,6 +260,7 @@ footer a { color: var(--gray); }
   .over { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 8px; }
   .opage { grid-template-columns: repeat(16, minmax(0, 1fr)); }
   .slots { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; }
+  .tun { grid-template-columns: 1fr; } .tun .f { grid-template-columns: auto minmax(0, 1fr); } .tun .f .w { grid-column: auto; } .tkeys { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 </style>
 </head>
@@ -275,7 +291,7 @@ footer a { color: var(--gray); }
     <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
     <div class="inner">
       <div class="head">
-        <div class="logo">ATEK<b>303</b><small>ACID BASS LINE · FM-1</small></div>
+        <div class="logo">ATEK<b>303</b><small id="model">ACID BASS LINE · FM-1</small></div>
         <div class="lcd" aria-live="polite">
           <button id="prev" aria-label="Previous preset">◀</button>
           <div class="preset" id="lcdPreset"></div>
@@ -313,6 +329,20 @@ footer a { color: var(--gray); }
         </div>
         <div class="slots" id="slots"></div>
       </section>
+
+      <section id="tunings" class="page" hidden>
+        <div class="tun">
+          <div class="slots" id="tuneslots"></div>
+          <div class="drop" id="tunedrop">
+            <h3>Bring your own scales</h3>
+            <p>Drop a Scala file (<b>.scl</b>, with its <b>.kbm</b> if it has one) or a <b>.tun</b> file here. It stays in your keyboard: SCALE, at the end of the list, USER 1 to 8.
+              The <a href="https://www.huygens-fokker.org/scala/downloads.html" target="_blank" rel="noopener">Scala archive</a> has thousands.</p>
+            <button class="btn primary" id="tunepick">Choose a file…</button>
+            <input type="file" id="tunefile" accept=".scl,.kbm,.tun" multiple hidden>
+            <div id="tuneform" hidden></div>
+          </div>
+        </div>
+      </section>
       </div>
       </div>
     </div>
@@ -321,6 +351,7 @@ footer a { color: var(--gray); }
         <button class="tab" role="tab" data-tab="sound" aria-selected="true">SOUND</button>
         <button class="tab" role="tab" data-tab="seq" aria-selected="false">STEP EDIT</button>
         <button class="tab" role="tab" data-tab="presets" aria-selected="false">PRESETS</button>
+        <button class="tab" role="tab" data-tab="tunings" id="tabTunings" aria-selected="false" hidden>TUNINGS</button>
       </nav>
       <div class="colors" id="colors"><span>COLOUR</span></div>
     </div>
@@ -378,10 +409,10 @@ const link = {
       this.pump();
     };
     // Slot and parameter IDs distinguish a late reply from a reply to the current request.
-    const keyed = [2, 3, 4, 12, 14, 20, 21, 22, 23, 24, 25, 26].includes(r.cmd);
+    const keyed = [2, 3, 4, 12, 14, 20, 21, 22, 23, 24, 25, 26, 31, 32, 33, 34].includes(r.cmd);
     this.waiting = { done, matches: (cmd, b) => cmd === r.cmd
       && (!keyed || b[0] === r.args[0])
-      && (![21, 22].includes(cmd) || b[1] === r.args[1]) };
+      && (![21, 22, 31, 32].includes(cmd) || b[1] === r.args[1]) };
     const attempt = () => {
       attempts++;
       timer = setTimeout(() => attempts < r.tries ? attempt() : done(null), r.timeout);
@@ -577,7 +608,7 @@ const ui = {
   actions() {
     const locked = this.connecting || this.busy;
     $('#connect').disabled = $('#connect2').disabled = $('#port').disabled = locked;
-    document.querySelectorAll('#presets button, #sound select, #sound .led').forEach((el) => { el.disabled = locked || !this.ready; });
+    document.querySelectorAll('#presets button, #tunings button, #tunings select, #sound select, #sound .led').forEach((el) => { el.disabled = locked || !this.ready; });
     document.querySelectorAll('#device [role="slider"]').forEach((el) => el.setAttribute('aria-disabled', locked || !this.ready));
     $('#prev').disabled = $('#next').disabled = locked || !this.ready || !dev.presets.some((x) => x.used);
     seqUi.draw();
@@ -623,6 +654,7 @@ const ui = {
     $('#sound').hidden = name !== 'sound';
     $('#presets').hidden = name !== 'presets';
     $('#seq').hidden = name !== 'seq';
+    $('#tunings').hidden = name !== 'tunings';
   },
   build() {
     GROUPS.forEach((g) => { $('#' + g.row).innerHTML = ''; });
@@ -1166,13 +1198,15 @@ async function refresh() {
   if (!l) throw new Error('Could not read the preset list from the FM-1');
   dev.presets = l;
   ui.slots();
+  if (tune.here()) await tune.read();
   ui.screen();
   seqUi.read();
 }
 
 function download(name, obj) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' }));
+  const text = typeof obj === 'string';
+  a.href = URL.createObjectURL(new Blob([text ? obj : JSON.stringify(obj, null, 1)], { type: text ? 'text/plain' : 'application/json' }));
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -1287,6 +1321,222 @@ async function bankUp() {
   ui.log('The bank is on the FM-1');
 }
 
+// ---- TUNINGS: a file of the owner's into a pitch a key (app.c, TUNE_*). Cents are over MIDI note 0; the arithmetic is all
+// here and the keyboard only keeps the 128 pitches. tests/tunings.mjs runs what is between the two marks ----
+// <tunings>
+const A4 = 6900, TUNE_MAX = 13107;               // what 16 bits of a fifth of a cent hold
+const textLines = (t) => t.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/);
+function parseScl(text) {                        // Scala: a line of description, how many, the pitches (the last one repeats)
+  const l = textLines(text).filter((x) => !x.startsWith('!'));
+  const name = (l[0] || '').trim(), n = /^\s*(\d+)/.exec(l[1] || '')?.[1];
+  if (n === undefined) throw new Error('This .scl has no number of notes');
+  const cents = l.slice(2).filter((x) => x.trim()).slice(0, +n).map((x) => {
+    const w = x.trim().split(/\s+/)[0], q = /^(\d+)(?:\/(\d+))?$/.exec(w);
+    const c = q ? 1200 * Math.log2(+q[1] / +(q[2] || 1)) : /^-?\d*\.\d*$/.test(w) && /\d/.test(w) ? parseFloat(w) : NaN;
+    if (!Number.isFinite(c)) throw new Error(`This .scl has a pitch that is not one: ${w.slice(0, 20)}`);
+    return c;
+  });
+  if (!+n || cents.length !== +n) throw new Error(`This .scl says ${n} notes and has ${cents.length}`);
+  if (cents.length === 128 && Math.abs(cents[127] - 12800) < 1) throw new Error('This .scl is a whole keyboard, not a scale: use its .tun file');
+  if (!(cents.at(-1) > 0)) throw new Error('This .scl does not go up to its last note');
+  return { name, cents };
+}
+function parseKbm(text) {                        // Scala's keyboard mapping
+  const l = textLines(text).filter((x) => !x.startsWith('!') && x.trim()).map((x) => x.trim().split(/\s+/)[0]);
+  const v = l.slice(0, 7).map(Number);
+  if (v.length < 7 || v.some((x) => !Number.isFinite(x)) || v[0] < 0 || v[0] > 1024 || !(v[5] > 0)) throw new Error('This .kbm could not be read');
+  const map = Array.from({ length: v[0] }, (_, i) => /^\d+$/.test(l[7 + i] ?? 'x') ? +l[7 + i] : null);
+  return { size: v[0], first: v[1], last: v[2], middle: v[3], ref: v[4], hz: v[5], octave: v[6], map };
+}
+function parseTun(text) {                        // AnaMark: 128 pitches in cents; the exact ones, if it has both
+  const sec = {};
+  let at = '';
+  for (const x of textLines(text)) {
+    const s = /^\s*\[(.+?)\]/.exec(x), kv = /^\s*([^;=[\]]+?)\s*=\s*"?([^";]*)/.exec(x);
+    if (s) sec[at = s[1].trim().toLowerCase()] ??= {};
+    else if (kv && at) sec[at][kv[1].toLowerCase().replace(/\s+/g, ' ')] = kv[2].trim();
+  }
+  const has = (x) => x && Object.keys(x).some((k) => /^note \d+$/.test(k));
+  const t = [sec['exact tuning'], sec.tuning].find(has);
+  if (!t) throw new Error('This .tun has no table of notes');
+  const base = parseFloat(t.basefreq), off = base > 0 ? 1200 * Math.log2(base / (440 * 2 ** (-69 / 12))) : 0;
+  const keys = Array.from({ length: 128 }, (_, k) => {
+    const c = t[`note ${k}`] === undefined ? 100 * k : parseFloat(t[`note ${k}`]) + off;
+    if (!Number.isFinite(c)) throw new Error(`This .tun has no pitch for note ${k}`);
+    return c;
+  });
+  for (let a = 0, b; a < 128; a = b) {           // three keys or more on one pitch: keys left out, each its semitone
+    for (b = a + 1; b < 128 && Math.abs(keys[b] - keys[a]) < 0.01;) b++;
+    if (b - a > 2) for (let k = a; k < b; k++) keys[k] = 100 * k;
+  }
+  return { name: (sec.info?.name || '').split(/[\\/]/).pop().replace(/\.(tun|scl)$/i, ''), keys };
+}
+const mod = (a, n) => ((a % n) + n) % n;
+function degreePitch(cents, d) {                 // the scale's step d over its 1/1
+  const n = cents.length, o = Math.floor(d / n), i = mod(d, n);
+  return o * cents[n - 1] + (i ? cents[i - 1] : 0);
+}
+// layout: 'keys', each key the scale's next note; 'near', each key the note nearest to its semitone. root 0..11: the 1/1's
+function sclKeys(cents, layout, root) {
+  const mid = 60 + (root > 6 ? root - 12 : root);
+  if (layout === 'keys') return Array.from({ length: 128 }, (_, k) => 100 * mid + degreePitch(cents, k - mid));
+  const period = cents.at(-1), steps = [0, ...cents];
+  return Array.from({ length: 128 }, (_, k) => {
+    const want = 100 * (k - mid), o = Math.floor(want / period) * period;
+    let best = Infinity;
+    for (const j of [-period, 0, period]) for (const s of steps) if (Math.abs(o + j + s - want) < Math.abs(best - want) - 1e-9) best = o + j + s;
+    return 100 * mid + best;
+  });
+}
+function kbmKeys(cents, m) {                     // a key the mapping leaves out plays the mapped one under it
+  const size = m.size || 1, oct = m.size ? degreePitch(cents, m.octave || cents.length) : 0;
+  const raw = (k) => {
+    if (!m.size) return degreePitch(cents, k - m.middle);
+    const d = m.map[mod(k - m.middle, size)];
+    return d === null ? null : Math.floor((k - m.middle) / size) * oct + degreePitch(cents, d);
+  };
+  const ref = raw(m.ref);
+  if (ref === null) throw new Error('This .kbm leaves out its own reference key');
+  const off = A4 + 1200 * Math.log2(m.hz / 440) - ref;
+  const out = Array.from({ length: 128 }, (_, k) => k < m.first || k > m.last || raw(k) === null ? null : raw(k) + off);
+  const some = out.find((c) => c !== null);
+  if (some === undefined) throw new Error('This .kbm maps no key');
+  for (let k = 0, was = some; k < 128; k++) was = out[k] ??= was;
+  return out;
+}
+const fold = (c) => c < 0 ? c + 1200 * Math.ceil(-c / 1200) : c > TUNE_MAX ? c - 1200 * Math.ceil((c - TUNE_MAX) / 1200) : c;
+const nearOctave = (keys) => Math.max(-4, Math.min(4, Math.round((6000 - keys[60]) / 1200)));   // brings C4 near its place
+const cleanName = (s) => s.toUpperCase().replace(/[^A-Z0-9 -]+/g, ' ').replace(/ +/g, ' ').trim().slice(0, 14).trim();
+function tuneRecord(name, keys) {                // the firmware's: name (15, ended by a 0), used, 128 x 16 bits
+  const r = Array.from({ length: 15 }, (_, i) => i < 14 ? name.charCodeAt(i) || 0 : 0);
+  r.push(1);
+  for (const c of keys) { const v = Math.round(fold(c) * 5); r.push(v & 255, v >> 8); }
+  return r;
+}
+const recordKeys = (r) => Array.from({ length: 128 }, (_, k) => (r[16 + 2 * k] | (r[17 + 2 * k] << 8)) / 5);
+const tunText = (name, keys) => ['[Info]', `Name = "${name}"`, '', '[Exact Tuning]', 'basefreq = 8.1757989156437073336', ...keys.map((c, k) => `note ${k} = ${c.toFixed(1)}`), ''].join('\r\n');
+// </tunings>
+const pitchName = (c) => { const n = Math.round(c / 100), d = Math.round(c - 100 * n); return `${NOTE[mod(n, 12)]}${Math.floor(n / 12) - 1}${d ? (d > 0 ? ' +' : ' −') + Math.abs(d) : ''}`; };
+const tune = {
+  list: [], file: null,
+  here: () => !!dev.desc.find((d) => d.list.includes('USR1')),     // the firmware says it has room for them
+  async read() {
+    const b = await link.ask(30), out = [];
+    if (!b) throw new Error('Could not read the tunings');
+    for (let i = 1, k = 0; k < b[0]; k++) { const used = b[i]; let name; [name, i] = cstr(b, i + 1); out.push({ slot: k, used, name }); }
+    this.list = out;
+    this.draw();
+  },
+  async get(slot) {
+    const rec = [];
+    for (let part = 0; part < 2; part++) {
+      const b = await link.ask(31, [slot, part]);
+      if (!b) return null;
+      rec.push(...unpack7(b.slice(4)));
+    }
+    return rec.length === 272 ? rec : null;
+  },
+  async put(slot, rec) {
+    for (let part = 0; part < 2; part++) {
+      const b = await link.ask(32, [slot, part, ...v14(272), ...pack7(rec.slice(part * 240, (part + 1) * 240))], 3000);
+      if (!b) throw new Error('No answer from the keyboard');
+      if (b[2] && !(part && b.retried)) throw new Error(`USER ${slot + 1} · ${b[2] === 4 ? 'not a tuning' : RC[b[2]]}`);
+    }
+    const back = await this.get(slot);
+    if (!back?.every((x, i) => x === rec[i])) throw new Error(`USER ${slot + 1} · it did not arrive whole. Send it again`);
+  },
+  draw() {
+    const box = $('#tuneslots');
+    box.replaceChildren(...this.list.map((t) => {
+      const el = document.createElement('div');
+      el.className = 'slot' + (t.used ? '' : ' empty');
+      el.innerHTML = `<span class="n">${t.slot + 1}</span>${t.used ? '<button class="name" data-a="use" title="Play in it"></button>' : '<span class="name">- EMPTY -</span>'}<div class="acts">
+        ${t.used ? '<button class="btn" data-a="use">USE</button><button class="btn" data-a="down" title="Download as a .tun file">⤓</button><button class="btn danger" data-a="erase" title="Erase">✕</button>' : ''}</div>`;
+      if (t.used) el.querySelector('.name').textContent = t.name;
+      el.querySelectorAll('[data-a]').forEach((b) => b.addEventListener('click', () => ui.run(() => this.act(b.dataset.a, t))));
+      return el;
+    }));
+    this.form();
+  },
+  async act(a, t) {
+    if (a === 'erase' && !confirm(`Erase ${t.name} from USER ${t.slot + 1}? A pattern kept in it will play chromatic.`)) return;
+    if (a === 'down') {
+      const rec = await this.get(t.slot);
+      if (!rec) throw new Error(`Could not read USER ${t.slot + 1}`);
+      download(`${fileName(t.name)}.tun`, tunText(t.name, recordKeys(rec)));
+      return ui.log(`Downloaded ${t.name}`);
+    }
+    const rc = await slotCmd(a === 'use' ? 34 : 33, t.slot);
+    if (rc) throw new Error(`USER ${t.slot + 1} · ${rc}`);
+    if (a === 'erase') await this.read();
+    ui.log(a === 'use' ? `Playing in ${t.name}` : `Erased USER ${t.slot + 1}`);
+  },
+  async open(files) {
+    const by = (x) => [...files].filter((f) => f.name.toLowerCase().endsWith(x));
+    const [scl] = by('.scl'), [kbm] = by('.kbm'), [tun] = by('.tun');
+    if (!scl && !tun && kbm && this.file?.cents) this.file.kbm = parseKbm(await kbm.text());   // its map, brought after
+    else if (!scl && !tun) throw new Error(kbm ? 'A .kbm goes with its .scl: choose both' : 'Choose a .scl or a .tun file');
+    else {
+      const src = scl || tun, p = scl ? parseScl(await src.text()) : parseTun(await src.text());
+      const free = this.list.find((t) => !t.used);
+      this.file = { ...p, kbm: scl && kbm ? parseKbm(await kbm.text()) : null, layout: 'keys', root: 0, octave: 0, slot: free ? free.slot : 0,
+        label: cleanName(src.name.replace(/\.[^.]+$/, '')) || cleanName(p.name) || 'TUNING' };
+      this.file.octave = nearOctave(this.keys());
+    }
+    this.form();
+  },
+  keys() {
+    const f = this.file;
+    return (f.keys || (f.kbm ? kbmKeys(f.cents, f.kbm) : sclKeys(f.cents, f.layout, f.root))).map((c) => c + 1200 * f.octave);
+  },
+  form() {
+    const f = this.file, box = $('#tuneform');
+    box.hidden = !f;
+    if (!f) return;
+    const opt = (l, v) => l.map((t, i) => `<option value="${i}"${i === v ? ' selected' : ''}>${t}</option>`).join('');
+    box.innerHTML = `<p style="margin-top:14px"><b></b></p><div class="f"><label for="tn">Name</label><input type="text" id="tn" class="w" maxlength="14">
+      ${f.cents && !f.kbm ? `<label for="tl">Keys</label><select id="tl" class="w">${opt(['Each key, the next note of the scale', 'Each key, the note nearest to it'], +(f.layout === 'near'))}</select>
+      <label for="tr">Starts on</label><select id="tr">${opt(NOTE, f.root)}</select>` : ''}
+      <label for="to">Octave</label><select id="to">${[4, 3, 2, 1, 0, -1, -2, -3, -4].map((o) => `<option value="${o}"${o === f.octave ? ' selected' : ''}>${o > 0 ? '+' : ''}${o}</option>`).join('')}</select>
+      <label for="ts">Into</label><select id="ts"></select></div><div class="tkeys"></div><button class="btn primary" id="tsend">Send to the keyboard</button>`;
+    box.querySelector('b').textContent = (f.cents ? `${f.cents.length} notes${f.kbm ? ', with its .kbm' : ''}` : '128 keys') + (f.name ? ` · ${f.name.slice(0, 90)}` : '');
+    $('#tn').value = f.label;
+    $('#ts').append(...this.list.map((t) => new Option(`USER ${t.slot + 1}${t.used ? ' · ' + t.name : ''}`, t.slot, false, t.slot === f.slot)));
+    const show = () => {
+      const ks = this.keys();
+      box.querySelector('.tkeys').innerHTML = Array.from({ length: 12 }, (_, i) => `<div><b>${NOTE[i]}4</b>${pitchName(fold(ks[60 + i]))}</div>`).join('');
+    };
+    show();
+    $('#tn').oninput = (e) => { f.label = e.target.value; };
+    $('#ts').onchange = (e) => { f.slot = +e.target.value; };
+    $('#to').onchange = (e) => { f.octave = +e.target.value; show(); };
+    if ($('#tl')) {
+      $('#tl').onchange = (e) => { f.layout = +e.target.value ? 'near' : 'keys'; show(); };
+      $('#tr').onchange = (e) => { f.root = +e.target.value; show(); };
+    }
+    $('#tsend').onclick = () => ui.run(() => this.send());
+  },
+  async send() {
+    const f = this.file, name = cleanName(f.label), old = this.list[f.slot];
+    if (!name) throw new Error('Give it a name: letters, numbers, spaces or hyphens');
+    if (old.used && !confirm(`USER ${f.slot + 1} holds ${old.name}. Replace it?`)) return;
+    await this.put(f.slot, tuneRecord(name, this.keys()));
+    this.file = null;
+    const rc = await slotCmd(34, f.slot);
+    if (rc) throw new Error(`USER ${f.slot + 1} · ${rc}`);
+    await this.read();
+    ui.log(`${name} is in USER ${f.slot + 1}, and playing`);
+  },
+};
+$('#tunepick').addEventListener('click', () => { $('#tunefile').value = ''; $('#tunefile').click(); });
+$('#tunefile').addEventListener('change', (e) => ui.run(() => tune.open(e.target.files)));
+for (const [ev, on] of [['dragover', true], ['dragleave', false], ['drop', false]])
+  $('#tunedrop').addEventListener(ev, (e) => {
+    e.preventDefault();
+    $('#tunedrop').classList.toggle('over', on);
+    if (ev === 'drop') { const files = [...e.dataTransfer.files]; ui.run(() => tune.open(files)); }
+  });
+
 async function connect() {
   if (ui.connecting || ui.busy) return;
   if (!navigator.requestMIDIAccess) return ui.status('Web MIDI is unavailable. Use Chrome or Edge on localhost or HTTPS.', 'bad');
@@ -1385,7 +1635,9 @@ async function talkTo(out, inp, where) {
     $('#device').hidden = false;
     ride.show(ride.on);
     $('#connect').textContent = where === 'browser' ? 'Connect FM-1' : 'Reconnect';
-    ui.tab($('.tab[aria-selected="true"]').dataset.tab);
+    $('#tabTunings').hidden = !tune.here();
+    $('#model').textContent = `ACID BASS LINE · ${tune.here() ? 'SMK-37' : 'FM-1'}`;
+    ui.tab($(tune.here() ? '.tab[aria-selected="true"]' : '.tab[aria-selected="true"]:not(#tabTunings)')?.dataset.tab || 'sound');
     if (ui.reloadPending) ui.reload();
     let lastPing = performance.now();
     ui.ping = setInterval(async () => {
