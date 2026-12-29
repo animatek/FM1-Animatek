@@ -10,7 +10,7 @@ expect_sysex F0 7D 41 54 01 44 45 56 00 01 20 20 08 58 03 70 01 F7
 sysex_out
 sysex F0 7D 41 54 28 F7
 wait 60
-expect_sysex F0 7D 41 54 28 01 0E 08 16 00 00 00 F7
+expect_sysex F0 7D 41 54 28 01 0E 08 18 00 00 00 F7
 # un hueco sin mando: tipo 3
 sysex_out
 sysex F0 7D 41 54 02 21 F7
@@ -29,9 +29,9 @@ wait 60
 expect_sysex F0 7D 41 54 04 2C 03 00 31 2F 38 00 F7
 # SOUND MODEL, la última opción, a B CIRCUIT
 sysex_out
-sysex F0 7D 41 54 2B 15 01 00 F7
+sysex F0 7D 41 54 2B 17 01 00 F7
 wait 60
-expect_sysex F0 7D 41 54 2B 15 16 02 00 01 00 53 4F 55 4E 44 20 4D 4F 44 45 4C 00 42 20 43 49 52 43 55 49 54 00 F7
+expect_sysex F0 7D 41 54 2B 17 18 02 00 01 00 53 4F 55 4E 44 20 4D 4F 44 45 4C 00 42 20 43 49 52 43 55 49 54 00 F7
 expect model 1
 # guardar en B64 (127), cargar A01 y volver
 sysex F0 7D 41 54 18 7F 41 42 43 F7

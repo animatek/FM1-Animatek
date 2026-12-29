@@ -29,7 +29,7 @@ turn SELECT 40
 wait 60
 turn SELECT -1
 wait 60
-expect optcur 19
+expect optcur 21
 turn K1 -1
 wait 60
 shot fm1_loads.png

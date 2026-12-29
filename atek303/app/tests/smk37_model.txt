@@ -12,7 +12,7 @@ wheel mod 60
 wait 50
 wheel mod 0
 wait 50
-expect optcur 21
+expect optcur 23
 expect optval 0
 shot smk37_model_a.png
 # B, sonando: el slide AUTO pasa a 23 ms
@@ -43,7 +43,7 @@ spin K6 -1
 wait 30
 spin K6 -1
 wait 50
-expect optcur 13
+expect optcur 15
 expect optval 0
 shot smk37_model_slide.png
 spin K1 1

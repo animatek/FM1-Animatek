@@ -53,9 +53,9 @@ wait 500
 tap GLO
 wait 500
 said OPTIONS. DISPLAY. COLOR
-turn SELECT 1
+turn SELECT 3
 wait 400
-said MIDI IN CH ALL, 2 OF 21
+said MIDI IN CH ALL, 4 OF 23
 unsaid MIDI. MIDI
 turn K1 1
 wait 400

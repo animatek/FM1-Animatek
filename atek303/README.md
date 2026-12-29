@@ -183,9 +183,12 @@ de pantalla completo en el SMK-37; Javier la ha probado en los dos aparatos. Lo 
 - **Colores de los módulos UZZ**: OPTIONS > COLOR son los seis de la paleta de Animatek de VCV (BLUE, ORANGE, GREEN,
   PURPLE, CYAN, ROSE), cada azul de la pantalla pasado al color a la misma profundidad, como en los módulos. Los diales
   van con el tema; el ámbar queda solo para los avisos (NEXT, OVERWRITE).
-- **CONTRAST** (1.7.1), el último de OPTIONS > COLOR, para quien ve poco: negro puro, blanco y un amarillo, los valores
-  más grandes y las notas en vez del paisaje. Nada se distingue solo por el color: el acento es más alto, el slide acaba en
-  punta, la ligadura es una línea y lo elegido va relleno.
+- **OPTIONS > CONTRAST** (ON/OFF, desde la 1.7.2), para quien ve poco, con cualquier COLOR: negro puro, blanco y ese color.
+  Nada se distingue solo por el color: el acento es más alto, el slide acaba en punta, la ligadura es una línea y lo elegido
+  va relleno. Los step locks van en violeta (en cian con PURPLE y ROSE). El amarillo de la 1.7.1 es ahora el séptimo COLOR,
+  YELLOW; quien tenía CONTRAST pasa solo a YELLOW con CONTRAST ON y SCENE NOTES.
+- **OPTIONS > SCENE** (1.7.2): lo que va sobre los diales, RIDE (el ciclista) o NOTES (los 16 pasos con sus notas), con
+  cualquier color. El registro de opciones pasa a OPT8; los anteriores se pasan solos.
 - **Menú de páginas sin líneas**: las pestañas separadas por puntos, la página en el color del tema y «2/8» a la derecha.
 - **El SMK-37 de secuenciador externo**: todo sale a la vez por USB y por el minijack MIDI OUT. Las notas del
   secuenciador (SEQ NOTES OUT, de fábrica; un acento va a velocidad 127 y lo demás a 80; un slide se solapa con la

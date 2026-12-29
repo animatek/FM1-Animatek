@@ -3,14 +3,18 @@ wait 1700
 tap GLO
 wait 60
 spin K6 1
-wait 30
+wait 40
+spin K6 1
+wait 40
 spin K6 1
 wait 30
 spin K6 1
 wait 30
 spin K6 1
 wait 30
-expect optcur 4
+spin K6 1
+wait 30
+expect optcur 6
 spin K1 1
 wait 40
 expect optval 1

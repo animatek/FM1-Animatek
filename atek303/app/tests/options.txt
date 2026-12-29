@@ -33,9 +33,9 @@ wait 30
 expect color 1
 shot options_green.png
 # SELECT baja a ANALOG DRIFT (el 16; KNOB CC OUT es el 6) y K2 lo pone en MARKED
-turn SELECT 16
+turn SELECT 18
 wait 30
-expect optcur 16
+expect optcur 18
 turn K2 1
 wait 60
 expect drift 2
@@ -43,7 +43,7 @@ shot options_fine.png
 # CLK OFFSET (el 5): de -16 MS (24, de serie) a -28 MS (12), y no pasa de -40 MS (0)
 turn SELECT -11
 wait 30
-expect optcur 5
+expect optcur 7
 expect optval 24
 turn K1 -12
 wait 30
@@ -57,7 +57,7 @@ expect optval 28
 # SEQ NOTES OUT y CLOCK OUT
 turn SELECT -1
 wait 30
-expect optcur 4
+expect optcur 6
 turn K1 1
 wait 30
 expect optval 1

@@ -31,9 +31,9 @@ wait 60
 release OCT-
 wait 30
 expect opts 1
-turn SELECT 6
+turn SELECT 8
 wait 30
-expect optcur 6
+expect optcur 8
 turn K1 1
 wait 30
 expect optval 1

@@ -14,7 +14,9 @@ wait 200
 tap GLO
 wait 60
 spin K6 1
-wait 30
+wait 40
+spin K6 1
+wait 40
 spin K6 1
 wait 30
 spin K6 1
@@ -25,13 +27,15 @@ spin K6 1
 wait 30
 spin K6 1
 wait 30
-expect optcur 6
+spin K6 1
+wait 30
+expect optcur 8
 spin K1 1
 wait 40
 expect optval 1
 spin K6 1
 wait 30
-expect optcur 7
+expect optcur 9
 expect optval 0
 shot smk37_cc_out.png
 spin K6 -1
@@ -40,7 +44,7 @@ spin K6 -1
 wait 30
 spin K6 -1
 wait 30
-expect optcur 4
+expect optcur 6
 spin K1 1
 wait 40
 expect optval 1
@@ -146,7 +150,7 @@ spin K6 1
 wait 30
 spin K6 1
 wait 30
-expect optcur 7
+expect optcur 9
 spin K1 1
 wait 40
 expect optval 1

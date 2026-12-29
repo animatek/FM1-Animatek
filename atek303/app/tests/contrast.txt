@@ -1,31 +1,47 @@
-# OPTIONS > COLOR > CONTRAST (FM-1): negro, blanco y un amarillo; las notas en vez del paisaje; se guarda y se dice
+# OPTIONS > CONTRAST y SCENE (FM-1): alto contraste con cualquier color, y las notas en vez del ciclista; se guardan y se dicen
 #   app/build/host/atek303_host app/tests/contrast.txt app/build/host
 wait 4000
 listen
 tap GLO
 wait 500
-turn K1 1
-wait 40
-turn K1 1
-wait 40
-turn K1 1
-wait 40
-turn K1 1
-wait 40
-turn K1 1
-wait 40
+turn SELECT 1
+wait 400
+said CONTRAST OFF, 2 OF 23
 turn K1 1
 wait 400
-expect optval 6
-said COLOR CONTRAST
-# es el último
-turn K1 1
-wait 50
-expect optval 6
+expect optval 1
+said CONTRAST ON
 shot contrast_options.png
+turn SELECT 1
+wait 400
+said SCENE RIDE
 tap HOME
 wait 1500
-shot contrast_vcf.png
+shot contrast_ride.png
+tap GLO
+wait 100
+expect optcur 2
+turn K1 1
+wait 400
+expect optval 1
+said SCENE NOTES
+tap HOME
+wait 1500
+shot contrast_notes.png
 tap PLAY
 wait 700
 shot contrast_play.png
+tap PLAY
+wait 200
+# siguen al volver a encender
+reboot
+wait 1500
+shot contrast_intro.png
+wait 2600
+tap GLO
+wait 200
+expect optcur 2
+expect optval 1
+turn SELECT -1
+wait 100
+expect optval 1

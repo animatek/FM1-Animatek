@@ -1,31 +1,47 @@
-# OPTIONS > COLOR > CONTRAST (placa smk37): negro, blanco y un amarillo; las notas en vez del paisaje; se guarda y se dice
+# OPTIONS > CONTRAST y SCENE (placa smk37): alto contraste con cualquier color, y las notas en vez del ciclista; se guardan y se dicen
 #   app/build/host/atek303-smk37_host app/tests/smk37_contrast.txt app/build/host
 wait 4000
 listen
 tap GLO
 wait 500
-spin K1 1
-wait 40
-spin K1 1
-wait 40
-spin K1 1
-wait 40
-spin K1 1
-wait 40
-spin K1 1
-wait 40
+spin K6 1
+wait 400
+said CONTRAST OFF, 2 OF 24
 spin K1 1
 wait 400
-expect optval 6
-said COLOR CONTRAST
-# es el último
-spin K1 1
-wait 50
-expect optval 6
+expect optval 1
+said CONTRAST ON
 shot smk37_contrast_options.png
+spin K6 1
+wait 400
+said SCENE RIDE
 tap HOME
 wait 1500
-shot smk37_contrast_vcf.png
+shot smk37_contrast_ride.png
+tap GLO
+wait 100
+expect optcur 2
+spin K1 1
+wait 400
+expect optval 1
+said SCENE NOTES
+tap HOME
+wait 1500
+shot smk37_contrast_notes.png
 tap PLAY
 wait 700
 shot smk37_contrast_play.png
+tap PLAY
+wait 200
+# siguen al volver a encender
+reboot
+wait 1500
+shot smk37_contrast_intro.png
+wait 2600
+tap GLO
+wait 200
+expect optcur 2
+expect optval 1
+spin K6 -1
+wait 100
+expect optval 1

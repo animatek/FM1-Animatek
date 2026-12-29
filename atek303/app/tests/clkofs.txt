@@ -9,9 +9,9 @@ wait 60
 release OCT-
 wait 30
 expect opts 1
-turn SELECT 5
+turn SELECT 7
 wait 30
-expect optcur 5
+expect optcur 7
 turn K1 -4
 wait 30
 expect optval 20
@@ -89,7 +89,7 @@ tap HOME
 wait 60
 release OCT-
 wait 30
-expect optcur 5
+expect optcur 7
 turn K1 40
 wait 30
 expect optval 60
