@@ -7,7 +7,7 @@ plataforma con un motor que ya es nuestro. Licencia GPL-3.0-or-later, como el AT
 ## Estado (2026-12-27): la 1.7, preparada y sin publicar
 
 Lo nuevo del SMK-37 que le vale al FM-1, y la primera versión pública para el SMK-37 PRO: las dos salen en la misma
-release, con un paquete por aparato. Instalada en el FM-1 real el 29/12: arranca, suena y sin errores; Javier la está probando. Desde las 13:23 lleva
+release, con un paquete por aparato. Instalada en el FM-1 real el 29/12: arranca, suena y sin errores; Javier la está probando. Desde las 14:47 lleva
 además los LFO, TURING, los pasos, las escalas, EUCLID, RATE y SWING, con el reparto nuevo de botones: arranca sin errores; falta que Javier los pruebe.
 
 - **DENSITY ya no cambia las notas**: bajarla quita pasos, que esperan con su nota, acento y slide; al subirla vuelven los
