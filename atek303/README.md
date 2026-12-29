@@ -4,11 +4,10 @@ La voz del **ATEK303** de VCV Rack (`../../VCV-Rack/ATEK303`) como firmware del 
 sobre **fm1-base**. Primer paso del plan (ver `../docs/05-ideas-animatek.md`): aprender la
 plataforma con un motor que ya es nuestro. Licencia GPL-3.0-or-later, como el ATEK303.
 
-## Estado (2026-12-27): la 1.7, preparada y sin publicar
+## Estado (2026-12-29): la 1.7.1, publicada
 
-Lo nuevo del SMK-37 que le vale al FM-1, y la primera versión pública para el SMK-37 PRO: las dos salen en la misma
-release, con un paquete por aparato. Instalada en el FM-1 real el 29/12: arranca, suena y sin errores; Javier la está probando. Desde las 14:47 lleva
-además los LFO, TURING, los pasos, las escalas, EUCLID, RATE y SWING, con el reparto nuevo de botones: arranca sin errores; falta que Javier los pruebe.
+Para el FM-1 y el SMK-37 PRO, en la misma release y con un paquete por aparato. La 1.7.1 añade el tema CONTRAST y el lector
+de pantalla completo en el SMK-37; Javier la ha probado en los dos aparatos. Lo que trajo la 1.7:
 
 - **DENSITY ya no cambia las notas**: bajarla quita pasos, que esperan con su nota, acento y slide; al subirla vuelven los
   mismos. RANGE, ACCENTS y SLIDES cambian solo lo suyo y respetan lo puesto a mano. Prueba `app/tests/density.txt`.
