@@ -8,17 +8,17 @@
  * The panel's buttons each have one job: a page's button opens its pages, again the next one, and nothing else goes there.
  *   HOME            VCF: CUTOFF, RESO, ENV MOD, DECAY; VOICE: ACCENT, TUNE, GATE (the sequencer's gate length)
  *   FX              DRIVE (TYPE, DRIVE, TONE, LEVEL), LOW CUT, CHORUS (TYPE, RATE, DEPTH, MIX), DELAY (TIME, FEEDBACK, TONE, MIX),
- *                   REVERB (DECAY, DAMP, SIZE, MIX), as the sound goes; back on it, the one it was left on
+ *                   REVERB (DECAY, DAMP, SIZE, MIX), as the sound goes. FX and LFO open the page they were left on
  *   LFO             LFO 1, LFO 2: DEPTH (0: off), WAVE, RATE, DEST, the wave in the ride's place
  *   EDIT            the step editor (a piano roll with UP, DOWN, GATE, ACC and SLIDE rows): SELECT moves the cursor over the
  *                     whole pattern, a key sets the step's note and moves on; K1 its note a semitone, K2 its octave, K3 ACC /
  *                     SLIDE (none, ACC, SLIDE, both), K4 its gate (REST, NOTE, TIE); OCT- held + K4 the pattern's STEPS.
  *                     A note outside the scale turns the scale CHROMATIC (nothing is lost);
- *                   EUCLID: HITS, ROTATE, STEPS, the steps as a ring; TURING: LOCK, NOTES, RANGE (tur's notes);
+ *                   EUCLID: HITS, STEPS, ROTATE, ACCENTS, the steps as a ring; TURING: LOCK, NOTES, RANGE, ACCENTS (tur's notes);
  *                   PATTERN: DENSITY, RANGE, ACCENTS, SLIDES; SEQ: STEPS, TEMPO, RATE, SWING
  *   SEL             the scales, 46 of them, over an octave with what sounds and what is held: SELECT or K1 the scale,
  *                   K2 the ROOT; again, back. Stopped, and in the editor, a key plays the scale's nearest note
- *   REC             the step sequencer: the editor with the sixteen white keys as its steps; ARP: they are the steps to lock
+ *   REC             the step sequencer: the editor, or EUCLID's ring, with the sixteen white keys as its steps; ARP: they are the steps to lock
  *                   the page's knobs on (stp's notes). Again, notes
  *   SEQ             a new line (on EUCLID's page a Euclidean one); running, at the next bar (16 steps; NEXT until then)
  *   ENV             the line mutated: its rhythm, its notes, its accents and slides
@@ -3194,8 +3194,8 @@ static const char *const PAGE_NAME[NPAGES][4] = {{"CUTOFF", "RESO", "ENV MOD", "
                                             {"DEPTH", "WAVE", "RATE", "DEST"},
                                             {"DEPTH", "WAVE", "RATE", "DEST"},
 #if !PLAT_SMK37
-                                            {"LOCK", "NOTES", "RANGE", ""},
-                                            {"HITS", "ROTATE", "STEPS", ""}
+                                            {"LOCK", "NOTES", "RANGE", "ACCENTS"},
+                                            {"HITS", "STEPS", "ROTATE", "ACCENTS"}
 #endif
 };
 static const int PAGE_KNOB[NPAGES][4] = {{AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT_DECAY},
@@ -3218,8 +3218,8 @@ static const int PAGE_KNOB[NPAGES][4] = {{AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT
                                     {K_LFO + LFO_DEPTH, K_LFO + LFO_WAVE, K_LFO + LFO_RATE, K_LFO + LFO_DEST},
                                     {K_LFO + 4 + LFO_DEPTH, K_LFO + 4 + LFO_WAVE, K_LFO + 4 + LFO_RATE, K_LFO + 4 + LFO_DEST},
 #if !PLAT_SMK37
-                                    {K_TUR + TUR_LOCK, K_TUR + TUR_NOTES, K_TUR + TUR_RANGE, K_NONE},
-                                    {K_EUC + EUC_HITS, K_EUC + EUC_ROTATE, K_EUC + EUC_STEPS, K_NONE}
+                                    {K_TUR + TUR_LOCK, K_TUR + TUR_NOTES, K_TUR + TUR_RANGE, K_SQ + SQ_ACCENT},
+                                    {K_EUC + EUC_HITS, K_EUC + EUC_STEPS, K_EUC + EUC_ROTATE, K_SQ + SQ_ACCENT}
 #endif
 };
 #if !PLAT_SMK37
@@ -3736,7 +3736,8 @@ static void preset_delete(int slot)
 static int rec_on(void);
 #define EDITING (ui.edit || rec_on())          /* the cursor is on view: the editor, or EUCLID's SEQ REC */
 #else
-#define EDITING ui.edit
+static int stp_seq(void);
+#define EDITING (ui.edit || stp_seq())         /* the cursor is on view: the editor, or EUCLID's REC */
 #endif
 static int32_t view_base(void);
 /* the editor: SELECT moves the cursor over the whole pattern (wrapping at its end); the page on view follows it */
@@ -3857,17 +3858,27 @@ static int group_now(void)                     /* the group of the page there is
                 return g;
     return 0;
 }
-static void group_open(int g)                  /* its button: there already, the next one; from elsewhere the first, and FX and
-                                                  LFO the one they were left on */
+static uint8_t tab_last[NGROUPS];              /* where each was left */
+static uint8_t lock_page;                      /* the last page with knobs to lock (HOME's, FX's, LFO's): on EDIT's pages, ARP's are its */
+static void tabs_note(void)                    /* each frame */
 {
-    static uint8_t last[NGROUPS];
-    int i = g == GRP_FX || g == GRP_LFO ? last[g] : 0;
+    int g = group_now(), i;
+    if (ui.view || ui.list)
+        return;
+    for (i = 0; GROUP[g][i] != tab_now(); i++)
+        ;
+    tab_last[g] = (uint8_t)i;
+    if (g != GRP_EDIT)
+        lock_page = set.page;
+}
+static void group_open(int g)                  /* its button: there already, the next one; from elsewhere the one it was left on (HOME: VCF; EDIT: the editor) */
+{
+    int i = g == GRP_HOME || g == GRP_EDIT ? 0 : tab_last[g];
     if (group_now() == g && !ui.view && !ui.list) {
         for (i = 0; GROUP[g][i] != tab_now(); i++)
             ;
         i = (i + 1) % GROUP_N[g];
     }
-    last[g] = (uint8_t)i;
     ui.view = ui.list = 0;
     ui.edit = GROUP[g][i] == TAB_EDIT;
     if (!ui.edit)
@@ -4012,10 +4023,12 @@ static int smk_snd_off(int i)                  /* key i up: its note, to end; -1
 #if !PLAT_SMK37
 /* ------------------------------------------------ the FM-1's keys as steps --- */
 /* The sixteen white keys are the steps of a page, lit as they are; the first four black ones the pages (1-16 .. 49-64):
- *   REC   the step sequencer: the editor, and a key is the step it goes to; the same one again puts its note or takes it away
- *         (hard: accented), K1..K4 are the editor's (NOTE, OCTAVE, ACC / SLIDE, GATE), SELECT the next step. Out of the editor, over
- *   ARP   step locks, on HOME's, FX's and LFO's pages: a key held (several: all) + K1..K4 is that knob's value for its step alone (ALGO: the
- *         WAVE); + ARP, its locks go. The keys change no notes. The locks are not kept with the preset
+ *   REC   the step sequencer, in the editor (from any other page it opens it) or on EUCLID's ring: a key is the step it goes to; the same
+ *         one again puts its note or takes it away (hard: accented). Held, K1..K4 are its NOTE, OCTAVE, ACC / SLIDE and GATE; in the
+ *         editor held or not. SELECT the next step. On another page, over
+ *   ARP   step locks, on any page: a key held (several: all) + K1..K4 is that knob's value for its step alone (ALGO: the WAVE); on EDIT's
+ *         pages the knobs are those of the last page of HOME's, FX's or LFO's, on the screen while a key is held. + ARP, its locks go.
+ *         The keys change no notes. The locks are not kept with the preset
  * The same button again: notes as ever, they play, or transpose what runs */
 enum { STP_SEQ = 1, STP_LOCK };
 static struct {
@@ -4024,14 +4037,16 @@ static struct {
     int8_t tap;                                /* the step last tapped: again, its gate */
     uint8_t marked;                            /* UNDO's point is set for this hold */
     uint32_t mine;                             /* the keys that went down as steps (or pages): their release is no note's */
-    uint32_t held;                             /* STP_LOCK: a bit a white key down */
+    uint32_t held;                             /* a bit a white key down */
+    uint8_t arm, used;                         /* STP_SEQ: let go of, this key + 1 turns its step's gate; not if a knob was turned */
+    uint8_t hard;                              /* ... accented */
     uint8_t step[16];                          /* the step each of them holds */
     int8_t lk;                                 /* the lock being turned (-1 none) and its value, 0..200 */
     uint8_t lk_v, lk_st;
     uint32_t lk_at;                            /* turned then (ms | 1), still to be said; 0 no */
 } stp = {.lk = -1, .tap = -1};
-static int stp_on(void) { return stp.on == STP_LOCK && !ui.view && !ui.edit && !ui.list && !ui.opts && !ui.save; }
-static int stp_seq(void) { return stp.on == STP_SEQ && ui.edit && !ui.list && !ui.opts && !ui.save; }
+static int stp_on(void) { return stp.on == STP_LOCK && !ui.view && !ui.list && !ui.opts && !ui.save; }
+static int stp_seq(void) { return stp.on == STP_SEQ && (ui.edit || (set.page == PG_EUC && !ui.view)) && !ui.list && !ui.opts && !ui.save; }
 static int stp_base(void) { return stp.on == STP_SEQ ? ui.cursor / 16 * 16 : stp.page * 16; }
 static void stp_say(int st)                    /* "STEP 5" */
 {
@@ -4045,12 +4060,13 @@ static void stp_rec(void)                      /* REC */
 {
     if (stp_seq()) {
         stp.on = 0;
-        ui.edit = stp.back;
+        ui.edit = ui.edit && stp.back;
     } else {
-        stp.back = ui.edit && !ui.list;
+        int ring = set.page == PG_EUC && !ui.edit && !ui.view && !ui.list;
+        stp.back = ring || (ui.edit && !ui.list);
         stp.on = STP_SEQ;
         stp.tap = -1;
-        ui.edit = 1;
+        ui.edit = !ring;
         if (ui.cursor >= seq_len())
             ui.cursor = 0;
     }
@@ -4059,23 +4075,20 @@ static void stp_rec(void)                      /* REC */
     ui.redraw = 1;
     app_say("KEYS", stp.on ? "STEPS" : "NOTES");
 }
-static void stp_locks(void)                    /* ARP */
+static void stp_locks(void)                    /* ARP: the page stays */
 {
-    int g;
     if (stp_on())
         stp.on = 0;
     else {
+        stp.page = (uint8_t)((ui.edit || stp_seq() ? ui.cursor : sq.running ? sq.step : 0) / 16);
         stp.on = STP_LOCK;
-        stp.page = (uint8_t)((sq.running ? sq.step : 0) / 16);
-        ui.edit = ui.list = ui.view = 0;
-        g = group_now();
-        if (g == GRP_EDIT)                     /* (nothing to lock on its pages) */
-            set.page = 0;
+        ui.list = ui.view = 0;
     }
     stp.held = 0;
     ui.redraw = 1;
     app_say("KEYS", stp.on ? "STEP LOCKS" : "NOTES");
 }
+static int stp_page(void) { return stp_on() && stp.held && group_now() == GRP_EDIT ? lock_page : set.page; }   /* whose K1..K4 are now */
 static int stp_key(int k, int down, int was)   /* key k, 0..26; 1: it was the steps' */
 {
     uint32_t bit = 1u << k;
@@ -4085,8 +4098,20 @@ static int stp_key(int k, int down, int was)   /* key k, 0..26; 1: it was the st
             return 0;
         stp.mine &= ~bit;
         for (w = 0; w < 16; w++)
-            if (WHITE_KEY[w] == k)
+            if (WHITE_KEY[w] == k && (stp.held >> w & 1u)) {
                 stp.held &= ~(1u << w);
+                st = stp.step[w];
+                if (seq && stp.arm == k + 1 && !stp.used) {
+                    int on = !sq.grid.gate[st];
+                    post(EV_EDIT, (uint32_t)st, ED_SETGATE | (uint32_t)on << 8);
+                    if (on && stp.hard)
+                        post(EV_EDIT, (uint32_t)st, ED_SETACC | ED_KEEP | 1u << 8);
+                    set_dirty = 1;
+                }
+                ui.redraw = 1;
+            }
+        if (stp.arm == k + 1)
+            stp.arm = 0;
         return 1;
     }
     if (was)
@@ -4104,8 +4129,11 @@ static int stp_key(int k, int down, int was)   /* key k, 0..26; 1: it was the st
                 st = b * 16 + ui.cursor % 16;
                 ui.cursor = (uint8_t)(st < seq_len() ? st : seq_len() - 1);
                 stp.tap = -1;
-            } else
+            } else {
                 stp.page = (uint8_t)b;
+                if (EDITING)
+                    ui.cursor = (uint8_t)(b * 16);
+            }
             int_text(b * 16 + 1, t);
             text_cat(t, "-");
             int_text(b * 16 + 16, t + (b ? 3 : 2));
@@ -4119,25 +4147,41 @@ static int stp_key(int k, int down, int was)   /* key k, 0..26; 1: it was the st
         app_warn("NO MORE", "STEPS");
         return 1;
     }
-    if (seq) {
-        if (stp.tap == st && ui.cursor == st) {
-            int on = !sq.grid.gate[st];
-            post(EV_EDIT, (uint32_t)st, ED_SETGATE | (uint32_t)on << 8);
-            if (on && touch_vel((uint32_t)k) >= ACCENT_VEL)
-                post(EV_EDIT, (uint32_t)st, ED_SETACC | ED_KEEP | 1u << 8);
-            set_dirty = 1;
-        }
-        ui.cursor = (uint8_t)st;               /* (the header says which it is, and its note) */
-        stp.tap = (int8_t)st;
-        ui.redraw = 1;
-        return 1;
-    }
     if (!stp.held)
         stp.marked = 0;
-    stp.lk = -1;
     stp.held |= 1u << w;
     stp.step[w] = (uint8_t)st;
+    ui.redraw = 1;
+    if (seq) {
+        stp.arm = stp.tap == st && ui.cursor == st ? (uint8_t)(k + 1) : 0u;
+        stp.hard = touch_vel((uint32_t)k) >= ACCENT_VEL;
+        stp.used = 0;
+        ui.cursor = (uint8_t)st;               /* (the header says which it is, and its note) */
+        stp.tap = (int8_t)st;
+        if (!ui.edit && ann_on())
+            stp_say(st);
+        return 1;
+    }
+    stp.lk = -1;
+    if (ui.edit)
+        ui.cursor = (uint8_t)st;
     stp_say(st);
+    return 1;
+}
+static int stp_edit(int e_no, int32_t e)       /* REC, a key held + K1..K4: its step's note, octave, ACC / SLIDE, gate; 1: it was that */
+{
+    static const uint8_t OP[4] = {ED_SEMI, ED_OCT, ED_ARTIC, ED_GATE};
+    int i;
+    if (e_no < EN_K1 || e_no > EN_K4 || ui.oct_hold)
+        return 0;
+    for (i = 0; i < 16; i++)
+        if (stp.held >> i & 1u) {
+            post(EV_EDIT, stp.step[i], (uint32_t)OP[e_no - EN_K1] | (stp.marked ? ED_KEEP : 0u) | (e > 0 ? 1u : 0u) << 8);
+            stp.marked = 1;
+        }
+    stp.used = 1;
+    set_dirty = 1;
+    ui.redraw = 1;
     return 1;
 }
 static int lock_list(int k)                    /* a lock that is a list's: its choices; 0: a value */
@@ -4150,7 +4194,7 @@ static int stp_turn(int e_no, int32_t e)       /* an encoder with steps held; 1:
     int i, k, n, v, kn;
     if (e_no == EN_SELECT)                     /* (the tempo, as ever) */
         return 0;
-    kn = e_no == EN_ALGO ? AT_WAVE : e_no >= EN_K1 && e_no <= EN_K4 ? PAGE_KNOB[set.page][e_no - EN_K1] : K_NONE;
+    kn = e_no == EN_ALGO ? AT_WAVE : e_no >= EN_K1 && e_no <= EN_K4 ? PAGE_KNOB[stp_page()][e_no - EN_K1] : K_NONE;
     if (kn == K_NONE)
         return 1;
     if ((k = lock_of(kn)) < 0) {
@@ -4200,7 +4244,8 @@ static int stp_button(uint32_t k)              /* a button with steps held; 1: i
 static void stp_frame(void)                    /* the lock turned, said: "5 CUTOFF", its value */
 {
     char a[16], t[24];
-    if (stp.on == STP_SEQ && !ui.edit)         /* the editor left: the keys are notes */
+    tabs_note();
+    if (stp.on == STP_SEQ && !ui.edit && set.page != PG_EUC)   /* the editor left: the keys are notes */
         stp.on = 0;
     if (stp.page && stp.page * 16 >= seq_len())
         stp.page = (uint8_t)((seq_len() - 1) / 16);
@@ -4254,7 +4299,7 @@ static uint32_t stp_lights(uint32_t *mid)      /* the keys: a note bright, held 
 static int lock_seen(int kn)                   /* a step held and it has a lock of this knob: it, 0..200; else -1 */
 {
     int k = lock_of(kn), i;
-    for (i = 0; i < 16 && k >= 0; i++)
+    for (i = 0; i < 16 && k >= 0 && stp_on(); i++)
         if (stp.held >> i & 1u) {
             uint8_t l = steps.lock[stp.step[i]][k];
             return l == LOCK_NONE ? -1 : l;
@@ -6122,6 +6167,8 @@ static void input(void)
 #if !PLAT_SMK37
         if (stp_on() && stp.held && stp_turn((int)k, e))
             continue;
+        if (stp_seq() && stp.held && stp_edit((int)k, e))
+            continue;
 #endif
         if (k == EN_PRESET) {                  /* through the saved presets, loading each */
             preset_step(e);
@@ -6137,7 +6184,7 @@ static void input(void)
             set_dirty = 1;
             int_text(set.steps, t);
             app_say("STEPS", t);
-        } else if (ui.edit && k == EN_SELECT) {
+        } else if (EDITING && k == EN_SELECT) {
             edit_move(e);
             ui.redraw = 1;
         } else if (ui.edit && k >= EN_K1 && k <= EN_K4) {   /* K1 a semitone, K2 octave, K3 ACC / SLIDE, K4 gate */
@@ -6388,6 +6435,10 @@ static int32_t step_oct(const acid_grid_t *g, int st)
     int semi = acid_semi_of(g->deg[st], g->oct[st], set.scale) + set.root;
     return (semi - (((semi % 12) + 12) % 12)) / 12;
 }
+#if !PLAT_SMK37
+static const char *const STEP_KNOB[4] = {"NOTE", "OCTAVE", "ACC/SLIDE", "GATE"};
+static void draw_values(int32_t y, int two);
+#endif
 static int32_t roll_cursor(void)               /* the SEQ screen's roll: the pad held is the column lit, -1 none */
 {
 #if PLAT_SMK37
@@ -6438,6 +6489,10 @@ static void draw_editor(void)
             continue;
         y = 2 + (11 - step_pc(g, i)) * 8;
         cv_rect(x + 1, y + 1, ED_W - 2, 5, g->tie[i] ? TIE : g->accent[i] ? ACC : NOTE);
+#if !PLAT_SMK37
+        if (stp_on() && step_locked(i))
+            cv_rect(x + 1, 98, ED_W - 2, 2, RGB(0xC0, 0x84, 0xFC));
+#endif
         if (g->slide[i] && i + 1 < len && g->gate[i + 1] && n < 15) {   /* the slide: a line to the next note */
             int32_t y2 = 2 + (11 - step_pc(g, i + 1)) * 8;
             cv_line(x + ED_W - 2, y + 3, x + ED_W + ED_W / 2, y2 + 3, SLIDE);
@@ -6509,9 +6564,11 @@ static void draw_editor(void)
     cv_text(2, 97, &FONT_T, "CHORD ACC    REPEAT SLD    SEQ REC RECORD", C_DIM);
 #else
     {                                          /* what K1..K4 do, each over its own */
-        static const char *const K[4] = {"NOTE", "OCTAVE", "ACC/SLIDE", "GATE"};
-        for (r = 0; r < 4; r++)
-            dial_label(30 + 60 * r, 69, K[r], C_GRAY, &FONT_T, 58);
+        if (stp_on() && stp.held)
+            draw_values(69, 0);
+        else
+            for (r = 0; r < 4 && !stp_on(); r++)
+                dial_label(30 + 60 * r, 69, STEP_KNOB[r], C_GRAY, &FONT_T, 58);
     }
     draw_nav(84);
 #endif
@@ -7501,12 +7558,16 @@ static void draw_steps(void)
 #if !PLAT_SMK37
 static void draw_euclid(void);
 static uint32_t ring_sig;                      /* what the ring on the screen was drawn from */
+static uint32_t ring_now(void)
+{
+    return (grid_version & 255u) << 24 | (uint32_t)sq.step << 18 | (uint32_t)seq_len() << 11 | (uint32_t)(sq.running != 0) << 10 | (uint32_t)stp.on << 8 | ui.cursor;
+}
 #endif
 static void draw_band(void)
 {
 #if !PLAT_SMK37
     if (set.page == PG_EUC) {                  /* the ring: only as something of it changes */
-        if (ring_sig != ((uint32_t)grid_version << 16 | (uint32_t)sq.step << 8 | (uint32_t)seq_len() << 1 | sq.running))
+        if (ring_sig != ring_now())
             draw_euclid();
         return;
     }
@@ -7557,7 +7618,7 @@ static uint8_t intro_on;
 #if PLAT_SMK37
 #define EDIT_NAME (rec_on() ? "REC" : "EDIT")
 #else
-#define EDIT_NAME (stp.on == STP_SEQ ? "STEP SEQ" : "EDIT")
+#define EDIT_NAME (stp.on == STP_SEQ ? "STEP SEQ" : stp.on == STP_LOCK ? "LOCKS" : "EDIT")
 #endif
 static void draw_header(void);
 static void draw_lower(void);
@@ -7728,11 +7789,16 @@ static void draw_lower(void)
     char t[24];
     int i;
     for (i = 0; i < 4; i++) {                  /* K1 .. K4 in a row, as the knobs under the screen */
-        int kn = PAGE_KNOB[set.page][i];
+#if PLAT_SMK37
+        const int pg = set.page;
+#else
+        const int pg = stp_page();             /* (a step held for its locks: whose they are) */
+#endif
+        int kn = PAGE_KNOB[pg][i];
         int32_t cx = i * 60 + 30;
         if (kn == K_NONE)
             continue;
-        dial_label(cx, 4, PAGE_NAME[set.page][i], C_GRAY, &FONT_XS, 58);
+        dial_label(cx, 4, PAGE_NAME[pg][i], C_GRAY, &FONT_XS, 58);
         if (lock_seen(kn) >= 0) {              /* a pad held: its step's lock, in violet; a white dot where the knob is */
             float x = (float)lock_seen(kn) / 200.0f, a = (clamp01(knob_value(kn)) - 0.5f) * DIAL_SWEEP;
             const uint16_t LOCKED = RGB(0xC0, 0x84, 0xFC);
@@ -7926,6 +7992,44 @@ static void draw_orbit(float cx, float cy, float R, float w, uint16_t c)   /* a 
         }
     }
 }
+#if !PLAT_SMK37
+/* what K1..K4 are now, in a row, the values under the names (two) or, where there is no room, instead of them: the page's; with a
+ * step held, for REC its note, for the locks theirs, those there are in violet */
+static void draw_values(int32_t y, int two)
+{
+    const acid_grid_t *g = &sq.grid;
+    int i, st = ui.cursor, rec = stp_seq() && stp.held;
+    char t[24];
+    for (i = 0; i < 4; i++) {
+        int kn = PAGE_KNOB[stp_page()][i], l = lock_seen(kn);
+        const char *name = rec ? STEP_KNOB[i] : PAGE_NAME[stp_page()][i];
+        uint16_t c = l >= 0 ? RGB(0xC0, 0x84, 0xFC) : C_HI;
+        t[0] = 0;
+        if (rec) {
+            if (!g->gate[st])
+                text_cat(t, i == 3 ? "REST" : "-");
+            else if (i == 0)
+                note_name(36 + 12 * (set.octave + 1) + set.root + sq_xpose + acid_semi_of(g->deg[st], g->oct[st], set.scale), t);
+            else if (i == 1) {
+                int o = step_oct(g, st);
+                text_cat(t, o > 0 ? "+" : o < 0 ? "-" : "");
+                int_text(o < 0 ? -o : o, t + (o != 0));
+            } else if (i == 2)
+                text_cat(t, g->accent[st] ? g->slide[st] ? "BOTH" : "ACC" : g->slide[st] ? "SLIDE" : "-");
+            else
+                text_cat(t, g->tie[st] ? "TIE" : "NOTE");
+        } else if (kn == K_NONE)
+            continue;
+        else
+            knob_text_of(kn, l >= 0 ? (float)l / 200.0f : knob_value(kn), t);
+        if (two) {
+            dial_label(30 + 60 * i, y, name, C_GRAY, &FONT_XS, 58);
+            dial_label(30 + 60 * i, y + 15, t, c, &FONT_B, 58);
+        } else
+            dial_label(30 + 60 * i, y, name, c, &FONT_T, 58);
+    }
+}
+#endif
 /* the EUCLID screen (as KNOBtek's): the loop as a ring of dots, the first step on top. They are the sequencer's own steps,
  * in the pads' colours: a note blue, accented amber, sliding cyan, held dim blue, a rest small and grey; the one playing
  * ringed in white. The faders' values in the corners; on the FM-1 the knobs' in a row over them, and the pages */
@@ -7938,7 +8042,10 @@ static void draw_euclid(void)
     const acid_grid_t *g = &sq.grid;
     char t[16], d[4];
 #if !PLAT_SMK37
-    ring_sig = (uint32_t)grid_version << 16 | (uint32_t)sq.step << 8 | (uint32_t)seq_len() << 1 | sq.running;
+    ring_sig = ring_now();
+#endif
+#if !PLAT_SMK37
+    const uint16_t VIOLET = RGB(0xC0, 0x84, 0xFC);
 #endif
     for (band = 0; band < 2; band++) {
         float cy = CY - (float)(band * 104);
@@ -7955,10 +8062,24 @@ static void draw_euclid(void)
                 draw_dot(x, y, on + 6.0f, RGB(0xE0, 0x30, 0x30));
                 draw_dot(x, y, on + 3.0f, C_BLACK);
             }
+#else
+            {                                  /* REC: the step the keys are on; the locks: those held */
+                int k, mine = stp_seq() && i == ui.cursor;
+                for (k = 0; k < 16 && stp_on(); k++)
+                    mine |= (stp.held >> k & 1u) && stp.step[k] == i;
+                if (mine) {
+                    draw_dot(x, y, on + 6.0f, stp_on() ? VIOLET : RGB(0xE0, 0x30, 0x30));
+                    draw_dot(x, y, on + 3.0f, C_BLACK);
+                }
+            }
 #endif
             if (i == play)
                 draw_dot(x, y, (note ? on : off) + 3.0f, C_WHITE);
             draw_dot(x, y, note ? on : off, c);
+#if !PLAT_SMK37
+            if (stp_on() && step_locked(i))
+                draw_dot(x, y, on * 0.45f, VIOLET);
+#endif
         }
         int_text(hits, t);                     /* the middle, across both halves */
         text_cat(t, "/");
@@ -7981,12 +8102,8 @@ static void draw_euclid(void)
             cv_text(237 - text_w(&FONT_B, t), 87, &FONT_B, t, AK_AMBER);
         }
 #else
-        if (band) {                            /* the three knobs' values, over them, and the pages */
-            for (i = 0; i < 3; i++) {
-                dial_label(30 + 60 * i, 41, PAGE_NAME[PG_EUC][i], C_GRAY, &FONT_XS, 58);
-                knob_text(PAGE_KNOB[PG_EUC][i], t);
-                dial_label(30 + 60 * i, 56, t, C_HI, &FONT_B, 58);
-            }
+        if (band) {                            /* the knobs' values, over them, and the pages */
+            draw_values(41, 1);
             draw_nav(80);
         }
 #endif
@@ -9818,6 +9935,8 @@ void app_frame(void)
             last_lock = lock_n;
             if (!(ui.opts || ui.save || ui.list || ui.edit || ui.view))
                 redraw_low = 1;
+            else if (ui.edit)
+                ui.redraw = 1;
         }
     }
 #endif

@@ -15,14 +15,23 @@ wait 60
 expect hits 5
 expect even 1
 shot fm1_euclid.png
-turn K2 2
+turn K3 2
 wait 60
 expect rot 2
 expect even 1
-turn K3 -3
+turn K2 -3
 wait 60
 expect steps 13
 expect hits 5
+expect even 1
+# K4: ACCENTS, en el mismo ritmo
+turn K4 -100
+wait 60
+expect accents 0
+expect even 1
+turn K4 100
+wait 60
+expect accents 100
 expect even 1
 tap PLAY
 wait 900
@@ -75,3 +84,83 @@ reboot
 wait 600
 expect rate 3
 expect swing 75
+# REC en EUCLID: los pasos en el anillo, sin ir al editor
+tap HOME
+wait 60
+tap EDIT
+wait 60
+expect edit 1
+tap EDIT
+wait 60
+expect page 12
+expect edit 0
+tap REC
+wait 60
+expect page 12
+expect edit 0
+expect stepkeys 1
+expect steplocks 0
+key 4 down 60
+wait 60
+key 4 up
+wait 60
+expect cursor 2
+shot fm1_euclid_rec.png
+# suelta, K1 sigue siendo HITS; mantenida, K4 es el gate de ese paso y HITS no se toca de golpe
+turn K1 -30
+wait 60
+expect hits 0
+expect gate2 0
+key 4 down 60
+wait 60
+turn K4 1
+wait 60
+shot fm1_euclid_rec_paso.png
+key 4 up
+wait 60
+expect gate2 1
+expect hits 1
+expect page 12
+# otro toque la quita y otro la pone; girar un mando con ella no la quita
+key 4 down 60
+wait 60
+key 4 up
+wait 60
+expect gate2 0
+key 4 down 60
+wait 60
+key 4 up
+wait 60
+expect gate2 1
+turn SELECT 1
+wait 60
+expect cursor 3
+# ARP desde ahí: step locks en el anillo, con los mandos de la última página de sonido (VCF)
+tap ARP
+wait 60
+expect steplocks 1
+expect page 12
+expect edit 0
+key 4 down 60
+wait 60
+turn K1 -30
+wait 60
+expect locks 1
+expect hits 1
+shot fm1_euclid_lock.png
+key 4 up
+wait 60
+turn K1 1
+wait 60
+expect hits 2
+expect locks 1
+# y REC desde los locks
+tap REC
+wait 60
+expect steplocks 0
+expect stepkeys 1
+expect page 12
+tap REC
+wait 60
+expect stepkeys 0
+expect page 12

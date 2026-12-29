@@ -70,3 +70,10 @@ tap SEQ
 wait 4200
 expect turlock 0
 expect page 11
+# K4: ACCENTS
+turn K4 -100
+wait 60
+expect accents 0
+turn K4 30
+wait 60
+shot fm1_turing_acc.png
