@@ -12,6 +12,8 @@ wheel mod 60
 wait 50
 wheel mod 0
 wait 50
+spin K6 -1
+wait 40
 expect optcur 23
 expect optval 0
 shot smk37_model_a.png

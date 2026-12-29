@@ -190,6 +190,10 @@ aparatos. Lo que trajo la 1.7:
   YELLOW; quien tenía CONTRAST pasa solo a YELLOW con CONTRAST ON y SCENE NOTES.
 - **OPTIONS > SCENE** (1.7.2): lo que va sobre los diales, RIDE (el ciclista) o NOTES (los 16 pasos con sus notas), con
   cualquier color. El registro de opciones pasa a OPT8; los anteriores se pasan solos.
+- **OPTIONS > SEQUENCER** (ON/OFF, 1.7.3, sin publicar; pedido en el issue #6): en OFF, un módulo de sonido para otro
+  secuenciador. Ni PLAY ni el Start de fuera lo arrancan, las notas que entran suenan siempre y el reloj MIDI solo lleva el
+  delay y los LFO (el Start los pone al principio); a los 2 s sin reloj, vuelven a TEMPO. El registro pasa a OPT9. Pruebas
+  `app/tests/seq_off.txt` y `smk37_seq_off.txt`.
 - **Menú de páginas sin líneas**: las pestañas separadas por puntos, la página en el color del tema y «2/8» a la derecha.
 - **El SMK-37 de secuenciador externo**: todo sale a la vez por USB y por el minijack MIDI OUT. Las notas del
   secuenciador (SEQ NOTES OUT, de fábrica; un acento va a velocidad 127 y lo demás a 80; un slide se solapa con la

@@ -6,7 +6,7 @@ tap GLO
 wait 500
 spin K6 1
 wait 400
-said CONTRAST OFF, 2 OF 24
+said CONTRAST OFF, 2 OF 25
 spin K1 1
 wait 400
 expect optval 1

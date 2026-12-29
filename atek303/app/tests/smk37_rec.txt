@@ -181,6 +181,8 @@ wheel mod 0
 wait 50
 spin K6 -1
 wait 50
+spin K6 -1
+wait 40
 expect optcur 22
 spin K1 1
 wait 50

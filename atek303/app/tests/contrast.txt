@@ -6,7 +6,7 @@ tap GLO
 wait 500
 turn SELECT 1
 wait 400
-said CONTRAST OFF, 2 OF 23
+said CONTRAST OFF, 2 OF 24
 turn K1 1
 wait 400
 expect optval 1

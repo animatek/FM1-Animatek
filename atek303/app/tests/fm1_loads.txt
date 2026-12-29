@@ -27,7 +27,7 @@ tap GLO
 wait 60
 turn SELECT 40
 wait 60
-turn SELECT -1
+turn SELECT -2
 wait 60
 expect optcur 21
 turn K1 -1

@@ -302,8 +302,9 @@ static int8_t cur_preset = -1;                 /* the one loaded (or saved) last
 #undef OPT_MAGIC
 #define OPT7_MAGIC 0x4F505437u                 /* "OPT7", the FM-1's: PATTERN LOADS added, before SOUND MODEL */
 #endif
+#define OPT8_MAGIC 0x4F505438u                 /* "OPT8": CONTRAST and SCENE, after COLOR (OPT7_MAGIC: the one before, by its board) */
 #undef OPT_MAGIC
-#define OPT_MAGIC 0x4F505438u                  /* "OPT8": CONTRAST and SCENE, after COLOR (OPT7_MAGIC: the one before, by its board) */
+#define OPT_MAGIC 0x4F505439u                  /* "OPT9": SEQUENCER, the last */
 #define OPT3_MAGIC 0x4F505433u                 /* "OPT3": KNOB CC OUT added, before CUTOFF MIN */
 #define OPT2_MAGIC 0x4F505432u                 /* "OPT2": CLK OFFSET added, before KNOB CC OUT */
 enum { OP_COLOR,
@@ -317,6 +318,7 @@ enum { OP_COLOR,
        OP_FINE_END = OP_FINE + AT_NOPTS,
        OP_PATT = OP_FINE_END,                  /* what a pattern changes: 0 the sequence alone, 1 the sound too */
        OP_MODEL,                               /* the voice's sound model: 0 A, 1 B (at_model) */
+       OP_SEQ,                                 /* the sequencer: 0 off (a sound module, seq_off), 1 on */
        OP_N };
 #define CLK_OFS_MAX 40                         /* OPTIONS > CLK OFFSET: -40 .. +40 ms, stored + 40 */
 typedef struct {
@@ -349,6 +351,7 @@ static void options_defaults(void)
 #endif
     opt.v[OP_PATT] = !PLAT_SMK37;              /* (the SMK-37 has a bank of buttons for each; on the FM-1 a pattern was always its sound too) */
     opt.v[OP_MODEL] = 0;
+    opt.v[OP_SEQ] = 1;
 }
 static int opt_count(int i)                    /* how many choices item i has */
 {
@@ -357,7 +360,7 @@ static int opt_count(int i)                    /* how many choices item i has */
                                        2,
 #endif
     };
-    if (i == OP_PATT)
+    if (i == OP_PATT || i == OP_SEQ)
         return 2;
     if (i == OP_MODEL)
         return AT_NMODELS;
@@ -365,7 +368,7 @@ static int opt_count(int i)                    /* how many choices item i has */
 }
 /* the record of up to 1.7.1: without CONTRAST and SCENE, which are after COLOR now. Its COLOR 6 was CONTRAST: the yellow, with
  * both on. Returns 1 when opt has it */
-#define OLD_N (OP_N - 2)
+#define OLD_N (OP_SEQ - 2)
 #define OLD(i) ((i) - 2)
 static int options_old(int n)
 {
@@ -439,8 +442,9 @@ static int options_old(int n)
     opt.magic = OPT_MAGIC;
     opt.v[OP_COLOR] = old.v[OP_COLOR];
     opt.v[OP_CONTRAST] = opt.v[OP_SCENE] = old.v[OP_COLOR] == THEME_YELLOW;
-    for (i = OP_SCENE + 1; i < OP_N; i++)
+    for (i = OP_SCENE + 1; i < OP_SEQ; i++)
         opt.v[i] = old.v[OLD(i)];
+    opt.v[OP_SEQ] = 1;
 #if PLAT_SMK37
     opt.volume = old.volume;
 #endif
@@ -449,7 +453,15 @@ static int options_old(int n)
 static void options_load(void)
 {
     int i, n = plat_store_load(OBJ_OPTIONS, &opt, sizeof opt),
-        ok = opt.magic == OPT_MAGIC ? n == (int)sizeof opt : n > 0 && options_old(n);
+        ok = opt.magic == OPT_MAGIC ? n == (int)sizeof opt : n > 0 && opt.magic != OPT8_MAGIC && options_old(n);
+    if (n == (int)((4u + OP_SEQ + PLAT_SMK37 + 3u) & ~3u) && opt.magic == OPT8_MAGIC) {   /* 1.7.2's: before SEQUENCER */
+#if PLAT_SMK37
+        opt.volume = opt.v[OP_SEQ];            /* (VOLUME was in its place) */
+#endif
+        opt.v[OP_SEQ] = 1;
+        opt.magic = OPT_MAGIC;
+        ok = 1;
+    }
     for (i = 0; ok && i < OP_N; i++)
         ok = opt.v[i] < opt_count(i);
 #if PLAT_SMK37
@@ -1831,8 +1843,45 @@ static void live_hold(int n)                   /* the key is down past the middl
 }
 #endif
 static uint8_t clk_sent;                       /* a start went out: its stop goes too, CLOCK OUT off meanwhile or not */
+/* OPTIONS > SEQUENCER OFF: a sound module for another sequencer. Nothing starts it (PLAY, a MIDI start, the editor), so the
+ * notes that come in always play; the MIDI clock is only measured, for the delay's sync and the LFOs, which a start puts back
+ * at their beginning. Two seconds with no clock and they go by TEMPO again */
+static int seq_off(void) { return !opt.v[OP_SEQ]; }
+static struct { uint32_t t0, last; uint8_t n; float t16; } mclk;   /* render: the clock measured; t16 0: none */
+static void mclk_in(uint32_t st)
+{
+    uint32_t gap = sq.now - mclk.last;
+    if (st == 0xFAu) {
+        lfo_n = 0;
+        lfo_at = 0.0f;
+        mclk.n = 0;
+    }
+    if (st != 0xF8u)
+        return;
+    sq.ext = 1;
+    if (!mclk.n || gap > (uint32_t)SR / 4u) {  /* the first one (or after a stop; 30 BPM is one each 83 ms) */
+        mclk.t0 = sq.now;
+        mclk.n = 0;
+    } else if (mclk.n == 24u || (mclk.n == 6u && mclk.t16 == 0.0f)) {   /* over a quarter note: the clocks come at a block's grain */
+        float t = (float)(sq.now - mclk.t0) * 6.0f / ((float)mclk.n * SR), d = t - mclk.t16;
+        if (t > 0.0f)                          /* (near: eased, or the delay would tremble; another tempo: that one) */
+            mclk.t16 = d < 0.03f * t && d > -0.03f * t ? mclk.t16 + 0.25f * d : t;
+        if (mclk.n == 24u) {
+            mclk.t0 = sq.now;
+            mclk.n = 0;
+        }
+    }
+    mclk.n++;
+    mclk.last = sq.now;
+}
+static float free_t16(void)                    /* a sixteenth with the sequencer stopped, seconds */
+{
+    return seq_off() && mclk.t16 > 0.0f ? mclk.t16 : 15.0f / (float)(set.tempo < 30u ? 30u : set.tempo);
+}
 static void seq_play(int on)
 {
+    if (on && seq_off())
+        return;
     if (on && !sq.running) {
         lfo_n = 0;                             /* the LFOs from their start */
         if (chain.n)                           /* from its first */
@@ -2051,6 +2100,10 @@ static void seq_fire(void)                     /* MIDI clock: a step plays (CLK 
 }
 static void seq_clock(uint32_t st)             /* render: MIDI realtime messages */
 {
+    if (seq_off()) {
+        mclk_in(st);
+        return;
+    }
     if (st == 0xFAu) {                         /* start */
         sq.ext = 1;
         sq.running = 0;
@@ -2411,7 +2464,7 @@ static void lfo_apply(float *mod, uint32_t n)  /* render, each chunk */
     int l;
     if (sq.running)
         lfo_where();
-    else if ((lfo_at += (float)n / SR * (float)set.tempo * (1.0f / 15.0f)) >= 1.0f) {   /* stopped: on, at TEMPO */
+    else if ((lfo_at += (float)n / (SR * free_t16())) >= 1.0f) {   /* stopped: on, at TEMPO (SEQUENCER OFF: the MIDI clock) */
         lfo_at -= 1.0f;
         lfo_n++;
     }
@@ -2622,8 +2675,10 @@ static void app_render_events(void)
                 ui_note = -1;
             }
         } else if (kind == EV_PLAY) {
-            sq.ext = 0;
-            seq_play(!sq.running);
+            if (!seq_off()) {
+                sq.ext = 0;
+                seq_play(!sq.running);
+            }
         }
         else if (kind == EV_SCALE) {
             scale_set((int)a);
@@ -2664,7 +2719,7 @@ static void app_render_events(void)
             pend_off();
             lv.kept = 0;
             lv_last = -1;
-            if (!sq.running) {
+            if (!sq.running && !seq_off()) {
                 sq.ext = 0;
                 seq_play(1);
             }
@@ -2749,8 +2804,20 @@ static void app_render_events(void)
     }
     if (loop_e && loop_a >= seq_top())         /* (STEPS went under it: it is no more) */
         loop_e = 0;
+    if (seq_off()) {
+        if (sq.running)                        /* turned off while it played */
+            seq_play(0);
+        if (mclk.t16 > 0.0f && sq.now - mclk.last > 2u * (uint32_t)SR) {   /* the clock is gone */
+            mclk.t16 = 0.0f;
+            mclk.n = 0;
+            sq.ext = 0;
+        }
+    } else if (mclk.t16 > 0.0f || mclk.n) {
+        mclk.t16 = 0.0f;
+        mclk.n = 0;
+    }
     midi_in();
-    fx_tempo(sq.running && sq.ext ? sq.t16 : 15.0f / (float)(set.tempo < 30u ? 30u : set.tempo));
+    fx_tempo(sq.running && sq.ext ? sq.t16 : free_t16());
 }
 static void app_render_voice(float *out, uint32_t n)
 {
@@ -4070,6 +4137,7 @@ static const char *const OPT_LABEL[OP_N] = {"COLOR", "CONTRAST", "SCENE", "MIDI 
     "OTA SATURATION", "OUT SATURATION", "ANALOG DRIFT", "UNIT", "CUTOFF MIN",
     "PATTERN LOADS",
     "SOUND MODEL",
+    "SEQUENCER",
 };
 static const char *const OPT_SECTION[OP_N] = {"DISPLAY", 0, 0, "MIDI", 0, 0, 0, 0, 0,
 #if PLAT_SMK37
@@ -4078,6 +4146,7 @@ static const char *const OPT_SECTION[OP_N] = {"DISPLAY", 0, 0, "MIDI", 0, 0, 0, 
     "FINE TUNING", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     "PATTERNS",
     "SOUND",
+    "SEQUENCER",
 };
 static void opt_value_text(int i, char *t)
 {
@@ -4115,7 +4184,7 @@ static void opt_value_text(int i, char *t)
         int_text(v - CLK_OFS_MAX, t + (v > CLK_OFS_MAX));
         text_cat(t, " MS");
     }
-    else if (i < OP_FINE)
+    else if (i < OP_FINE || i == OP_SEQ)
         text_cat(t, v ? "ON" : "OFF");
     else
         text_cat(t, FINE[i - OP_FINE][v]);
@@ -5048,6 +5117,10 @@ static int live_keys_on(void)                  /* the keys are the take's (not i
 }
 static void live_start(void)
 {
+    if (seq_off()) {
+        app_say("SEQUENCER", "OFF");
+        return;
+    }
     smk.rec = 0;                               /* (REC went down first: its step recording is not what was asked) */
     ui.edit = ui.list = 0;
     ui.view = VIEW_ROLL;
@@ -6170,6 +6243,8 @@ static void input(void)
         else if ((k == B_PLAY && (btn >> B_REC & 1u) && !ui.oct_hold) || (k == B_REC && (btn >> B_PLAY & 1u) && !ui.oct_hold))
             live_start();
 #endif
+        else if (k == B_PLAY && seq_off())
+            app_say("SEQUENCER", "OFF");
         else if (k == B_PLAY)
             post(EV_PLAY, 0, 0);
 #if PLAT_SMK37
@@ -9865,7 +9940,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
         uint32_t want;
         if (n != 1u || a[0] > 2u)
             break;
-        want = a[0] == 2u ? sq.running : a[0];
+        want = a[0] == 2u ? sq.running : a[0] && !seq_off();
         if (a[0] != 2u && want != sq.running)
             post(EV_PLAY, 0, 0);
         px_begin(15);
@@ -10554,6 +10629,8 @@ int app_expect(const char *what, int *got)
         *got = (int)(set.param[AT_ENVMOD] * 100.0f + 0.5f);
     else if (!strcmp(what, "running"))
         *got = sq.running;
+    else if (!strcmp(what, "delayms"))         /* the delay's time */
+        *got = (int)(fx_delay_seconds() * 1000.0f + 0.5f);
 #if PLAT_SMK37
     else if (!strcmp(what, "live"))
         *got = smk.live;

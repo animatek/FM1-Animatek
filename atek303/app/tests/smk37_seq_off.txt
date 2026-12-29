@@ -1,0 +1,95 @@
+# OPTIONS > SEQUENCER OFF (placa smk37): un módulo de sonido para otro secuenciador (issue #6). Ni PLAY ni el Start de fuera lo arrancan,
+# las notas suenan siempre y el reloj MIDI solo mueve el delay y los LFO
+#   app/build/host/atek303-smk37_host app/tests/smk37_seq_off.txt app/build/host
+wait 4000
+listen
+expect running 0
+# en ON, como siempre: el Start lo arranca
+midi FA
+wait 20
+expect running 1
+# OFF mientras suena: se para
+tap GLO
+wait 200
+wheel mod 60
+wait 60
+wheel mod 0
+wait 300
+said SEQUENCER ON, 25 OF 25
+spin K1 -1
+wait 400
+expect optval 0
+expect running 0
+said SEQUENCER OFF
+shot smk37_seq_off_options.png
+tap HOME
+wait 300
+# el Start y el Continue de fuera no lo arrancan, y las notas suenan
+midi FA
+wait 20
+expect running 0
+midi 90 30 64
+wait 40
+expect note 48
+expect note 48
+midi FB
+wait 20
+expect running 0
+expect note 48
+midi FC
+wait 20
+expect note 48
+midi 80 30 00
+wait 40
+expect note -1
+# PLAY tampoco, y lo dice
+tap PLAY
+wait 300
+expect running 0
+said SEQUENCER OFF
+# el delay sigue al reloj de fuera: 21 ms por pulso son 119 BPM; 1/8 con puntillo, 378 ms
+expect delayms 360
+clock 80 21
+expect delayms >372
+expect delayms <384
+# otro tempo: 15 ms por pulso, 167 BPM
+clock 80 15
+expect delayms >265
+expect delayms <275
+expect running 0
+# los LFO: el Start los pone al principio y van con el reloj (96 pulsos, 16 semicorcheas; a TEMPO serían 12)
+midi FA
+clock 96 15
+expect lfon >14
+expect lfon <18
+# sin reloj, a los 2 s vuelve al TEMPO del aparato
+wait 2300
+expect delayms 360
+# se guarda
+reboot
+wait 4000
+midi FA
+wait 20
+expect running 0
+# y en ON otra vez, el Start lo arranca
+tap GLO
+wait 200
+wheel mod 60
+wait 60
+wheel mod 0
+wait 300
+spin K1 1
+wait 200
+expect optval 1
+tap HOME
+wait 300
+midi FC
+wait 20
+midi FA
+wait 20
+expect running 1
+midi FC
+wait 20
+tap PLAY
+wait 100
+expect running 1
