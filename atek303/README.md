@@ -190,6 +190,9 @@ aparatos. Lo que trajo la 1.7:
   YELLOW; quien tenía CONTRAST pasa solo a YELLOW con CONTRAST ON y SCENE NOTES.
 - **OPTIONS > SCENE** (1.7.2): lo que va sobre los diales, RIDE (el ciclista) o NOTES (los 16 pasos con sus notas), con
   cualquier color. El registro de opciones pasa a OPT8; los anteriores se pasan solos.
+- **El reloj del ordenador, de paso por el SMK-37** (1.7.3, sin publicar): con CLOCK OUT en ON, lo que llega por USB (pulsos,
+  Start, Continue y Stop) sale también por el jack MIDI OUT, y nunca de vuelta por USB. Cada pulso sale 5,8 ms después de
+  llegar, con el ritmo que traía. También con SEQUENCER en OFF. Prueba `app/tests/smk37_clock_thru.txt`.
 - **OPTIONS > SEQUENCER** (ON/OFF, 1.7.3, sin publicar; pedido en el issue #6): en OFF, un módulo de sonido para otro
   secuenciador. Ni PLAY ni el Start de fuera lo arrancan, las notas que entran suenan siempre y el reloj MIDI solo lleva el
   delay y los LFO (el Start los pone al principio); a los 2 s sin reloj, vuelven a TEMPO. El registro pasa a OPT9. Pruebas

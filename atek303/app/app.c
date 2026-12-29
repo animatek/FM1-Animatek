@@ -504,8 +504,43 @@ static int mo_due(uint32_t r)
     int32_t d = (int32_t)(due_q[r % MO_N].t - mo_now());
     return r != due_w && (d <= 0 || d >= 3 * (int32_t)MO_BLOCK);
 }
+/* CLOCK OUT with the clock from the computer: it is passed on to the MIDI OUT jack, so what hangs from it follows too. Never
+ * back to USB (it would go round). The render reads the messages a block at a time, up to 5.8 ms late: each clock goes out
+ * a block after it came in, at the pace it had. A start goes at once, and before it what was waiting: the first step's note
+ * is right behind, and a clock from before it would count as its first */
+static struct { uint32_t t, pkt; } thru_q[MO_N];
+static volatile uint32_t thru_w, thru_r;
+static void clk_thru(uint32_t st, uint32_t t)  /* render */
+{
+    uint32_t w = thru_w, i;
+    if (st != 0xF8u && st != 0xFAu && st != 0xFBu && st != 0xFCu)
+        return;
+    t += MO_BLOCK;
+    if (st == 0xFAu || st == 0xFBu) {
+        t = mo_now();
+        for (i = thru_r; i != w; i++)
+            thru_q[i % MO_N].t = t;
+    }
+    if (w - thru_r >= MO_N)
+        return;
+    thru_q[w % MO_N].t = t;
+    thru_q[w % MO_N].pkt = 0x0Fu | st << 8;
+    __asm volatile("" ::: "memory");
+    thru_w = w + 1u;
+}
+static void thru_tick(void)
+{
+    while (thru_r != thru_w) {
+        int32_t d = (int32_t)(thru_q[thru_r % MO_N].t - mo_now());
+        if (d > 0 && d < 3 * (int32_t)MO_BLOCK)
+            break;
+        plat_midi_send(thru_q[thru_r % MO_N].pkt, TO_TRS);
+        thru_r = thru_r + 1u;
+    }
+}
 void app_tick_fast(void)                       /* the jack and the computer each at its pace: one that does not read holds nobody */
 {
+    thru_tick();                               /* (first: a start, then its note) */
 #ifndef PLAT_HOST
     while (mo_due(due_j)) {
         plat_midi_send(due_q[due_j % MO_N].pkt, TO_TRS);
@@ -2592,6 +2627,10 @@ static void midi_in(void)                      /* render: the packets that came 
     while (plat_midi_in(&pkt, &port)) {
         uint32_t st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0x7Fu, d2 = pkt >> 24;
         if (st >= 0xF8u) {
+#if PLAT_SMK37
+            if (opt.v[OP_CLOCK_OUT] && port == PORT_USB)
+                clk_thru(st, plat_midi_in_t24());
+#endif
             if (st != 0xFEu)
                 seq_clock(st);
             continue;
@@ -10629,6 +10668,12 @@ int app_expect(const char *what, int *got)
         *got = (int)(set.param[AT_ENVMOD] * 100.0f + 0.5f);
     else if (!strcmp(what, "running"))
         *got = sq.running;
+#if PLAT_SMK37
+    else if (!strcmp(what, "clkthru"))         /* the computer's clock, passed on to the jack: messages */
+        *got = (int)thru_r;
+    else if (!strcmp(what, "clkthrulast"))     /* ... the last one's status: 248 a clock, 250 start, 251 continue, 252 stop */
+        *got = thru_r ? (int)(thru_q[(thru_r - 1u) % MO_N].pkt >> 8 & 0xFFu) : 0;
+#endif
     else if (!strcmp(what, "delayms"))         /* the delay's time */
         *got = (int)(fx_delay_seconds() * 1000.0f + 0.5f);
 #if PLAT_SMK37

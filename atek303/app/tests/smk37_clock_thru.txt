@@ -1,0 +1,90 @@
+# SMK-37: con CLOCK OUT, el reloj que manda el ordenador se reenvía por el jack MIDI OUT (y nunca de vuelta por USB)
+#   app/build/host/atek303-smk37_host app/tests/smk37_clock_thru.txt app/build/host
+# (el simulador no tiene el jack: clkthru cuenta lo que se le manda y clkthrulast dice lo último, 248 pulso, 250 Start, 251 Continue, 252 Stop)
+wait 4000
+# CLOCK OUT en OFF: nada
+midi FA
+clock 12 21
+wait 20
+expect running 1
+expect clkthru 0
+midi FC
+wait 20
+tap GLO
+wait 60
+spin K6 1
+wait 40
+spin K6 1
+wait 40
+spin K6 1
+wait 40
+spin K6 1
+wait 40
+spin K6 1
+wait 40
+spin K6 1
+wait 40
+expect optcur 6
+spin K1 1
+wait 40
+expect optval 1
+tap GLO
+wait 100
+# en ON: Start, cada pulso y Stop; por USB no vuelve nada
+out
+midi FA
+wait 5
+expect clkthrulast 250
+clock 24 21
+wait 20
+expect running 1
+expect clkthru 25
+expect clkthrulast 248
+expect_no_out USB F8 00 00
+expect_no_out USB FA 00 00
+expect clkout 0
+midi FC
+wait 20
+expect clkthrulast 252
+expect_no_out USB FC 00 00
+expect clkthru 26
+expect running 0
+# parado, el reloj del ordenador sigue pasando (un DAW lo manda siempre), y Continue
+clock 6 21
+wait 20
+expect clkthru 32
+midi FB
+wait 5
+expect clkthrulast 251
+midi FC
+wait 20
+expect clkthru 34
+# sin reloj de fuera, el suyo: como siempre, por los dos
+out
+tap PLAY
+wait 300
+expect_out USB FA 00 00
+expect_out USB F8 00 00
+expect clkthru 34
+tap PLAY
+wait 100
+# SEQUENCER en OFF también lo pasa: el SMK-37 no arranca y lo que cuelga de él sí
+tap GLO
+wait 60
+wheel mod 60
+wait 60
+wheel mod 0
+wait 100
+expect optcur 24
+spin K1 -1
+wait 40
+expect optval 0
+tap GLO
+wait 100
+out
+midi FA
+clock 6 21
+wait 20
+expect running 0
+expect clkthru 41
+expect clkthrulast 248
