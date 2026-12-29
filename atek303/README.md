@@ -60,14 +60,15 @@ solo están probados en el simulador y el emulador.
 - **Botones con otro reparto** (solo SMK-37): **PATCH** alterna VCF y VOICE; **PARA**, SEQ y PATTERN (el editor de pasos, con
   OCT− + PARA); **BT** abre la lista de presets y, dentro, carga el que esté marcado (guardar preset, con OCT− + BT, o FADER BANK +
   pad); **SCALE** abre las escalas.
-- **SCALE: 46 escalas** (solo SMK-37; el FM-1 sigue con sus ocho), CHROMATIC la primera y detrás siete grupos: ACID, MODES, MINOR, MAJOR, EAST, TENSE y MICRO.
+- **SCALE: 46 escalas**. En el FM-1, **SEL** abre y cierra la pantalla: SELECT o K1 recorren la lista y K2 cambia la ROOT; el SCALE de la
+  página SEQ recorre la misma (prueba `fm1_scales.txt`). En el SMK-37, botón SCALE. CHROMATIC la primera y detrás siete grupos: ACID, MODES, MINOR, MAJOR, EAST, TENSE y MICRO.
   `<` `>`, F1 o la rueda MOD (en los dos, arriba es el principio) recorren la lista y F2 cambia la ROOT (K6 sigue siendo DENSITY); SCALE otra vez vuelve. Debajo, una octava como la del
   sistema original: en azul la escala, un punto en la tónica, en blanco lo que toca la secuencia y en lila lo que se toca, con el
   nombre de la nota o del acorde. La voz es de una nota: el acorde se ve y sale por MIDI, pero suena la última tecla.
   Las diez de MICRO afinan cada grado en cents (salen escritos en su tecla), también al tocar; por MIDI va el semitono más
   cercano. Un patrón cromático (los clásicos) pasa a las notas más próximas de la escala y vuelve intacto con CHROMATIC. Un patrón
   guardado con una escala nueva no lo leen los firmwares anteriores. Pruebas `smk37_scales.txt` y `smk37_scales_classic.txt`.
-- **Las teclas, en la escala** (solo SMK-37): una tecla fuera de la escala elegida da la nota más cercana de ella (a igual distancia, la de
+- **Las teclas, en la escala** (en el FM-1, parado y en el editor; sonando transportan): una tecla fuera de la escala elegida da la nota más cercana de ella (a igual distancia, la de
   abajo), al tocar, por MIDI, en LIVE REC, SEQ REC, el editor y pad + tecla. La octava de SCALE enseña lo que suena. Con CHROMATIC y
   USER suenan todas. No cambia el MIDI que entra de fuera ni la transposición con el secuenciador en marcha. Prueba `smk37_fit.txt`.
 - **USER 1 a 8: las afinaciones del dueño** (solo SMK-37), al final de la lista de SCALE. Se cargan desde el editor web, pestaña TUNINGS:
@@ -305,6 +306,7 @@ hace la voz). La resolución es de 32 muestras (0,7 ms).
 | HOME | recorre las páginas de sonido: VCF, VOICE, PATT, SEQ; desde el editor, la lista o un efecto, directo a VCF |
 | REC | las 16 teclas blancas son los pasos (encendido); otra vez, notas. Mantenida una: K1–K4 su step lock, SELECT su nota, OCT± su octava, ENV acento, LFO slide, REC quita sus locks |
 | OCT− + REC | deshace la última mutación o edición |
+| SEL | las escalas (SELECT o K1 la escala, K2 la tónica); otra vez, vuelve. En la lista de presets, carga |
 | OCT− + LFO / ARP | las páginas de los dos LFO / la de TURING |
 | GLO | **OPTIONS** (color, MIDI, ajuste fino); GLO otra vez, o cualquier botón menos OCT−, las cierra |
 | EDIT | lo de la secuencia, en ciclo: **editor → página SEQ → página PATT → editor** |

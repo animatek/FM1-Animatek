@@ -9,9 +9,10 @@ key 7 down
 wait 30
 expect note 48
 expect slide 0
+# (en la escala ACID: D da D#)
 key 9 down
 wait 30
-expect note 50
+expect note 51
 expect slide 1
 key 9 up
 wait 30

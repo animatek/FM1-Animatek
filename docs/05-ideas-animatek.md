@@ -115,20 +115,18 @@ percusión con los bombos, cajas y charles de Plaits y otras voces, como una caj
 
 ## Lo que tiene el SMK-37 y el FM-1 no (29/12)
 
-Ya llevado al FM-1 en la rama `atek303-1.7`, probado en el simulador y el emulador: los dos LFO, TURING y los pasos en las
-16 teclas blancas, con step locks. Lo decidió Javier: REC entra y sale de los pasos; fuera, el teclado transporta.
+Ya llevado al FM-1 en la rama `atek303-1.7`, probado en el simulador y el emulador: los dos LFO, TURING, los pasos en las
+16 teclas blancas con step locks, y las 46 escalas (SEL) con las teclas ajustadas. Lo decidió Javier: REC entra y sale de los pasos; fuera, el teclado transporta.
 
 | Del SMK-37 | ¿Al FM-1? | Dónde iría (propuesta) |
 | --- | --- | --- |
-| 46 escalas (diez microtonales) y su pantalla | Sí, lo primero | SCALE en la página SEQ; la octava, en la banda de arriba |
-| Teclas ajustadas a la escala | Sí, con las escalas | Al tocar, parado |
 | RATE (1 BAR a 1/32) y SWING | Sí | Página nueva TIME |
 | Bucle de pasos y último paso | Sí | En pasos: SEQ + una tecla, STEPS; SEQ + dos, el bucle |
 | EUCLID con HITS, STEPS, ROTATE y su anillo | Sí, después | Página propia; hoy solo DENSITY pone los golpes |
 | Mutaciones que esperan al final (NEXT) | Sí | Igual que ya hace SEQ |
 | PATTERN LOADS (cargar solo la secuencia) | Sí | OPTIONS |
 | LIVE REC | Después | REC + PLAY, en el teclado de notas |
-| Afinaciones USER (`.scl`, `.tun`) | Después de las escalas | Falta mirar el sitio en la flash |
+| Afinaciones USER (`.scl`, `.tun`) | Después | Falta mirar el sitio en la flash |
 | Dos bancos de 64, cadenas y cambios sin guardar | No por ahora | Tiene 32 huecos; sin pads pierde la gracia |
 | MIDI por el jack, faders y ruedas | No se puede | No tiene salida de jack, faders ni ruedas |
 
