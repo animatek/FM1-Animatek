@@ -1,5 +1,5 @@
 {
-  "what": "A TB-303 style acid synth with its own pattern generator: press PLAY and a line plays. Generate, mutate and undo patterns up to 64 steps, Euclidean rhythms, a step editor in a piano roll, and drive, crusher, chorus, phaser, synced delay, reverb and low cut. The ATEK303 engine from VCV Rack with 14 oscillators and two sound models, factory patterns and 32 slots, MIDI in, out and clock.",
+  "what": "A TB-303 style acid synth with its own pattern generator: press PLAY and a line plays. Step sequencer with step locks, loops, EUCLID and TURING, 46 scales, 14 oscillators, two LFOs, drive, chorus, phaser, delay and reverb. Two banks of 64 patterns, MIDI in, out and clock, and a web editor.",
   "author": "Animatek",
   "kinds": [
     "synth"
@@ -10,7 +10,9 @@
   "image": "atek303/art/cover.jpg",
   "color": "#2C7FFF",
   "smk37": {
-    "what": "ATEK303 on the SMK-37 Pro: the same acid voice with K1 to K8 always on the 303's knobs and the 16 pads as steps. Step locks for the sound, the effects and the LFOs, live and step recording, step loops, EUCLID and TURING sequencers, two synced LFOs, swing, 46 scales with microtuning and your own .scl and .tun files, and two banks of 64 patterns. Sends notes, clock and knobs over USB and MIDI OUT. For the Pro model only.",
-    "image": "atek303/art/smk37-card.png"
+    "what": "ATEK303 on the SMK-37 Pro: K1 to K8 are always the 303's knobs and the 16 pads are the steps. Step locks, live recording, loops, EUCLID and TURING, two LFOs, 46 scales plus your own .scl and .tun tunings, and two banks of 64 patterns. Plays other gear over USB and MIDI OUT. For the Pro only.",
+    "image": "atek303/art/smk37-card.png",
+    "install": "https://animatek.github.io/FM1-Animatek/atek303/install-smk37/",
+    "guide": "https://animatek.github.io/FM1-Animatek/atek303/cheatsheet-smk37/"
   }
 }

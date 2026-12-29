@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ATEK303 for M-VAVE FM-1 · Cheat sheet</title>
-<meta name="description" content="ATEK303 cheat sheet: buttons, pages, sequencer, step editor, presets and MIDI of the acid firmware for the M-VAVE FM-1.">
+<meta name="description" content="ATEK303 cheat sheet: buttons, pages, steps, patterns and MIDI of the acid firmware for the M-VAVE FM-1.">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,500;0,700;0,800;0,900;1,900&family=JetBrains+Mono:wght@700&display=swap');
 :root{--acid:#F5E60A;--amber:#FD9A00;--blue:#2C7FFF;--ink:#0b0c0e;--card:#16181C;--line:#2a2e35;--txt:#e8ecf3;--dim:#9AA2B5}
@@ -23,7 +23,7 @@ h1 span{color:var(--acid)}
 .sub b{color:var(--blue)}
 .tag{margin-left:auto;text-align:right;font-size:3mm;color:var(--dim);line-height:1.45}
 .tag strong{display:inline-block;background:var(--acid);color:#000;padding:.8mm 2.4mm;border-radius:1mm;font-weight:900;letter-spacing:.4mm;margin-bottom:1.2mm}
-.grid{display:grid;grid-template-columns:1fr 1.18fr 1fr;gap:4.5mm}
+.grid{zoom:.8;display:grid;grid-template-columns:1fr 1.18fr 1fr;gap:4.5mm}
 .box{background:var(--card);border:.3mm solid var(--line);border-radius:2.5mm;padding:3.2mm 3.6mm;margin-bottom:3mm}
 h2{margin:0 0 2.2mm;font-size:4.1mm;font-weight:900;letter-spacing:.5mm;text-transform:uppercase;display:flex;align-items:center;gap:2mm}
 h2::before{content:"";width:2.6mm;height:2.6mm;background:var(--acid);transform:rotate(45deg)}
@@ -31,8 +31,8 @@ h2.blue::before{background:var(--blue)}h2.amber::before{background:var(--amber)}
 table{width:100%;border-collapse:collapse;font-size:2.95mm}
 td{padding:.55mm 0;vertical-align:top;border-bottom:.2mm solid #23262c}
 tr:last-child td{border-bottom:0}
-td:first-child{width:23mm;white-space:nowrap}
-.ed td:first-child{width:27mm}
+td:first-child{width:1%;white-space:nowrap;padding-right:3mm}
+table+p,.cc+p{margin-top:1.8mm}
 .k{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:2.6mm;font-weight:700;background:#2a2e35;border:.25mm solid #3a3f48;border-bottom-width:.6mm;border-radius:.8mm;padding:.2mm 1.3mm;color:#fff}
 .k.acid{background:var(--acid);color:#000;border-color:#b9ad00}
 ol{margin:0;padding-left:4.5mm;font-size:3.05mm;line-height:1.5}
@@ -58,8 +58,9 @@ p+p{margin-top:1.4mm}
 .cc div span{display:block;font-family:'JetBrains Mono',monospace;color:var(--acid);font-size:2.9mm}
 footer{position:absolute;left:10mm;right:10mm;bottom:7mm;display:flex;justify-content:space-between;font-size:2.3mm;color:#6f7787}
 footer b{color:var(--dim)}
-@media screen and (max-width:1150px){.sheet{width:100%;height:auto;padding:24px 16px 60px}footer{position:static;flex-direction:column;gap:6px;margin-top:10px}.grid{grid-template-columns:1fr}h1{font-size:44px}}
-@media print{.grid{zoom:.86}} /* the last box, INSTALL / RESCUE, did not fit on the sheet */
+.three{grid-template-columns:1fr 1fr 1fr}.three .page{padding:1.5mm 1.9mm}
+.pads{display:grid;grid-template-columns:repeat(8,1fr);gap:.8mm;margin:1.6mm 0 1mm}.pads i{height:5mm;border-radius:.8mm;background:#2a2e35}.pads i.n{background:#9AA2B5}.pads i.a{background:var(--amber)}.pads i.s{background:#00C2FF}.pads i.p{background:#fff}.pads i.l{background:#A35BFF}
+@media screen and (max-width:1150px){.sheet{width:100%;height:auto;padding:24px 16px 60px}footer{position:static;flex-direction:column;gap:6px;margin-top:10px}.grid{zoom:1;grid-template-columns:1fr}h1{font-size:44px}}
 </style>
 </head>
 <body>
@@ -76,91 +77,98 @@ footer b{color:var(--dim)}
 </header>
 
 <div class="grid">
-<!-- column 1 -->
 <div>
   <div class="box">
     <h2>Quick start</h2>
     <ol>
-      <li><span class="k acid">PLAY</span> starts the pattern.</li>
+      <li><span class="k acid">PLAY</span> starts the pattern. <span class="k">SELECT</span> is the tempo.</li>
       <li><span class="k">K1</span>–<span class="k">K4</span> cutoff, reso, env mod, decay.</li>
-      <li><span class="k">SEQ</span> a brand-new acid line.</li>
-      <li><span class="k">ENV</span> <span class="k">LFO</span> <span class="k">ARP</span> mutate it; <span class="k">REC</span> undoes.</li>
+      <li><span class="k">SEQ</span> a new acid line. Hold it half a second and let go: mutate this one.</li>
       <li>Press a key: the line transposes, like on a 303.</li>
-      <li><span class="k">SAVE</span> twice keeps it as a preset with an acid name.</li>
+      <li><span class="k">SEL</span> and a white key: another pattern.</li>
+      <li><span class="k">SAVE</span> and a white key: keep yours.</li>
     </ol>
   </div>
   <div class="box">
-    <h2 class="amber">Buttons</h2>
+    <h2 class="amber">Buttons · tap again: next page</h2>
     <table>
       <tr><td><span class="k acid">PLAY</span></td><td>run / stop (internal or MIDI clock)</td></tr>
-      <tr><td><span class="k">SEQ</span></td><td>new pattern (next bar) · twice: EUCLID</td></tr>
-      <tr><td><span class="k">OCT−</span> + <span class="k">SEQ</span></td><td>LOCK: SEQ mutates (SEQ lit)</td></tr>
-      <tr><td><span class="k">ENV</span></td><td>mutate TIME · on the page in view</td></tr>
-      <tr><td><span class="k">LFO</span></td><td>mutate NOTES (octaves)</td></tr>
-      <tr><td><span class="k">ARP</span></td><td>mutate SLIDES and ACCENTS</td></tr>
-      <tr><td><span class="k">REC</span></td><td>undo the last mutation or edit</td></tr>
-      <tr><td><span class="k">EDIT</span></td><td>editor → SEQ → PATT</td></tr>
-      <tr><td><span class="k">ALGO</span></td><td>WAVE, from any page</td></tr>
-      <tr><td><span class="k">HOME</span></td><td>VCF → VOICE → PATT → SEQ</td></tr>
-      <tr><td><span class="k">GLO</span></td><td>OPTIONS: colour (6), MIDI, knob CCs, fine tuning, SOUND MODEL (A classic, B circuit)</td></tr>
-      <tr><td><span class="k">FX</span></td><td>effect pages (again: the next one)</td></tr>
-      <tr><td><span class="k">SAVE</span></td><td>save screen: slot, name</td></tr>
-      <tr><td><span class="k">OCT−</span> <span class="k">OCT+</span></td><td>octave (OCT− on release)</td></tr>
+      <tr><td><span class="k">HOME</span></td><td>VCF · VOICE</td></tr>
+      <tr><td><span class="k">FX</span></td><td>DRIVE · LOW CUT · CHORUS · DELAY · REVERB</td></tr>
+      <tr><td><span class="k">LFO</span></td><td>LFO 1 · LFO 2</td></tr>
+      <tr><td><span class="k">EDIT</span></td><td>step editor · EUCLID · TURING · PATTERN · SEQ</td></tr>
+      <tr><td><span class="k">ENV</span></td><td>scales: K1 the scale, K2 the root</td></tr>
+      <tr><td><span class="k">REC</span></td><td>step sequencer on the white keys</td></tr>
+      <tr><td><span class="k">ARP</span></td><td>step locks</td></tr>
+      <tr><td><span class="k">SEL</span> <span class="k">SAVE</span></td><td>load · save patterns</td></tr>
+      <tr><td><span class="k">ALGO</span></td><td>wave, from any page (14 oscillators)</td></tr>
+      <tr><td><span class="k">GLO</span></td><td>OPTIONS</td></tr>
+      <tr><td><span class="k">OCT−</span> + <span class="k">REC</span></td><td>UNDO; calls off what is waiting (NEXT)</td></tr>
       <tr><td>keys</td><td>stopped: play (hard = accent) · running: transpose</td></tr>
     </table>
   </div>
+  <div class="box">
+    <h2>Options · GLO</h2>
+    <p>Colour, MIDI channels, notes and clock out, <b>CLK OFFSET</b>, <b>KNOB CC OUT</b>, fine tuning, <b>PATTERN LOADS</b> (all, or the sequence only) and <b>SOUND MODEL</b> (A classic, B circuit). <span class="k">SELECT</span> the line, <span class="k">K1</span>–<span class="k">K4</span> the value.</p>
+  </div>
 </div>
-
-<!-- column 2 -->
 <div>
   <div class="box">
-    <h2 class="blue">8 pages · SELECT · K1–K4</h2>
+    <h2 class="blue">Pages · K1–K4</h2>
     <div class="pages">
-      <div class="page"><div class="t">VCF <span>VOICE 1</span></div><div class="knobs"><div>CUTOFF</div><div>RESO</div><div>ENV MOD</div><div>DECAY</div></div></div>
-      <div class="page"><div class="t">VOICE <span>VOICE 2</span></div><div class="knobs"><div>ACCENT</div><div>TUNE</div><div>WAVE<i>14 oscs</i></div><div>GATE<i>length</i></div></div></div>
-      <div class="page"><div class="t">PATT <span>PATTERN 1</span></div><div class="knobs"><div>DENSITY</div><div>RANGE</div><div>ACCENTS</div><div>SLIDES</div></div></div>
-      <div class="page"><div class="t">SEQ <span>PATTERN 2</span></div><div class="knobs"><div>STEPS<i>1–64</i></div><div>SCALE</div><div>TEMPO</div><div>ROOT</div></div></div>
-      <div class="page fx"><div class="t">DELAY <span>FX 1</span></div><div class="knobs"><div>TIME<i>1/16–1/4.</i></div><div>FEEDBACK</div><div>TONE</div><div>MIX</div></div></div>
-      <div class="page fx"><div class="t">CHORUS <span>FX 2</span></div><div class="knobs"><div>TYPE<i>chor/flang/phas</i></div><div>RATE</div><div>DEPTH</div><div>MIX</div></div></div>
-      <div class="page fx"><div class="t">DRIVE <span>FX 3</span></div><div class="knobs"><div>TYPE<i>od/rat/fuzz/crush</i></div><div>DRIVE</div><div>TONE</div><div>LEVEL</div></div></div>
-      <div class="page fx"><div class="t">REVERB <span>FX 4</span></div><div class="knobs"><div>DECAY</div><div>DAMP</div><div>SIZE</div><div>MIX</div></div></div>
+      <div class="page"><div class="t">VCF <span>HOME</span></div><div class="knobs"><div>CUTOFF</div><div>RESO</div><div>ENV MOD</div><div>DECAY</div></div></div>
+      <div class="page"><div class="t">VOICE <span>HOME</span></div><div class="knobs"><div>ACCENT</div><div>TUNE</div><div>GATE</div><div>–</div></div></div>
+      <div class="page"><div class="t">EUCLID <span>EDIT</span></div><div class="knobs"><div>HITS</div><div>STEPS</div><div>ROTATE</div><div>ACCENTS</div></div></div>
+      <div class="page"><div class="t">TURING <span>EDIT</span></div><div class="knobs"><div>LOCK</div><div>NOTES</div><div>RANGE</div><div>ACCENTS</div></div></div>
+      <div class="page"><div class="t">PATTERN <span>EDIT</span></div><div class="knobs"><div>DENSITY</div><div>RANGE</div><div>ACCENTS</div><div>SLIDES</div></div></div>
+      <div class="page"><div class="t">SEQ <span>EDIT</span></div><div class="knobs"><div>STEPS</div><div>TEMPO</div><div>RATE</div><div>SWING</div></div></div>
+      <div class="page fx"><div class="t">DRIVE <span>FX</span></div><div class="knobs"><div>TYPE</div><div>DRIVE</div><div>TONE</div><div>LEVEL</div></div></div>
+      <div class="page fx"><div class="t">CHORUS <span>FX</span></div><div class="knobs"><div>TYPE</div><div>RATE</div><div>DEPTH</div><div>MIX</div></div></div>
+      <div class="page fx"><div class="t">DELAY <span>FX</span></div><div class="knobs"><div>TIME</div><div>FEEDBACK</div><div>TONE</div><div>MIX</div></div></div>
+      <div class="page fx"><div class="t">REVERB <span>FX</span></div><div class="knobs"><div>DECAY</div><div>DAMP</div><div>SIZE</div><div>MIX</div></div></div>
+      <div class="page fx"><div class="t">LOW CUT <span>FX</span></div><div class="knobs"><div>LOW CUT</div><div>–</div><div>–</div><div>–</div></div></div>
+      <div class="page fx"><div class="t">LFO 1 · 2 <span>LFO</span></div><div class="knobs"><div>DEPTH</div><div>WAVE</div><div>RATE</div><div>DEST</div></div></div>
     </div>
-    <p class="note">DENSITY takes steps out and puts the same ones back; RANGE, ACCENTS and SLIDES change only what they say. SCALE and ROOT change at the output: the line keeps its shape. Up to 64 steps (4 pages of 16 in the editor). On screen: the four knobs as dials, and a ride through 12 landscapes at the tempo. Signal: voice → drive → chorus → ping-pong delay (synced) → reverb.</p>
+    <p class="note">DRIVE: overdrive, rat, fuzz, crush. CHORUS: chorus, flanger, phaser. TURING changes the notes as they play; LOCK at 100 % keeps them. RATE: 1 bar to 1/32. 46 scales in 7 groups: ACID, MODES, MINOR, MAJOR, EAST, TENSE and MICRO (microtonal).</p>
   </div>
   <div class="box">
-    <h2>Step editor · EDIT</h2>
+    <h2>Steps on the 16 white keys</h2>
     <div class="steps"><i class="n"></i><i></i><i class="n"></i><i class="a"></i><i></i><i class="n"></i><i class="t"></i><i></i><i class="n"></i><i class="s"></i><i class="n"></i><i></i><i class="a"></i><i class="n"></i><i class="t"></i><i class="n"></i></div>
     <div class="legend"><span><b style="background:var(--blue)"></b>note</span><span><b style="background:#1E4E9C"></b>tie</span><span><b style="background:#CFE6FF"></b>accent</span><span><b style="background:#00C2FF"></b>slide</span></div>
-    <table class="ed" style="margin-top:1.2mm">
-      <tr><td><span class="k">SELECT</span></td><td>step (the page follows)</td></tr>
-      <tr><td>a key</td><td>sets the step's note and moves on</td></tr>
-      <tr><td><span class="k">K1</span>–<span class="k">K4</span></td><td>semitone · octave · ACC/SLIDE · gate</td></tr><tr><td><span class="k">OCT-</span>+<span class="k">K4</span></td><td>hold OCT− and turn K4: STEPS (1–64)</td></tr>
-      <tr><td><span class="k">ENV</span> <span class="k">LFO</span></td><td>toggle ACCENT · toggle SLIDE</td></tr>
-      <tr><td><span class="k">REC</span> · <span class="k">EDIT</span>/<span class="k">HOME</span></td><td>undo · out to SEQ / to VCF</td></tr>
+    <table class="ed">
+      <tr><td><span class="k">REC</span></td><td>a tap puts a note, another takes it away. Hold the key + <span class="k">K1</span>–<span class="k">K4</span>: change that step</td></tr>
+      <tr><td><span class="k">ARP</span></td><td>step locks: hold a key + <span class="k">K1</span>–<span class="k">K4</span>, on any page. <span class="k">ARP</span> with the key held clears them</td></tr>
+      <tr><td><span class="k">SEQ</span> + 2 keys</td><td>loop those steps. + 1 key: end the loop, or set the last step</td></tr>
+      <tr><td>black keys 1–4</td><td>the page of 16 steps (up to 64)</td></tr>
+      <tr><td><span class="k">EDIT</span></td><td>the editor: <span class="k">SELECT</span> the step, <span class="k">K1</span>–<span class="k">K4</span> note, octave, acc/slide, gate; a key writes and moves on</td></tr>
     </table>
   </div>
 </div>
-
-<!-- column 3 -->
 <div>
   <div class="box">
-    <h2 class="amber">Presets · 32 slots</h2>
-    <p><span class="k">SAVE</span> opens the save screen: <span class="k">PRESETS</span> picks the slot, <span class="k">SELECT</span> a new acid name, <span class="k">SAVE</span> stores everything (pattern, voice, effects, tempo, scale, root); over a used slot it asks OVERWRITE? NO / YES. Any other button cancels.</p>
-    <p>15 factory presets in slots 1–15; a new FM-1 starts on 01. Turn <span class="k">PRESETS</span>: the list opens and loads each preset as the cursor reaches it; playing, at the pattern's end (<b>NEXT</b>). <span class="k">SEL</span> or a white key (presets 1–16 / 17–32) loads at once. <span class="k">ENV</span> twice deletes, <span class="k">SAVE</span> saves on that slot, <span class="k">HOME</span> closes.</p>
+    <h2 class="amber">Patterns · 2 banks of 64</h2>
+    <table>
+      <tr><td><span class="k">SEL</span>, a white key</td><td>load it; while it plays, at the end of this one (<b>NEXT</b>)</td></tr>
+      <tr><td><span class="k">SELECT</span></td><td>which 16 are on the keys · <span class="k">PRESETS</span> bank A / B</td></tr>
+      <tr><td>hold <span class="k">SEL</span> + keys</td><td>a chain, up to 32, round and round</td></tr>
+      <tr><td><span class="k">SAVE</span>, a white key</td><td>save there. In use: the same key again to confirm</td></tr>
+      <tr><td><span class="k">ENV</span> twice</td><td>delete</td></tr>
+    </table>
+    <p>A pattern keeps its sound, effects, LFOs and scale. Step locks, loops and chains are not saved. Bank B comes with 34 lines after acid classics. Unsaved changes stay until you switch off.</p>
   </div>
   <div class="box">
     <h2 class="blue">MIDI</h2>
-    <p>In: notes play (stopped) or transpose (running); clock drives the sequencer. Out (USB): keys and sequencer notes (accent 127), clock if asked, K1–K4 as CC 74–77. <span class="k">OPTIONS</span>: channels, <b>CLK OFFSET</b> (−16 ms).</p>
+    <p>Notes play (stopped) or transpose (running); clock drives the sequencer. Out by USB: notes (accent 127), clock and knobs, as OPTIONS say.</p>
     <div class="cc">
       <div><span>74</span>cutoff</div><div><span>75</span>reso</div><div><span>76</span>env mod</div><div><span>77</span>decay</div>
       <div><span>78</span>accent</div><div><span>79</span>tune</div><div><span>80</span>wave</div><div><span>USB</span>audio to PC</div>
     </div>
-    <p><b>Web editor</b> (Chrome or Edge, USB): every knob, the steps, the presets, both ways; no FM-1, it plays in the browser · animatek.github.io/FM1-Animatek/atek303/editor</p>
+    <p><b>Web editor</b> (Chrome or Edge, USB): the sound, the steps, the patterns and the screen · animatek.github.io/FM1-Animatek/atek303/editor</p>
   </div>
   <div class="box">
     <h2>Install · leave · rescue</h2>
-    <p>Install from The Firmware Hub (Chrome or Edge), battery charged, no hub. Any installer can put another firmware or M-VAVE's back.</p>
-    <p>Fails twice at start: safe mode (PLAY retries, REC updates). <span class="k">REC</span> held at power-on: the chip's update mode.</p>
+    <p>Install from The Firmware Hub or animatek.github.io/FM1-Animatek (Chrome or Edge), battery charged, no hub. Any installer can put another firmware or M-VAVE's back.</p>
+    <p>If it fails twice at start: safe mode (<span class="k">PLAY</span> retries, <span class="k">REC</span> updates).</p>
   </div>
 </div>
 </div>

@@ -3,11 +3,14 @@
 """ATEK303's pages for GitHub Pages (the gh-pages branch, checked out in SITE): fm1-base's installer and backup pages
 for a release, with the same bar on top as the rest of the site.
 
-    python3 tools/site_pages.py SITE 1.2          (after ./build.sh --release 1.2 and ./build.sh --web)
+    python3 tools/site_pages.py SITE 1.7          (after ./build.sh --release 1.7, the same with FM1B_BOARD=smk37
+                                                   FM1B_MODEL=pro, and ./build.sh --web)
 
 It runs fm1-base's tools/make_site.py on app/ and the release package, and from what it makes takes into
 SITE/atek303/:
   install/    the web installer (Chrome or Edge, Web MIDI): the package, back to the stock firmware, the crash report
+  install-smk37/   the same for the SMK-37 Pro's package (smk_installer). Each writes its own model only (one_model)
+  cheatsheet/, cheatsheet-smk37/   a sheet for each device
   backup/     backup and restore of the presets in the browser (fm1.toml backup = true)
   firmware/   the package the installer writes (atek303-X.Y.fwsc)
   play/       the browser version (app/build/emu)
@@ -16,6 +19,8 @@ and puts the bar (Try it, Install, Backup, Cheat sheet, Source) on those pages a
 Animatek's colours; and writes the front page (SITE/index.html), a hero with the cover. m-bootloader's
 option on the installer is left out: its own author warns about it on FM-1s with the newer flash (0xB36014). On Linux
 the installer writes the classic way (the fast one loses the USB there)."""
+import json
+import re
 import shutil
 import subprocess
 import sys
@@ -26,8 +31,12 @@ HERE = Path(__file__).resolve().parents[1]           # atek303/
 site, version = Path(sys.argv[1]).resolve(), sys.argv[2]
 out = site / "atek303"
 pkg = HERE / "app" / "build" / f"atek303-{version}.fwsc"
-if not pkg.exists():
-    sys.exit(f"no {pkg}: ./build.sh --release {version} first")
+smk = HERE / "app" / "build" / f"atek303-smk37-{version}.fwsc"
+SMK_PKG = f"atek303-{version}-smk37-pro.fwsc"        # (as the release names it)
+SMK_MODEL = "SMK-37 Pro"
+for f in (pkg, smk):
+    if not f.exists():
+        sys.exit(f"no {f}: ./build.sh --release {version} first (the SMK-37's with FM1B_BOARD=smk37 FM1B_MODEL=pro)")
 
 PAGES = [("play", "Try it"), ("editor", "Editor"), ("install", "Install"), ("backup", "Backup"), ("mirror", "Screen"), ("cheatsheet", "Cheat sheet")]
 # the bar, on every page; on fm1-base's three (play, install, backup) Animatek's colours over their own (their variables,
@@ -84,6 +93,95 @@ def classic_on_linux(page):
         page.write_text(html.replace(CLASSIC_OLD, CLASSIC_NEW), encoding="utf-8")
 
 
+# an installer writes the model of its package and no other. fm1-base's checks the model of a firmware that runs, but not
+# that of a device waiting in update mode (Updater.resume), and it would write an FM-1's image on an SMK-37 there, over
+# its calibration. Here a device of another model is never found (find is what install, resume and waitFor go through),
+# and what was there is told
+MODEL_PATCH = [
+    ("if (id && (!filter || filter(id))) return { link, id, name: input.name };",
+     "const hw = id ? (id.model === \"ota-FM1C\" ? \"FM-1\" : id.model.replace(/^ota-/i, \"\")) : \"\";\n"
+     "      if (id && this.model && hw !== this.model) { this.other = id.text; link.close(); continue; }\n"
+     "      if (id && (!filter || filter(id))) return { link, id, name: input.name };"),
+    ("    const dev = await this.findAny((id) => !IS_OTA(id));\n    if (!dev) throw",
+     "    this.other = \"\";\n    const dev = await this.findAny((id) => !IS_OTA(id));\n"
+     "    if (!dev && this.other) throw fail(\"model\", `the device is ${this.other}, the package is for ${product}`, ` (${this.other})`);\n"
+     "    if (!dev) throw"),
+    (CLASSIC_OLD, CLASSIC_OLD + " up.model = meta.product.split(\"_\")[0];"),
+]
+
+
+def patch(page, pairs):
+    html = page.read_text(encoding="utf-8")
+    for a, b in pairs:
+        if html.count(a) != 1:
+            sys.exit(f"{page}: {html.count(a)} times, not once (fm1-base changed): {a[:90]}")
+        html = html.replace(a, b)
+    page.write_text(html, encoding="utf-8")
+
+
+def one_model(page):
+    patch(page, MODEL_PATCH)
+
+
+# the other device's installer, over the page's title
+def devices(page, here, what="install", before="<main>"):
+    a = [("FM-1", f"../{what}/"), (SMK_MODEL, f"../{what}-smk37/")]
+    links = "".join(f'<a href="{u}"{" class=\"on\" aria-current=\"page\"" if n == here else ""}>{n}</a>' for n, u in a)
+    css = ("<style>.atek-dev{display:flex;gap:8px;margin:0 0 20px}.atek-dev a{padding:10px 18px;border:1.5px solid #2a2e35;"
+           "border-radius:999px;color:#9aa2b5;text-decoration:none;font-weight:600}"
+           ".atek-dev a.on{background:#2C7FFF;border-color:#2C7FFF;color:#fff}"
+           "body>.atek-dev{justify-content:center;margin:18px 0;font-size:16px}@media print{.atek-dev{display:none}}</style>")
+    patch(page, [(before, f'{before if before == "<main>" else ""}\n  <nav class="atek-dev" aria-label="Your device">{links}</nav>{"" if before == "<main>" else before}'), ("</head>", css + "\n</head>")])
+
+
+# the SMK-37 Pro's installer, from the FM-1's page: its package, its words, its ports' names; without what is the FM-1's
+# alone (M-VAVE's FM-1 file, m-bootloader)
+def smk_installer(page, product):
+    html = page.read_text(encoding="utf-8")
+    a = html.index("const meta = ") + len("const meta = ")
+    b = html.index(";\n", a)
+    meta = json.loads(html[a:b])
+    meta.update(product=product, pkg="../firmware/" + SMK_PKG, boot=None)
+    html = html[:a] + json.dumps(meta) + html[b:]
+    a, b = html.index("const TEXT = {"), html.index("let lang = ")
+    head = html[:html.index("<script")]
+    html = html[:a] + html[a:b].replace("FM-1", SMK_MODEL) + html[b:]
+    html = html.replace(head, head.replace("FM-1", SMK_MODEL), 1)
+    page.write_text(html, encoding="utf-8")
+    text = page.read_text(encoding="utf-8")
+    en = text.index("  en: {")
+    def words(key, new):
+        nonlocal text
+        m = re.compile(r'(?<=\s)' + key + r': "(?:[^"\\]|\\.)*"').search(text, en)
+        if not m:
+            sys.exit(f"{page}: no text {key} (fm1-base changed)")
+        text = text[:m.start()] + f"{key}: {json.dumps(new, ensure_ascii=False)}" + text[m.end():]
+    words("direct", "For the SMK-37 Pro only. Not for the SMK-37 Elite or the MKE-P37: this page does not write them.")
+    words("back", "To go back to the official firmware, use M-VAVE's own updater, M-UPGRADE (Downloads → PC Software → M-UPGRADE).")
+    words("brick", "Before your first install, copy the keyboard's whole memory with M-Flasher (Linux, macOS, Windows). "
+                   "It holds the calibration of your own keyboard, which no download can give you back:")
+    words("bricklink", "github.com/jvitkauskas/m-flasher")
+    words("confirmbak", "Installing can lose what ATEK303 has saved. Save your banks in the web editor, under PRESETS.")
+    words("backuplink", "Open the editor")
+    words("foreign", "The SMK-37 Pro is in the middle of an update of M-VAVE's own firmware, so nothing was written. Finish it with M-VAVE's updater, M-UPGRADE, and come back. The SMK-37 Pro reports: ")
+    text = text.replace("https://github.com/hugelton/felucca-bsp/tree/main/tools", "https://github.com/jvitkauskas/m-flasher")
+    text = text.replace('class="baklink" href="../backup/"', 'class="baklink" href="../editor/"')
+    text = text.replace('const PORT_NAMES = [', 'const PORT_NAMES = ["smk", ', 1)
+    text = text.replace("</head>", '<style>[data-t="stockh"],[data-t="stockwhy"],ol.small,#stockgo,#lang{display:none!important}</style>\n</head>', 1)
+    # an update of M-VAVE's own left halfway on an SMK-37 Pro is not ours to finish either (IS_MVAVE_LOADER)
+    old = "/^ota-FM-1_0\\d\\d$/i.test(id.text)"
+    if text.count(old) != 1:
+        sys.exit(f"{page}: IS_MVAVE_LOADER is not where it was (fm1-base changed)")
+    text = text.replace(old, "/^ota-SMK-37 Pro_0\\d\\d$/i.test(id.text)")
+    page.write_text(text, encoding="utf-8")
+
+
+def product_of(raw):                                  # (tools/make_site.py's: a byte after each of the first 20 blocks)
+    sys.path.insert(0, str(HERE / "base" / "tools"))
+    import make_site
+    return make_site.product_of(raw)
+
+
 def put_bar(page, here, theme=True):
     html = page.read_text(encoding="utf-8")
     if 'id="atek-bar"' in html:                     # (again on a page that has it: the bar as it is now)
@@ -103,8 +201,8 @@ FRONT = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ATEK303 for M-VAVE FM-1 · Animatek</title>
-<meta name="description" content="ATEK303, an acid firmware for the M-VAVE FM-1 by Animatek: play it in your browser, install it from the browser, back up your presets, read the cheat sheet.">
+<title>ATEK303 for M-VAVE FM-1 and SMK-37 Pro · Animatek</title>
+<meta name="description" content="ATEK303, an acid firmware for the M-VAVE FM-1 and SMK-37 Pro by Animatek: play it in your browser, install it from the browser, back up your presets, read the cheat sheet.">
 <meta property="og:image" content="https://animatek.github.io/FM1-Animatek/atek303/art/cover-1024.jpg">
 <link rel="icon" href="atek303/art/splash-smiley.png">
 <style>
@@ -129,6 +227,7 @@ a.sec{border:1.5px solid #2a2e35;color:#e8ecf3}
 a.sec:hover{border-color:#5DB7FF;color:#5DB7FF}
 .ver{margin:22px 0 0;color:#6f7787;font-size:13px}
 .ver b{color:#FD9A00;font-weight:600}
+.ver a{color:#9aa2b5}
 footer{color:#6f7787;font-size:13px;line-height:1.6;text-align:center;padding:24px 16px 36px;border-top:1px solid #1d2026}
 footer a{color:#9aa2b5}
 @media (max-width:760px){.hero{grid-template-columns:1fr;gap:32px;padding:28px 16px}
@@ -138,20 +237,21 @@ footer a{color:#9aa2b5}
 <body>
 {bar}
 <main class="hero">
-  <img src="atek303/art/cover.jpg" width="1024" height="1024" alt="ATEK303 by Animatek, firmware for the M-VAVE FM-1">
+  <img src="atek303/art/cover.jpg" width="1024" height="1024" alt="ATEK303 by Animatek">
   <div>
-    <p class="kicker">Firmware for the M-VAVE FM-1</p>
+    <p class="kicker">Firmware for the M-VAVE FM-1 and SMK-37 Pro</p>
     <p class="lead">An acid machine: the ATEK303 voice from VCV Rack with its own pattern generator. Press PLAY and a line plays.</p>
-    <p class="sub">14 oscillators, 64 steps with a piano-roll editor, drive, chorus, phaser, a synced delay and a reverb, 15 factory presets in 32 slots, MIDI in, out and clock. A web editor shows the whole sound, the steps and the presets on the big screen, both ways.</p>
+    <p class="sub">14 oscillators and two sound models, a step sequencer with step locks, EUCLID and TURING, 46 scales, two LFOs, drive, chorus, phaser, a synced delay and a reverb. Two banks of 64 patterns, MIDI in, out and clock. A web editor shows the whole sound, the steps and the presets on the big screen, both ways.</p>
     <div class="btns">
-      <a class="btn pri" href="atek303/play/">Play it in your browser</a>
       <a class="btn pri" href="atek303/install/">Install on your FM-1</a>
+      <a class="btn pri" href="atek303/install-smk37/">Install on your SMK-37 Pro</a>
+      <a class="btn sec" href="atek303/play/">Play it in your browser</a>
       <a class="btn sec" href="atek303/editor/">Edit it from your browser</a>
-      <a class="btn sec" href="atek303/backup/">Back up presets</a>
-      <a class="btn sec" href="atek303/cheatsheet/">Cheat sheet</a>
-      <a class="btn sec" href="atek303/firmware/{pkg}">Download .fwsc</a>
+      <a class="btn sec" href="atek303/backup/">Back up an FM-1's presets</a>
+      <a class="btn sec" href="atek303/cheatsheet/">FM-1 cheat sheet</a>
+      <a class="btn sec" href="atek303/cheatsheet-smk37/">SMK-37 cheat sheet</a>
     </div>
-    <p class="ver">Version <b>{version}</b> · Chrome or Edge to install, over USB</p>
+    <p class="ver">Version <b>{version}</b> · Chrome or Edge to install, over USB · Download the .fwsc: <a href="atek303/firmware/{pkg}">FM-1</a>, <a href="atek303/firmware/{smk}">SMK-37 Pro</a></p>
   </div>
 </main>
 <footer>The browser version runs the firmware's own code, compiled to WebAssembly (fm1-base's emulator). Computer keys and the mouse play it.<br>
@@ -172,13 +272,32 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copy(made / "firmware" / pkg.name, out / "firmware" / pkg.name)
 shutil.rmtree(out / "play", ignore_errors=True)
 shutil.copytree(HERE / "app" / "build" / "emu", out / "play", ignore=shutil.ignore_patterns("o2", "web", "*.o"))
-shutil.copy(HERE / "cheatsheet" / "index.html", out / "cheatsheet" / "index.html")
 (out / "editor").mkdir(parents=True, exist_ok=True)
 shutil.copy(HERE / "editor" / "index.html", out / "editor" / "index.html")
+patch(out / "install" / "index.html", [('<p><a href="../" data-t="manual">', '<p><a href="../../" data-t="manual">')])   # (atek303/ has no page)
+one_model(out / "install" / "index.html")          # (before classic_on_linux, which rewrites the same line)
+shutil.rmtree(out / "install-smk37", ignore_errors=True)
+shutil.copytree(out / "install", out / "install-smk37")
+product = product_of(smk.read_bytes())
+if not product.startswith(SMK_MODEL + "_") or product.split("_")[1] != product_of(pkg.read_bytes()).split("_")[1]:
+    sys.exit(f"{smk}: {product}, not the {SMK_MODEL}'s package of {version}")
+shutil.copy(smk, out / "firmware" / SMK_PKG)
+smk_installer(out / "install-smk37" / "index.html", product)
+devices(out / "install" / "index.html", "FM-1")
+devices(out / "install-smk37" / "index.html", SMK_MODEL)
 classic_on_linux(out / "install" / "index.html")
+classic_on_linux(out / "install-smk37" / "index.html")
+(out / "cheatsheet-smk37").mkdir(parents=True, exist_ok=True)
+for d in ("cheatsheet", "cheatsheet-smk37"):
+    for f in (HERE / d).iterdir():
+        shutil.copy(f, out / d / f.name)
+for d, n in (("cheatsheet", "FM-1"), ("cheatsheet-smk37", SMK_MODEL)):
+    devices(out / d / "index.html", n, "cheatsheet", '<div class="sheet">')
+for p in ("install-smk37", "cheatsheet-smk37"):
+    put_bar(out / p / "index.html", p[:-6], theme=p != "cheatsheet-smk37")
 for p, _ in PAGES:
     put_bar(out / p / "index.html", p, theme=p not in ("cheatsheet", "editor"))   # (the cheat sheet keeps its own look: it
                                                                                    # prints; the editor too: its own colours)
 (site / "index.html").write_text(FRONT.replace("{css}", BAR_CSS).replace("{bar}", bar("", up="atek303/"))
-                                 .replace("{pkg}", pkg.name).replace("{version}", version), encoding="utf-8")
+                                 .replace("{pkg}", pkg.name).replace("{smk}", SMK_PKG).replace("{version}", version), encoding="utf-8")
 print(f"{out}: play/, editor/, install/, backup/, mirror/, firmware/{pkg.name}, cheatsheet/ with the bar")

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ATEK303 for M-VAVE SMK-37 Pro · Cheat sheet</title>
+<meta name="description" content="ATEK303 cheat sheet: buttons, knobs, pads, patterns and MIDI of the acid firmware for the M-VAVE SMK-37 Pro.">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,500;0,700;0,800;0,900;1,900&family=JetBrains+Mono:wght@700&display=swap');
+:root{--acid:#F5E60A;--amber:#FD9A00;--blue:#2C7FFF;--ink:#0b0c0e;--card:#16181C;--line:#2a2e35;--txt:#e8ecf3;--dim:#9AA2B5}
+*{box-sizing:border-box}
+@page{size:A4 landscape;margin:0}
+html,body{margin:0;background:var(--ink);color:var(--txt);font-family:Inter,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sheet{width:297mm;height:210mm;margin:0 auto;padding:9mm 10mm 7mm;position:relative;overflow:hidden;
+  background:radial-gradient(circle at 92% 8%,rgba(245,230,10,.10),transparent 32%),radial-gradient(circle at 5% 100%,rgba(44,127,255,.10),transparent 35%),var(--ink)}
+.checker{position:absolute;left:0;right:0;height:5mm;background:repeating-conic-gradient(var(--acid) 0 25%,#000 0 50%) 0 0/5mm 5mm;opacity:.9}
+.checker.top{top:0}.checker.bottom{bottom:0}
+header{display:flex;align-items:center;gap:6mm;margin:2mm 0 3mm}
+header img.smiley{width:21mm;height:21mm;image-rendering:pixelated;border-radius:50%;box-shadow:0 0 0 1.2mm var(--acid),0 0 9mm rgba(245,230,10,.45)}
+h1{margin:0;font-size:15mm;line-height:.9;font-weight:900;font-style:italic;letter-spacing:-.6mm}
+h1 span{color:var(--acid)}
+.sub{font-size:3.6mm;font-weight:800;letter-spacing:.9mm;color:var(--dim);margin-top:1.6mm;text-transform:uppercase}
+.sub b{color:var(--blue)}
+.tag{margin-left:auto;text-align:right;font-size:3mm;color:var(--dim);line-height:1.45}
+.tag strong{display:inline-block;background:var(--acid);color:#000;padding:.8mm 2.4mm;border-radius:1mm;font-weight:900;letter-spacing:.4mm;margin-bottom:1.2mm}
+.grid{zoom:.765;display:grid;grid-template-columns:1fr 1.18fr 1fr;gap:4.5mm}
+.box{background:var(--card);border:.3mm solid var(--line);border-radius:2.5mm;padding:3.2mm 3.6mm;margin-bottom:3mm}
+h2{margin:0 0 2.2mm;font-size:4.1mm;font-weight:900;letter-spacing:.5mm;text-transform:uppercase;display:flex;align-items:center;gap:2mm}
+h2::before{content:"";width:2.6mm;height:2.6mm;background:var(--acid);transform:rotate(45deg)}
+h2.blue::before{background:var(--blue)}h2.amber::before{background:var(--amber)}
+table{width:100%;border-collapse:collapse;font-size:2.95mm}
+td{padding:.55mm 0;vertical-align:top;border-bottom:.2mm solid #23262c}
+tr:last-child td{border-bottom:0}
+td:first-child{width:1%;white-space:nowrap;padding-right:3mm}
+table+p,.cc+p{margin-top:1.8mm}
+.k{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:2.6mm;font-weight:700;background:#2a2e35;border:.25mm solid #3a3f48;border-bottom-width:.6mm;border-radius:.8mm;padding:.2mm 1.3mm;color:#fff}
+.k.acid{background:var(--acid);color:#000;border-color:#b9ad00}
+ol{margin:0;padding-left:4.5mm;font-size:3.05mm;line-height:1.5}
+ol li::marker{color:var(--acid);font-weight:900}
+p{margin:0;font-size:2.95mm;line-height:1.45;color:#cfd5df}
+p+p{margin-top:1.4mm}
+.pages{display:grid;grid-template-columns:1fr 1fr;gap:2.2mm}
+.page{border:.3mm solid var(--line);border-radius:1.8mm;padding:1.8mm 2.2mm;background:#101215}
+.page .t{display:flex;justify-content:space-between;align-items:baseline;font-size:3.1mm;font-weight:900;letter-spacing:.3mm}
+.page .t span{font-family:'JetBrains Mono',monospace;color:var(--acid);font-size:2.6mm}
+.page.fx .t span{color:var(--blue)}
+.knobs{display:grid;grid-template-columns:repeat(4,1fr);gap:1mm;margin-top:1.3mm}
+.knobs div{font-size:2.35mm;font-weight:800;text-align:center;background:#1c1f25;border-radius:.8mm;padding:.9mm .3mm;color:#dfe5ee}
+.knobs div i{display:block;font-style:normal;font-size:1.9mm;color:var(--dim);font-weight:700}
+.note{font-size:2.6mm;color:var(--dim);margin-top:1.8mm;line-height:1.4}
+.steps{display:flex;gap:.8mm;margin:1.6mm 0 .4mm}
+.steps i{flex:1;height:3.4mm;border-radius:.5mm;background:#2a2e35}
+.steps i.n{background:var(--blue)}.steps i.t{background:#1E4E9C}.steps i.a{background:#CFE6FF}.steps i.s{background:#00C2FF}
+.legend{display:flex;gap:3mm;font-size:2.3mm;color:var(--dim)}
+.legend b{display:inline-block;width:2.4mm;height:2.4mm;border-radius:.4mm;vertical-align:-.3mm;margin-right:.8mm}
+.cc{display:grid;grid-template-columns:repeat(4,1fr);gap:1mm;margin-top:1.4mm}
+.cc div{background:#101215;border:.25mm solid var(--line);border-radius:.8mm;text-align:center;padding:.8mm 0;font-size:2.4mm;font-weight:800}
+.cc div span{display:block;font-family:'JetBrains Mono',monospace;color:var(--acid);font-size:2.9mm}
+footer{position:absolute;left:10mm;right:10mm;bottom:7mm;display:flex;justify-content:space-between;font-size:2.3mm;color:#6f7787}
+footer b{color:var(--dim)}
+.three{grid-template-columns:1fr 1fr 1fr}.three .page{padding:1.5mm 1.9mm}
+.pads{display:grid;grid-template-columns:repeat(8,1fr);gap:.8mm;margin:1.6mm 0 1mm}.pads i{height:5mm;border-radius:.8mm;background:#2a2e35}.pads i.n{background:#9AA2B5}.pads i.a{background:var(--amber)}.pads i.s{background:#00C2FF}.pads i.p{background:#fff}.pads i.l{background:#A35BFF}
+@media screen and (max-width:1150px){.sheet{width:100%;height:auto;padding:24px 16px 60px}footer{position:static;flex-direction:column;gap:6px;margin-top:10px}.grid{zoom:1;grid-template-columns:1fr}h1{font-size:44px}}
+</style>
+</head>
+<body>
+<div class="sheet">
+<div class="checker top"></div>
+
+<header>
+  <img class="smiley" src="../art/splash-smiley.png" alt="ATEK303 acid smiley">
+  <div>
+    <h1>ATEK<span>303</span> <span style="color:var(--txt);font-size:.55em;letter-spacing:0">cheat sheet</span></h1>
+    <div class="sub">Acid firmware for the <b>M-VAVE SMK-37 Pro</b> · by Animatek</div>
+  </div>
+  <div class="tag"><strong>PRESS PLAY</strong><br>a line plays · turn the knobs · hit the pads<br>v1.7 · GPL-3.0 · github.com/animatek/FM1-Animatek</div>
+</header>
+
+<div class="grid">
+<div>
+  <div class="box">
+    <h2>Quick start</h2>
+    <ol>
+      <li><span class="k acid">SEQ PLAY</span> starts the pattern.</li>
+      <li><span class="k">K1</span>–<span class="k">K8</span> are always the same knobs. The faders are the page on screen.</li>
+      <li><span class="k">CHORD</span> a new acid line. Hold it: mutate this one.</li>
+      <li>Tap a pad: a note on or off.</li>
+      <li>Press a key: the line transposes.</li>
+      <li><span class="k">KNOB BANK</span> and a pad: another pattern.</li>
+    </ol>
+  </div>
+  <div class="box">
+    <h2>K1–K8 · on every page</h2>
+    <div class="knobs" style="margin:0"><div>CUTOFF<i>K1</i></div><div>RESO<i>K2</i></div><div>ENV MOD<i>K3</i></div><div>DECAY<i>K4</i></div><div>ACCENT<i>K5</i></div><div>DENSITY<i>K6</i></div><div>ACCENTS<i>K7</i></div><div>SLIDES<i>K8</i></div></div>
+    <p class="note">With <span class="k">OCT−</span> held: K6 TUNE · K7 WAVE · K8 VOLUME. With <span class="k">SEQ</span> held: K1 SWING.</p>
+  </div>
+  <div class="box">
+    <h2 class="amber">Buttons · tap again: next page</h2>
+    <table>
+      <tr><td><span class="k">PATCH</span></td><td>VCF · VOICE</td></tr>
+      <tr><td><span class="k">PARA</span></td><td>SEQ · PATTERN (<span class="k">OCT−</span> + it: step editor)</td></tr>
+      <tr><td><span class="k">SEQ</span></td><td>EUCLID · SEQUENCER · TURING</td></tr>
+      <tr><td><span class="k">FX</span></td><td>the effects</td></tr>
+      <tr><td><span class="k">ARP</span></td><td>LFO 1 · LFO 2</td></tr>
+      <tr><td><span class="k">SCALE</span></td><td>scales: F1 the scale, F2 the root</td></tr>
+      <tr><td><span class="k">&lt;</span> <span class="k">&gt;</span></td><td>page before / after</td></tr>
+      <tr><td><span class="k">CHORD</span></td><td>new line · held: mutate</td></tr>
+      <tr><td><span class="k">NOTE REPEAT</span></td><td>mutate the notes</td></tr>
+      <tr><td><span class="k">OCT−</span> + <span class="k">ARP</span></td><td>mutate slides and accents</td></tr>
+      <tr><td><span class="k">OCT−</span> + <span class="k">SEQ REC</span></td><td>UNDO; calls off what is waiting (NEXT)</td></tr>
+      <tr><td><span class="k">BT</span></td><td>list of patterns; again: load it now</td></tr>
+      <tr><td><span class="k">GLOBE</span></td><td>OPTIONS</td></tr>
+    </table>
+  </div>
+</div>
+<div>
+  <div class="box">
+    <h2 class="blue">Pages · faders F1–F4</h2>
+    <div class="pages">
+      <div class="page"><div class="t">VCF <span>PATCH</span></div><div class="knobs"><div>CUTOFF</div><div>RESO</div><div>ENV MOD</div><div>DECAY</div></div></div>
+      <div class="page"><div class="t">VOICE <span>PATCH</span></div><div class="knobs"><div>ACCENT</div><div>TUNE</div><div>WAVE</div><div>GATE</div></div></div>
+      <div class="page"><div class="t">SEQ <span>PARA</span></div><div class="knobs"><div>STEPS</div><div>SCALE</div><div>TEMPO</div><div>ROOT</div></div></div>
+      <div class="page"><div class="t">PATTERN <span>PARA</span></div><div class="knobs"><div>DENSITY</div><div>RANGE</div><div>ACCENTS</div><div>SLIDES</div></div></div>
+      <div class="page"><div class="t">EUCLID <span>SEQ</span></div><div class="knobs"><div>HITS</div><div>STEPS</div><div>ROTATE</div><div>ACCENTS</div></div></div>
+      <div class="page"><div class="t">SEQUENCER <span>SEQ</span></div><div class="knobs"><div>DENSITY</div><div>STEPS</div><div>STEP</div><div>RATE</div></div></div>
+      <div class="page"><div class="t">TURING <span>SEQ</span></div><div class="knobs"><div>LOCK</div><div>NOTES</div><div>RANGE</div><div>ACCENTS</div></div></div>
+      <div class="page fx"><div class="t">LFO 1 · 2 <span>ARP</span></div><div class="knobs"><div>DEPTH</div><div>WAVE</div><div>RATE</div><div>DEST</div></div></div>
+      <div class="page fx"><div class="t">DRIVE <span>FX</span></div><div class="knobs"><div>TYPE</div><div>DRIVE</div><div>TONE</div><div>LEVEL</div></div></div>
+      <div class="page fx"><div class="t">CHORUS <span>FX</span></div><div class="knobs"><div>TYPE</div><div>RATE</div><div>DEPTH</div><div>MIX</div></div></div>
+      <div class="page fx"><div class="t">DELAY <span>FX</span></div><div class="knobs"><div>TIME</div><div>FEEDBACK</div><div>TONE</div><div>MIX</div></div></div>
+      <div class="page fx"><div class="t">REVERB <span>FX</span></div><div class="knobs"><div>DECAY</div><div>DAMP</div><div>SIZE</div><div>MIX</div></div></div>
+    </div>
+    <p class="note">LOW CUT has its own page: F1. DRIVE: overdrive, rat, fuzz, crush. CHORUS: chorus, flanger, phaser. TURING changes the notes as they play; LOCK at 100 % keeps them. 46 scales in 7 groups: ACID, MODES, MINOR, MAJOR, EAST, TENSE and MICRO (microtonal), and 8 slots for your own .scl and .tun files (web editor, TUNINGS).</p>
+  </div>
+  <div class="box">
+    <h2>The 16 pads are the steps</h2>
+    <div class="pads"><i class="n"></i><i></i><i class="n"></i><i class="a"></i><i></i><i class="n"></i><i class="p"></i><i></i><i class="n"></i><i class="s"></i><i class="n"></i><i></i><i class="l"></i><i class="n"></i><i></i><i class="a"></i></div>
+    <div class="legend"><span><b style="background:#9AA2B5"></b>note</span><span><b style="background:var(--amber)"></b>accent</span><span><b style="background:#00C2FF"></b>slide</span><span><b style="background:#fff"></b>playing</span><span><b style="background:#A35BFF"></b>locked</span></div>
+    <table class="ed">
+      <tr><td>hold a pad +</td><td>a key: its note · <span class="k">OCT−</span> <span class="k">OCT+</span>: its octave</td></tr>
+      <tr><td>hold a pad +</td><td><span class="k">K6</span> <span class="k">K7</span> <span class="k">K8</span>: note, accent, slide on / off</td></tr>
+      <tr><td>hold a pad +</td><td><span class="k">K1</span>–<span class="k">K5</span> or a fader: a <b>step lock</b>, on the sound, the effects and the LFOs. + <span class="k">SEQ REC</span>: clear its locks</td></tr>
+      <tr><td><span class="k">SEQ</span> + 2 pads</td><td>loop those steps. + 1 pad: end the loop, or set the last step</td></tr>
+      <tr><td><span class="k">SEQ</span> + <span class="k">&lt;</span> <span class="k">&gt;</span></td><td>RATE: half or twice as fast (1 bar to 1/32)</td></tr>
+    </table>
+  </div>
+</div>
+<div>
+  <div class="box">
+    <h2>Record</h2>
+    <table class="ed">
+      <tr><td><span class="k">SEQ REC</span></td><td>step by step: a key writes the note and moves on · <span class="k">&gt;</span> a rest · <span class="k">&lt;</span> back · a pad goes to its step</td></tr>
+      <tr><td><span class="k">SEQ REC</span> + <span class="k">SEQ PLAY</span></td><td><b>LIVE REC</b>: what you play goes in, on the grid. <span class="k">SEQ REC</span> ends it</td></tr>
+      <tr><td><span class="k">CHORD</span> · <span class="k">NOTE REPEAT</span></td><td>accent · slide of the last note</td></tr>
+    </table>
+  </div>
+  <div class="box">
+    <h2 class="amber">Patterns · 2 banks of 64</h2>
+    <table class="ed">
+      <tr><td><span class="k">KNOB BANK</span>, a pad</td><td>load it; while it plays, at the end of this one (<b>NEXT</b>)</td></tr>
+      <tr><td>hold it + pads</td><td>a chain, up to 32, round and round</td></tr>
+      <tr><td><span class="k">FADER BANK</span>, a pad</td><td>save there. In use: the same pad again to confirm</td></tr>
+      <tr><td>hold either + <span class="k">OCT−</span> <span class="k">OCT+</span></td><td>bank A · bank B</td></tr>
+      <tr><td><span class="k">OCT−</span> <span class="k">OCT+</span></td><td>which 16 are on the pads</td></tr>
+    </table>
+    <p>Bank B comes with 34 lines after acid classics. Step locks, loops and chains are not saved.</p>
+  </div>
+  <div class="box">
+    <h2 class="blue">Wheels · MIDI</h2>
+    <p><b>PITCH</b> bends two semitones. <b>MOD</b> opens the filter, and walks the lists. Notes, clock, knobs and LFOs go out by USB and <b>MIDI OUT</b> together, as OPTIONS say.</p>
+    <div class="cc">
+      <div><span>74</span>cutoff</div><div><span>75</span>reso</div><div><span>76</span>env mod</div><div><span>77</span>decay</div>
+      <div><span>78</span>accent</div><div><span>79</span>tune</div><div><span>80</span>wave</div><div><span>1</span>mod</div>
+    </div>
+    <p><b>Web editor</b> (Chrome or Edge, USB): the sound, the steps, the patterns and the screen · animatek.github.io/FM1-Animatek/atek303/editor</p>
+  </div>
+  <div class="box">
+    <h2>Install · rescue</h2>
+    <p><b>SMK-37 Pro only</b>, not the Elite or the MKE-P37. Copy the whole memory with M-Flasher first: it holds your keyboard's calibration. Then install from animatek.github.io/FM1-Animatek (Chrome or Edge).</p>
+    <p>If it fails twice at start: safe mode (<span class="k">SEQ PLAY</span> retries, <span class="k">SEQ REC</span> updates).</p>
+  </div>
+</div>
+</div>
+
+<footer>
+  <span><b>ATEK303</b> · the voice of the ATEK303 VCV Rack module (Open303 by Robin Schmidt, MIT) · built on fm1-base (Charles Vestal) and felucca-bsp (Hügelton Instruments)</span>
+  <span>Not affiliated with M-VAVE or Roland · TB-303 is a trademark of Roland Corporation · <b>animatek.net</b></span>
+</footer>
+<div class="checker bottom"></div>
+</div>
+</body>
+</html>
