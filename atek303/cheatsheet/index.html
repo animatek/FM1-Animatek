@@ -1,65 +1,68 @@
 <!DOCTYPE html>
+<!-- tools/make_cheatsheets.py makes this page: change it there -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ATEK303 for M-VAVE FM-1 · Cheat sheet</title>
-<meta name="description" content="ATEK303 cheat sheet: buttons, pages, sequencer, step editor, presets and MIDI of the acid firmware for the M-VAVE FM-1.">
+<meta name="description" content="ATEK303 cheat sheet of the acid firmware for the M-VAVE FM-1: buttons, knobs, steps, patterns and MIDI.">
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,500;0,700;0,800;0,900;1,900&family=JetBrains+Mono:wght@700&display=swap');
-:root{--acid:#F5E60A;--amber:#FD9A00;--blue:#2C7FFF;--ink:#0b0c0e;--card:#16181C;--line:#2a2e35;--txt:#e8ecf3;--dim:#9AA2B5}
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+:root{--night:#151516;--paper:#fbf9f6;--grey:#b9b8bb;--line:#3b3b3e;--link:#85afff;--blue:#064CF0;--key:#2d2d31}
 *{box-sizing:border-box}
 @page{size:A4 landscape;margin:0}
-html,body{margin:0;background:var(--ink);color:var(--txt);font-family:Inter,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.sheet{width:297mm;height:210mm;margin:0 auto;padding:9mm 10mm 7mm;position:relative;overflow:hidden;
-  background:radial-gradient(circle at 92% 8%,rgba(245,230,10,.10),transparent 32%),radial-gradient(circle at 5% 100%,rgba(44,127,255,.10),transparent 35%),var(--ink)}
-.checker{position:absolute;left:0;right:0;height:5mm;background:repeating-conic-gradient(var(--acid) 0 25%,#000 0 50%) 0 0/5mm 5mm;opacity:.9}
-.checker.top{top:0}.checker.bottom{bottom:0}
-header{display:flex;align-items:center;gap:6mm;margin:2mm 0 3mm}
-header img.smiley{width:21mm;height:21mm;image-rendering:pixelated;border-radius:50%;box-shadow:0 0 0 1.2mm var(--acid),0 0 9mm rgba(245,230,10,.45)}
-h1{margin:0;font-size:15mm;line-height:.9;font-weight:900;font-style:italic;letter-spacing:-.6mm}
-h1 span{color:var(--acid)}
-.sub{font-size:3.6mm;font-weight:800;letter-spacing:.9mm;color:var(--dim);margin-top:1.6mm;text-transform:uppercase}
-.sub b{color:var(--blue)}
-.tag{margin-left:auto;text-align:right;font-size:3mm;color:var(--dim);line-height:1.45}
-.tag strong{display:inline-block;background:var(--acid);color:#000;padding:.8mm 2.4mm;border-radius:1mm;font-weight:900;letter-spacing:.4mm;margin-bottom:1.2mm}
-.grid{display:grid;grid-template-columns:1fr 1.18fr 1fr;gap:4.5mm}
-.box{background:var(--card);border:.3mm solid var(--line);border-radius:2.5mm;padding:3.2mm 3.6mm;margin-bottom:3mm}
-h2{margin:0 0 2.2mm;font-size:4.1mm;font-weight:900;letter-spacing:.5mm;text-transform:uppercase;display:flex;align-items:center;gap:2mm}
-h2::before{content:"";width:2.6mm;height:2.6mm;background:var(--acid);transform:rotate(45deg)}
-h2.blue::before{background:var(--blue)}h2.amber::before{background:var(--amber)}
-table{width:100%;border-collapse:collapse;font-size:2.95mm}
-td{padding:.55mm 0;vertical-align:top;border-bottom:.2mm solid #23262c}
-tr:last-child td{border-bottom:0}
-td:first-child{width:23mm;white-space:nowrap}
-.ed td:first-child{width:27mm}
-.k{display:inline-block;font-family:'JetBrains Mono',monospace;font-size:2.6mm;font-weight:700;background:#2a2e35;border:.25mm solid #3a3f48;border-bottom-width:.6mm;border-radius:.8mm;padding:.2mm 1.3mm;color:#fff}
-.k.acid{background:var(--acid);color:#000;border-color:#b9ad00}
-ol{margin:0;padding-left:4.5mm;font-size:3.05mm;line-height:1.5}
-ol li::marker{color:var(--acid);font-weight:900}
-p{margin:0;font-size:2.95mm;line-height:1.45;color:#cfd5df}
-p+p{margin-top:1.4mm}
-.pages{display:grid;grid-template-columns:1fr 1fr;gap:2.2mm}
-.page{border:.3mm solid var(--line);border-radius:1.8mm;padding:1.8mm 2.2mm;background:#101215}
-.page .t{display:flex;justify-content:space-between;align-items:baseline;font-size:3.1mm;font-weight:900;letter-spacing:.3mm}
-.page .t span{font-family:'JetBrains Mono',monospace;color:var(--acid);font-size:2.6mm}
-.page.fx .t span{color:var(--blue)}
-.knobs{display:grid;grid-template-columns:repeat(4,1fr);gap:1mm;margin-top:1.3mm}
-.knobs div{font-size:2.35mm;font-weight:800;text-align:center;background:#1c1f25;border-radius:.8mm;padding:.9mm .3mm;color:#dfe5ee}
-.knobs div i{display:block;font-style:normal;font-size:1.9mm;color:var(--dim);font-weight:700}
-.note{font-size:2.6mm;color:var(--dim);margin-top:1.8mm;line-height:1.4}
-.steps{display:flex;gap:.8mm;margin:1.6mm 0 .4mm}
-.steps i{flex:1;height:3.4mm;border-radius:.5mm;background:#2a2e35}
-.steps i.n{background:var(--blue)}.steps i.t{background:#1E4E9C}.steps i.a{background:#CFE6FF}.steps i.s{background:#00C2FF}
-.legend{display:flex;gap:3mm;font-size:2.3mm;color:var(--dim)}
-.legend b{display:inline-block;width:2.4mm;height:2.4mm;border-radius:.4mm;vertical-align:-.3mm;margin-right:.8mm}
-.cc{display:grid;grid-template-columns:repeat(4,1fr);gap:1mm;margin-top:1.4mm}
-.cc div{background:#101215;border:.25mm solid var(--line);border-radius:.8mm;text-align:center;padding:.8mm 0;font-size:2.4mm;font-weight:800}
-.cc div span{display:block;font-family:'JetBrains Mono',monospace;color:var(--acid);font-size:2.9mm}
-footer{position:absolute;left:10mm;right:10mm;bottom:7mm;display:flex;justify-content:space-between;font-size:2.3mm;color:#6f7787}
-footer b{color:var(--dim)}
-@media screen and (max-width:1150px){.sheet{width:100%;height:auto;padding:24px 16px 60px}footer{position:static;flex-direction:column;gap:6px;margin-top:10px}.grid{grid-template-columns:1fr}h1{font-size:44px}}
+html,body{margin:0;background:var(--night);color:var(--paper);font-family:Inter,system-ui,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.side{width:297mm;height:210mm;margin:0 auto;padding:8mm 13mm 7mm;display:flex;flex-direction:column;overflow:hidden;break-after:page}
+.side:last-child{break-after:auto}
+.top{display:flex;align-items:center;gap:2.2mm;padding-bottom:3mm;border-bottom:.25mm solid var(--grey);font-size:3.4mm;color:var(--grey)}
+.top img{width:6.4mm;height:6.4mm}.top b{font-size:5mm;font-weight:800;letter-spacing:-.035em;color:var(--paper)}
+.top span{margin-left:auto}
+.hero{display:grid;grid-template-columns:1.1fr 1fr;gap:10mm;align-items:center;padding:4.5mm 0 4.5mm}
+h1{margin:0 0 3.4mm;font-size:12.5mm;line-height:1;font-weight:800;letter-spacing:-.045em}
+h1 em{font-style:normal;color:var(--link)}
+.dev{display:block;width:100%;max-height:60mm}
+ol{list-style:none;counter-reset:n;margin:0;padding:0;font-size:3.6mm;line-height:1.35}
+ol li{counter-increment:n;position:relative;padding:.75mm 0 .75mm 6mm}
+ol li::before{content:counter(n);position:absolute;left:0;font-weight:800;color:var(--link)}
+section{border-top:.25mm solid var(--line);padding:3mm 0 0}
+h2{margin:0 0 2mm;font-size:5.2mm;line-height:1.1;font-weight:800;letter-spacing:-.035em}
+table{border-collapse:collapse;width:100%;font-size:3.4mm;line-height:1.35}
+th,td{text-align:left;vertical-align:top;padding:.7mm 0;font-weight:400}
+th{white-space:nowrap;padding-right:3mm;width:1%}
+td{color:#dddcdf}
+kbd{display:inline-block;font:700 .86em/1.3 Inter,system-ui,sans-serif;background:var(--key);color:#fff;border-radius:.9mm;padding:.15em .5em;white-space:nowrap}
+kbd.on{background:var(--blue)}
+p{margin:0 0 1.5mm;font-size:3.4mm;line-height:1.42;color:#dddcdf}
+b{font-weight:700;color:var(--paper)}
+.two{column-count:2;column-gap:12mm}.two tr{break-inside:avoid}
+.buttons{display:grid;grid-template-columns:1fr 1fr;column-gap:12mm}
+.front section{padding-bottom:3.4mm}
+.pages{display:grid;grid-template-columns:repeat(4,1fr);gap:2.8mm 7mm}
+.pages h3{display:flex;justify-content:space-between;align-items:center;margin:0 0 .9mm;font-size:3.7mm;font-weight:800;letter-spacing:-.01em}
+.pages h3 kbd{font-size:2.7mm}
+.pages ul{display:flex;justify-content:space-between;list-style:none;margin:0;padding:0;font-size:2.75mm;font-weight:600;color:var(--link)}
+.note{margin-top:2.6mm}
+.back{display:grid;grid-template-columns:1.12fr 1.12fr .9fr;gap:9mm;flex:1;padding-top:4.5mm}
+.back section{margin-bottom:4.5mm}.back section:first-child{border-top:0;padding-top:0}
+.back th{white-space:normal;width:31%}
+.back table,.back p{font-size:3.75mm}.back h2{font-size:5.8mm}.back table+p{margin-top:2mm}.back p.legend{font-size:3.2mm}.back p b{overflow-wrap:anywhere}
+.steps{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:1mm;margin:0 0 1.6mm}
+.steps i{height:6.5mm;border-radius:1mm}
+.legend{display:flex;gap:3.6mm;font-size:3mm;color:var(--grey)}
+.legend i{display:inline-block;width:2.6mm;height:2.6mm;border-radius:.6mm;margin-right:1mm;vertical-align:-.25mm}
+.cc{display:grid;grid-template-columns:repeat(4,1fr);gap:1.6mm 2mm;margin:2mm 0;font-size:3mm;color:var(--grey)}
+.cc b{display:block;font-size:4.2mm;font-weight:800;color:var(--link);letter-spacing:-.02em}
+footer{border-top:.25mm solid var(--line);padding-top:2mm;font-size:2.5mm;line-height:1.45;color:#96959a}
+@media screen and (max-width:1150px){
+.side{width:100%;height:auto;padding:20px 18px 8px;overflow:visible}.top{font-size:14px;gap:10px;padding-bottom:12px}.top img{width:30px;height:30px}.top b{font-size:20px}
+.hero,.buttons,.back{grid-template-columns:1fr;gap:0}.hero .dev{margin-top:20px;max-height:none}h1{font-size:44px;margin-bottom:16px}
+ol,table,p,.back table,.back p{font-size:16px}ol li{padding:4px 0 4px 26px}th,td{padding:5px 0}th{padding-right:12px}.back th{width:36%}h2,.back h2{font-size:25px;margin-bottom:10px}
+section,.back section:first-child{border-top:1px solid var(--line);padding:18px 0!important;margin:0!important}
+.pages{grid-template-columns:1fr;gap:16px}.pages h3{font-size:18px}.pages h3 kbd{font-size:13px}.pages ul{font-size:13px}
+.steps{gap:4px}.steps i{height:26px;border-radius:4px}.back p.legend{font-size:14px;flex-wrap:wrap;gap:12px}.legend i{width:12px;height:12px}.cc{font-size:14px;gap:12px}.cc b{font-size:20px}footer{font-size:13px;padding:14px 0 24px}
+kbd{border-radius:5px}.back .top{display:none}}
 </style>
+<style>.atek-dev{display:flex;gap:8px;margin:0 0 20px}.atek-dev a{padding:10px 18px;border:1.5px solid #2a2e35;border-radius:999px;color:#9aa2b5;text-decoration:none;font-weight:600}.atek-dev a.on{background:#2C7FFF;border-color:#2C7FFF;color:#fff}body>.atek-dev{justify-content:center;margin:18px 0;font-size:16px}@media print{.atek-dev{display:none}}</style>
 <style id="atek-bar-css">
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&display=swap');
 #atek-bar{background:#16181C;border-bottom:1px solid #2a2e35;font:600 15px/1 "Barlow Semi Condensed",system-ui,sans-serif;
@@ -75,114 +78,20 @@ footer b{color:var(--dim)}
 
 </style>
 </head>
-<body><nav id="atek-bar"><a class="home" href="../../">ATEK<b>303</b></a><a href="../play/">Try it</a><a href="../editor/">Editor</a><a href="../install/">Install</a><a href="../backup/">Backup</a><a href="../cheatsheet/" class="on">Cheat sheet</a><a class="src" href="https://github.com/animatek/FM1-Animatek">Source</a></nav>
-<div class="sheet">
-<div class="checker top"></div>
+<body><nav id="atek-bar"><a class="home" href="../../">ATEK<b>303</b></a><a href="../play/">Try it</a><a href="../editor/">Editor</a><a href="../install/">Install</a><a href="../backup/">Backup</a><a href="../mirror/">Screen</a><a href="../cheatsheet/" class="on">Cheat sheet</a><a class="src" href="https://github.com/animatek/FM1-Animatek">Source</a></nav>
 
-<header>
-  <img class="smiley" src="../art/splash-smiley.png" alt="ATEK303 acid smiley">
-  <div>
-    <h1>ATEK<span>303</span> <span style="color:var(--txt);font-size:.55em;letter-spacing:0">cheat sheet</span></h1>
-    <div class="sub">Acid firmware for the <b>M-VAVE FM-1</b> · by Animatek</div>
-  </div>
-  <div class="tag"><strong>PRESS PLAY</strong><br>a line plays · turn the knobs · it moves<br>v1.6.1 · GPL-3.0 · github.com/animatek/FM1-Animatek</div>
-</header>
-
-<div class="grid">
-<!-- column 1 -->
-<div>
-  <div class="box">
-    <h2>Quick start</h2>
-    <ol>
-      <li><span class="k acid">PLAY</span> starts the pattern.</li>
-      <li><span class="k">K1</span>–<span class="k">K4</span> cutoff, reso, env mod, decay.</li>
-      <li><span class="k">SEQ</span> a brand-new acid line.</li>
-      <li><span class="k">ENV</span> <span class="k">LFO</span> <span class="k">ARP</span> mutate it; <span class="k">REC</span> undoes.</li>
-      <li>Press a key: the line transposes, like on a 303.</li>
-      <li><span class="k">SAVE</span> twice keeps it as a preset with an acid name.</li>
-    </ol>
-  </div>
-  <div class="box">
-    <h2 class="amber">Buttons</h2>
-    <table>
-      <tr><td><span class="k acid">PLAY</span></td><td>run / stop (internal or MIDI clock)</td></tr>
-      <tr><td><span class="k">SEQ</span></td><td>new pattern · playing: at the next bar</td></tr>
-      <tr><td><span class="k">OCT−</span> + <span class="k">SEQ</span></td><td>LOCK: SEQ mutates (SEQ lit)</td></tr>
-      <tr><td><span class="k">ENV</span></td><td>mutate TIME · on the page in view</td></tr>
-      <tr><td><span class="k">LFO</span></td><td>mutate NOTES (octaves)</td></tr>
-      <tr><td><span class="k">ARP</span></td><td>mutate SLIDES and ACCENTS</td></tr>
-      <tr><td><span class="k">REC</span></td><td>undo the last mutation or edit</td></tr>
-      <tr><td><span class="k">EDIT</span></td><td>editor → SEQ → PATT</td></tr>
-      <tr><td><span class="k">ALGO</span></td><td>WAVE, from any page</td></tr>
-      <tr><td><span class="k">HOME</span></td><td>VCF → VOICE → PATT → SEQ</td></tr>
-      <tr><td><span class="k">GLO</span></td><td>OPTIONS: colour (6), MIDI, knob CCs, fine tuning, CUTOFF MIN</td></tr>
-      <tr><td><span class="k">FX</span></td><td>effect pages (again: the next one)</td></tr>
-      <tr><td><span class="k">SAVE</span></td><td>save screen: slot, name</td></tr>
-      <tr><td><span class="k">OCT−</span> <span class="k">OCT+</span></td><td>octave (OCT− on release)</td></tr>
-      <tr><td>keys</td><td>stopped: play (hard = accent) · running: transpose</td></tr>
-    </table>
-  </div>
+  <nav class="atek-dev" aria-label="Your device"><a href="../cheatsheet/" class="on" aria-current="page">FM-1</a><a href="../cheatsheet-smk37/">SMK-37 Pro</a></nav><div class="sheet">
+<div class="side front">
+<div class="top"><img src="../cheatsheet/animatek.png" alt=""><b>Animatek</b><span>ATEK303 1.7 for the M-VAVE FM-1</span></div>
+<div class="hero"><div><h1>ATEK303 <em>cheat sheet</em></h1><ol><li><kbd class="on">PLAY</kbd> starts the pattern. <kbd>SELECT</kbd> is the tempo.</li><li><kbd>K1</kbd>–<kbd>K4</kbd>: cutoff, reso, env mod, decay.</li><li><kbd>SEQ</kbd>: a new acid line. Hold it half a second and let go: mutate this one.</li><li>Press a key: the line transposes, like on a 303.</li><li><kbd>SEL</kbd> and a white key: another pattern.</li><li><kbd>SAVE</kbd> and a white key: keep yours.</li></ol></div><svg class="dev" viewBox="-14 -14 840 440" role="img" aria-label="M-VAVE FM-1"><rect x="12.0" y="18.0" width="800.0" height="400.0" rx="44" fill="#00000055"/><rect x="0.0" y="0.0" width="800.0" height="400.0" rx="44" fill="#3a3d44"/><rect x="4.0" y="4.0" width="792.0" height="392.0" rx="40" fill="#232428"/><circle cx="62.0" cy="62.0" r="27" fill="#0f1012"/><circle cx="62.0" cy="62.0" r="22.139999999999997" fill="#3a3d44"/><path d="M62 62L44.7 52.0" stroke="#f4f5f7" stroke-width="4.0" stroke-linecap="round"/><circle cx="132.0" cy="62.0" r="27" fill="#0f1012"/><circle cx="132.0" cy="62.0" r="22.139999999999997" fill="#3a3d44"/><path d="M132 62L142.0 44.7" stroke="#f4f5f7" stroke-width="4.0" stroke-linecap="round"/><circle cx="62.0" cy="142.0" r="27" fill="#0f1012"/><circle cx="62.0" cy="142.0" r="22.139999999999997" fill="#3a3d44"/><path d="M62 142L81.7 138.5" stroke="#f4f5f7" stroke-width="4.0" stroke-linecap="round"/><circle cx="132.0" cy="142.0" r="27" fill="#0f1012"/><circle cx="132.0" cy="142.0" r="22.139999999999997" fill="#3a3d44"/><path d="M132 142L125.2 123.2" stroke="#f4f5f7" stroke-width="4.0" stroke-linecap="round"/><rect x="186.0" y="30.0" width="196.0" height="168.0" rx="16" fill="#0b0c0f"/><rect x="198.0" y="42.0" width="172.0" height="144.0" rx="6" fill="#101818"/><circle cx="284.0" cy="60.0" r="8.5" fill="#FD9A00"/><circle cx="304.7" cy="64.1" r="4.25" fill="#2e3036"/><circle cx="322.2" cy="75.8" r="8.5" fill="#2C7FFF"/><circle cx="333.9" cy="93.3" r="8.5" fill="#22D3EE"/><circle cx="338.0" cy="114.0" r="8.5" fill="#2C7FFF"/><circle cx="333.9" cy="134.7" r="8.5" fill="#2C7FFF"/><circle cx="322.2" cy="152.2" r="8.5" fill="#FD9A00"/><circle cx="304.7" cy="163.9" r="4.25" fill="#2e3036"/><circle cx="284.0" cy="168.0" r="8.5" fill="#2C7FFF"/><circle cx="263.3" cy="163.9" r="8.5" fill="#FD9A00"/><circle cx="245.8" cy="152.2" r="8.5" fill="#2C7FFF"/><circle cx="234.1" cy="134.7" r="8.5" fill="#22D3EE"/><circle cx="230.0" cy="114.0" r="8.5" fill="#1E4E9C"/><circle cx="234.1" cy="93.3" r="4.25" fill="#2e3036"/><circle cx="245.8" cy="75.8" r="8.5" fill="#2C7FFF"/><circle cx="263.3" cy="64.1" r="8.5" fill="#FD9A00"/><circle cx="444.0" cy="62.0" r="27" fill="#0f1012"/><circle cx="444.0" cy="62.0" r="22.139999999999997" fill="#3a3d44"/><path d="M444 62L425.2 55.2" stroke="#f4f5f7" stroke-width="4.0" stroke-linecap="round"/><circle cx="532.0" cy="62.0" r="27" fill="#0f1012"/><circle cx="532.0" cy="62.0" r="22.139999999999997" fill="#3a3d44"/><path d="M532 62L538.8 43.2" stroke="#f4f5f7" stroke-width="4.0" stroke-linecap="round"/><circle cx="620.0" cy="62.0" r="27" fill="#0f1012"/><circle cx="620.0" cy="62.0" r="22.139999999999997" fill="#3a3d44"/><path d="M620 62L638.8 55.2" stroke="#f4f5f7" stroke-width="4.0" stroke-linecap="round"/><circle cx="708.0" cy="62.0" r="27" fill="#0f1012"/><circle cx="708.0" cy="62.0" r="22.139999999999997" fill="#3a3d44"/><path d="M708 62L701.2 43.2" stroke="#f4f5f7" stroke-width="4.0" stroke-linecap="round"/><rect x="414.0" y="112.0" width="50.0" height="36.0" rx="9" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="428.0" y="127.0" width="22.0" height="6.0" rx="3" fill="#8d919b"/><rect x="473.0" y="112.0" width="50.0" height="36.0" rx="9" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="487.0" y="127.0" width="22.0" height="6.0" rx="3" fill="#8d919b"/><rect x="532.0" y="112.0" width="50.0" height="36.0" rx="9" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="546.0" y="127.0" width="22.0" height="6.0" rx="3" fill="#8d919b"/><rect x="591.0" y="112.0" width="50.0" height="36.0" rx="9" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="605.0" y="127.0" width="22.0" height="6.0" rx="3" fill="#8d919b"/><rect x="650.0" y="112.0" width="50.0" height="36.0" rx="9" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="664.0" y="127.0" width="22.0" height="6.0" rx="3" fill="#8d919b"/><rect x="709.0" y="112.0" width="50.0" height="36.0" rx="9" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="723.0" y="127.0" width="22.0" height="6.0" rx="3" fill="#8d919b"/><rect x="414.0" y="158.0" width="50.0" height="36.0" rx="9" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="428.0" y="173.0" width="22.0" height="6.0" rx="3" fill="#8d919b"/><rect x="473.0" y="158.0" width="50.0" height="36.0" rx="9" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="487.0" y="173.0" width="22.0" height="6.0" rx="3" fill="#8d919b"/><rect x="532.0" y="158.0" width="50.0" height="36.0" rx="9" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="546.0" y="173.0" width="22.0" height="6.0" rx="3" fill="#8d919b"/><rect x="591.0" y="158.0" width="50.0" height="36.0" rx="9" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="605.0" y="173.0" width="22.0" height="6.0" rx="3" fill="#8d919b"/><rect x="650.0" y="158.0" width="50.0" height="36.0" rx="9" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="664.0" y="173.0" width="22.0" height="6.0" rx="3" fill="#f6b51e"/><rect x="709.0" y="158.0" width="50.0" height="36.0" rx="9" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="723.0" y="173.0" width="22.0" height="6.0" rx="3" fill="#e5484d"/><rect x="31.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="47.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#2C7FFF"/><rect x="77.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="93.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#5b5f69"/><rect x="123.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="139.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#2C7FFF"/><rect x="169.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="185.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#FD9A00"/><rect x="215.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="231.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#5b5f69"/><rect x="261.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="277.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#2C7FFF"/><rect x="307.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="323.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#1E4E9C"/><rect x="353.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="369.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#5b5f69"/><rect x="399.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="415.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#2C7FFF"/><rect x="445.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="461.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#22D3EE"/><rect x="491.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="507.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#2C7FFF"/><rect x="537.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="553.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#5b5f69"/><rect x="583.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="599.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#FD9A00"/><rect x="629.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="645.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#2C7FFF"/><rect x="675.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="691.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#1E4E9C"/><rect x="721.0" y="292.0" width="38.0" height="80.0" rx="17" fill="#3a3d44" stroke="#0f1012" stroke-width="3"/><rect x="737.0" y="308.0" width="6.0" height="46.0" rx="3" fill="#2C7FFF"/><rect x="54.0" y="216.0" width="38.0" height="66.0" rx="17" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="70.0" y="230.0" width="6.0" height="36.0" rx="3" fill="#6ea5ff"/><rect x="100.0" y="216.0" width="38.0" height="66.0" rx="17" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="116.0" y="230.0" width="6.0" height="36.0" rx="3" fill="#6ea5ff"/><rect x="192.0" y="216.0" width="38.0" height="66.0" rx="17" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="208.0" y="230.0" width="6.0" height="36.0" rx="3" fill="#6ea5ff"/><rect x="238.0" y="216.0" width="38.0" height="66.0" rx="17" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="254.0" y="230.0" width="6.0" height="36.0" rx="3" fill="#6ea5ff"/><rect x="284.0" y="216.0" width="38.0" height="66.0" rx="17" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="300.0" y="230.0" width="6.0" height="36.0" rx="3" fill="#6ea5ff"/><rect x="376.0" y="216.0" width="38.0" height="66.0" rx="17" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="392.0" y="230.0" width="6.0" height="36.0" rx="3" fill="#6ea5ff"/><rect x="422.0" y="216.0" width="38.0" height="66.0" rx="17" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="438.0" y="230.0" width="6.0" height="36.0" rx="3" fill="#6ea5ff"/><rect x="514.0" y="216.0" width="38.0" height="66.0" rx="17" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="530.0" y="230.0" width="6.0" height="36.0" rx="3" fill="#6ea5ff"/><rect x="560.0" y="216.0" width="38.0" height="66.0" rx="17" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="576.0" y="230.0" width="6.0" height="36.0" rx="3" fill="#6ea5ff"/><rect x="606.0" y="216.0" width="38.0" height="66.0" rx="17" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="622.0" y="230.0" width="6.0" height="36.0" rx="3" fill="#6ea5ff"/><rect x="698.0" y="216.0" width="38.0" height="66.0" rx="17" fill="#0f1012" stroke="#4a4d55" stroke-width="1.5"/><rect x="714.0" y="230.0" width="6.0" height="36.0" rx="3" fill="#6ea5ff"/></svg></div>
+<section><h2>Buttons: press again for the next page</h2><div class="buttons"><table><tr><th><kbd class="on">PLAY</kbd></th><td>run / stop (internal or MIDI clock)</td></tr><tr><th><kbd>HOME</kbd></th><td>VCF · VOICE</td></tr><tr><th><kbd>FX</kbd></th><td>DRIVE · LOW CUT · CHORUS · DELAY · REVERB</td></tr><tr><th><kbd>LFO</kbd></th><td>LFO 1 · LFO 2</td></tr><tr><th><kbd>EDIT</kbd></th><td>step editor · EUCLID · TURING · PATTERN · SEQ</td></tr><tr><th><kbd>ENV</kbd></th><td>scales: K1 the scale, K2 the root</td></tr></table><table><tr><th><kbd>REC</kbd></th><td>step sequencer on the white keys</td></tr><tr><th><kbd>ARP</kbd></th><td>step locks</td></tr><tr><th><kbd>SEL</kbd> <kbd>SAVE</kbd></th><td>load · save patterns</td></tr><tr><th><kbd>ALGO</kbd></th><td>wave, from any page (14 oscillators)</td></tr><tr><th><kbd>GLO</kbd></th><td>OPTIONS</td></tr><tr><th><kbd>OCT−</kbd> + <kbd>REC</kbd></th><td>UNDO; calls off what is waiting (NEXT)</td></tr></table></div></section>
+<section><h2>Pages: K1–K4</h2><div class="pages"><div><h3>VCF<kbd>HOME</kbd></h3><ul><li>CUTOFF</li><li>RESO</li><li>ENV MOD</li><li>DECAY</li></ul></div><div><h3>VOICE<kbd>HOME</kbd></h3><ul><li>ACCENT</li><li>TUNE</li><li>GATE</li><li>–</li></ul></div><div><h3>EUCLID<kbd>EDIT</kbd></h3><ul><li>HITS</li><li>STEPS</li><li>ROTATE</li><li>ACCENTS</li></ul></div><div><h3>TURING<kbd>EDIT</kbd></h3><ul><li>LOCK</li><li>NOTES</li><li>RANGE</li><li>ACCENTS</li></ul></div><div><h3>PATTERN<kbd>EDIT</kbd></h3><ul><li>DENSITY</li><li>RANGE</li><li>ACCENTS</li><li>SLIDES</li></ul></div><div><h3>SEQ<kbd>EDIT</kbd></h3><ul><li>STEPS</li><li>TEMPO</li><li>RATE</li><li>SWING</li></ul></div><div><h3>DRIVE<kbd>FX</kbd></h3><ul><li>TYPE</li><li>DRIVE</li><li>TONE</li><li>LEVEL</li></ul></div><div><h3>CHORUS<kbd>FX</kbd></h3><ul><li>TYPE</li><li>RATE</li><li>DEPTH</li><li>MIX</li></ul></div><div><h3>DELAY<kbd>FX</kbd></h3><ul><li>TIME</li><li>FEEDBACK</li><li>TONE</li><li>MIX</li></ul></div><div><h3>REVERB<kbd>FX</kbd></h3><ul><li>DECAY</li><li>DAMP</li><li>SIZE</li><li>MIX</li></ul></div><div><h3>LFO 1 · 2<kbd>LFO</kbd></h3><ul><li>DEPTH</li><li>WAVE</li><li>RATE</li><li>DEST</li></ul></div><div><h3>SCALES<kbd>ENV</kbd></h3><ul><li>SCALE</li><li>ROOT</li><li>–</li><li>–</li></ul></div></div><p class="note"><b>DRIVE</b>: overdrive, rat, fuzz, crush. <b>CHORUS</b>: chorus, flanger, phaser. <b>LOW CUT</b>: a page of its own, one knob. <b>TURING</b> changes the notes as they play; LOCK at 100 % keeps them. <b>46 scales</b> in 7 groups: ACID, MODES, MINOR, MAJOR, EAST, TENSE and MICRO (microtonal).</p></section>
 </div>
-
-<!-- column 2 -->
-<div>
-  <div class="box">
-    <h2 class="blue">8 pages · SELECT · K1–K4</h2>
-    <div class="pages">
-      <div class="page"><div class="t">VCF <span>VOICE 1</span></div><div class="knobs"><div>CUTOFF</div><div>RESO</div><div>ENV MOD</div><div>DECAY</div></div></div>
-      <div class="page"><div class="t">VOICE <span>VOICE 2</span></div><div class="knobs"><div>ACCENT</div><div>TUNE</div><div>WAVE<i>14 oscs</i></div><div>GATE<i>length</i></div></div></div>
-      <div class="page"><div class="t">PATT <span>PATTERN 1</span></div><div class="knobs"><div>DENSITY</div><div>RANGE</div><div>ACCENTS</div><div>SLIDES</div></div></div>
-      <div class="page"><div class="t">SEQ <span>PATTERN 2</span></div><div class="knobs"><div>STEPS<i>1–64</i></div><div>SCALE</div><div>TEMPO</div><div>ROOT</div></div></div>
-      <div class="page fx"><div class="t">DELAY <span>FX 1</span></div><div class="knobs"><div>TIME<i>1/16–1/4.</i></div><div>FEEDBACK</div><div>TONE</div><div>MIX</div></div></div>
-      <div class="page fx"><div class="t">CHORUS <span>FX 2</span></div><div class="knobs"><div>TYPE<i>chor/flang</i></div><div>RATE</div><div>DEPTH</div><div>MIX</div></div></div>
-      <div class="page fx"><div class="t">DRIVE <span>FX 3</span></div><div class="knobs"><div>TYPE<i>od/rat/fuzz</i></div><div>DRIVE</div><div>TONE</div><div>LEVEL</div></div></div>
-      <div class="page fx"><div class="t">REVERB <span>FX 4</span></div><div class="knobs"><div>DECAY</div><div>DAMP</div><div>PRE-DELAY</div><div>MIX</div></div></div>
-    </div>
-    <p class="note">DENSITY, RANGE, ACCENTS and SLIDES regrow the pattern from its seed in real time. SCALE and ROOT change at the output: the line keeps its shape. Up to 64 steps (4 pages of 16 in the editor). On screen: the four knobs as dials, and a ride through 12 landscapes at the tempo. Signal: voice → drive → chorus → ping-pong delay (synced) → plate reverb.</p>
-  </div>
-  <div class="box">
-    <h2>Step editor · EDIT</h2>
-    <div class="steps"><i class="n"></i><i></i><i class="n"></i><i class="a"></i><i></i><i class="n"></i><i class="t"></i><i></i><i class="n"></i><i class="s"></i><i class="n"></i><i></i><i class="a"></i><i class="n"></i><i class="t"></i><i class="n"></i></div>
-    <div class="legend"><span><b style="background:var(--blue)"></b>note</span><span><b style="background:#1E4E9C"></b>tie</span><span><b style="background:#CFE6FF"></b>accent</span><span><b style="background:#00C2FF"></b>slide</span></div>
-    <table class="ed" style="margin-top:1.2mm">
-      <tr><td><span class="k">SELECT</span></td><td>step (the page follows)</td></tr>
-      <tr><td>a key</td><td>sets the step's note and moves on</td></tr>
-      <tr><td><span class="k">K1</span>–<span class="k">K4</span></td><td>semitone · octave · ACC/SLIDE · gate</td></tr><tr><td><span class="k">OCT-</span>+<span class="k">K4</span></td><td>hold OCT− and turn K4: STEPS (1–64)</td></tr>
-      <tr><td><span class="k">ENV</span> <span class="k">LFO</span></td><td>toggle ACCENT · toggle SLIDE</td></tr>
-      <tr><td><span class="k">REC</span> · <span class="k">EDIT</span>/<span class="k">HOME</span></td><td>undo · out to SEQ / to VCF</td></tr>
-    </table>
-  </div>
+<div class="side">
+<div class="top"><img src="../cheatsheet/animatek.png" alt=""><b>Animatek</b><span>ATEK303 1.7 for the M-VAVE FM-1</span></div>
+<div class="back"><div><section><h2>Steps on the 16 white keys</h2><div class="steps" style="--n:16"><i style="background:#2C7FFF"></i><i style="background:#2e3036"></i><i style="background:#2C7FFF"></i><i style="background:#FD9A00"></i><i style="background:#2e3036"></i><i style="background:#2C7FFF"></i><i style="background:#1E4E9C"></i><i style="background:#2e3036"></i><i style="background:#2C7FFF"></i><i style="background:#22D3EE"></i><i style="background:#2C7FFF"></i><i style="background:#2e3036"></i><i style="background:#FD9A00"></i><i style="background:#2C7FFF"></i><i style="background:#1E4E9C"></i><i style="background:#2C7FFF"></i></div><p class="legend"><span><i style="background:#2C7FFF"></i>note</span><span><i style="background:#FD9A00"></i>accent</span><span><i style="background:#22D3EE"></i>slide</span><span><i style="background:#1E4E9C"></i>tie</span></p><table><tr><th><kbd>REC</kbd></th><td>a tap puts a note, another takes it away. Hold the key + <kbd>K1</kbd>–<kbd>K4</kbd>: change that step</td></tr><tr><th><kbd>ARP</kbd></th><td><b>step locks</b>: hold a key + <kbd>K1</kbd>–<kbd>K4</kbd>, on any page. <kbd>ARP</kbd> with the key held clears them</td></tr><tr><th><kbd>SEQ</kbd> + 2 keys</th><td><b>loop</b> those steps. + 1 key: end the loop, or set the last step</td></tr><tr><th>black keys 1–4</th><td>the page of 16 steps (up to 64)</td></tr><tr><th><kbd>EDIT</kbd></th><td>the editor: <kbd>SELECT</kbd> the step, <kbd>K1</kbd>–<kbd>K4</kbd> note, octave, acc/slide, gate; a key writes and moves on</td></tr></table></section><section><h2>Options: GLO</h2><p>Colour, MIDI channels, notes and clock out, <b>CLK OFFSET</b>, <b>KNOB CC OUT</b>, fine tuning, <b>PATTERN LOADS</b> (all, or the sequence only) and <b>SOUND MODEL</b> (A classic, B circuit).</p><p><kbd>SELECT</kbd> the line, <kbd>K1</kbd>–<kbd>K4</kbd> the value.</p></section></div><div><section><h2>Patterns: 2 banks of 64</h2><table><tr><th><kbd>SEL</kbd>, a white key</th><td>load it; while it plays, at the end of this one (<b>NEXT</b>)</td></tr><tr><th><kbd>SELECT</kbd> <kbd>PRESETS</kbd></th><td>which 16 are on the keys · bank A / B</td></tr><tr><th>hold <kbd>SEL</kbd> + keys</th><td>a chain, up to 32, round and round</td></tr><tr><th><kbd>SAVE</kbd>, a white key</th><td>save there. In use: the same key again to confirm</td></tr><tr><th><kbd>ENV</kbd> twice</th><td>delete</td></tr></table><p>A pattern keeps its sound, effects, LFOs and scale. Step locks, loops and chains are not saved. Bank B comes with 34 lines after acid classics. Unsaved changes stay until you switch off.</p></section><section><h2>MIDI</h2><p>Notes play (stopped) or transpose (running); clock drives the sequencer. Out by USB: notes (accent 127), clock and knobs, as OPTIONS say. And the sound: it records on the computer.</p><div class="cc"><div><b>74</b>cutoff</div><div><b>75</b>reso</div><div><b>76</b>env mod</div><div><b>77</b>decay</div><div><b>78</b>accent</div><div><b>79</b>tune</div><div><b>80</b>wave</div></div></section></div><div><section><h2>Web editor</h2><p>The sound, the steps, the patterns and the screen, over USB in Chrome or Edge.</p><p><b>animatek.github.io/FM1-Animatek/atek303/editor</b></p></section><section><h2>Install, leave, rescue</h2><p>Install from <b>thefirmwarehub.com</b> or <b>animatek.github.io/FM1-Animatek</b> (Chrome or Edge): battery charged, no USB hub.</p><p>Any installer can put another firmware or M-VAVE's back.</p><p>If it fails twice at start: safe mode. <kbd>PLAY</kbd> retries, <kbd>REC</kbd> updates.</p></section></div></div>
+<footer>ATEK303 is free software (GPL-3.0): github.com/animatek/FM1-Animatek. The voice of the ATEK303 VCV Rack module, on Open303 by Robin Schmidt (MIT). Built on fm1-base (Charles Vestal) and felucca-bsp (Hügelton Instruments). Not affiliated with M-VAVE or Roland; TB-303 is a trademark of Roland Corporation. animatek.net</footer>
 </div>
-
-<!-- column 3 -->
-<div>
-  <div class="box">
-    <h2 class="amber">Presets · 32 slots</h2>
-    <p><span class="k">SAVE</span> opens the save screen: <span class="k">PRESETS</span> picks the slot, <span class="k">SELECT</span> a new acid name, <span class="k">SAVE</span> stores everything (pattern, voice, effects, tempo, scale, root); over a used slot it asks OVERWRITE? NO / YES. Any other button cancels.</p>
-    <p>15 factory presets in slots 1–15; a new FM-1 starts on 01. Turn <span class="k">PRESETS</span>: the list opens and loads each preset as the cursor reaches it; playing, at the pattern's end (<b>NEXT</b>). <span class="k">SEL</span> or a white key (presets 1–16 / 17–32) loads at once. <span class="k">ENV</span> twice deletes, <span class="k">SAVE</span> saves on that slot, <span class="k">HOME</span> closes.</p>
-  </div>
-  <div class="box">
-    <h2 class="blue">MIDI</h2>
-    <p>In: notes play (stopped) or transpose (running); clock drives the sequencer. Out (USB): keys and sequencer notes (accent 127), clock if asked, K1–K4 as CC 74–77. <span class="k">OPTIONS</span>: channels, <b>CLK OFFSET</b> (−16 ms).</p>
-    <div class="cc">
-      <div><span>74</span>cutoff</div><div><span>75</span>reso</div><div><span>76</span>env mod</div><div><span>77</span>decay</div>
-      <div><span>78</span>accent</div><div><span>79</span>tune</div><div><span>80</span>wave</div><div><span>USB</span>audio to PC</div>
-    </div>
-    <p><b>Web editor</b> (Chrome or Edge, USB): every knob, the steps, the presets, both ways; no FM-1, it plays in the browser · animatek.github.io/FM1-Animatek/atek303/editor</p>
-  </div>
-  <div class="box">
-    <h2>Install · leave · rescue</h2>
-    <p>Install from The Firmware Hub (Chrome or Edge), battery charged, no hub. Any installer can put another firmware or M-VAVE's back.</p>
-    <p>Fails twice at start: safe mode (PLAY retries, REC updates). <span class="k">REC</span> held at power-on: the chip's update mode.</p>
-  </div>
-</div>
-</div>
-
-<footer>
-  <span><b>ATEK303</b> · the voice of the ATEK303 VCV Rack module (Open303 by Robin Schmidt, MIT) · built on fm1-base (Charles Vestal) and felucca-bsp (Hügelton Instruments)</span>
-  <span>Not affiliated with M-VAVE or Roland · TB-303 is a trademark of Roland Corporation · <b>animatek.net</b></span>
-</footer>
-<div class="checker bottom"></div>
 </div>
 </body>
 </html>

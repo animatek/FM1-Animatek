@@ -57,6 +57,7 @@
   button.plain { background: none; color: var(--fg); border: 1px solid var(--dim); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
+<style>.atek-dev{display:flex;gap:8px;margin:0 0 20px}.atek-dev a{padding:10px 18px;border:1.5px solid #2a2e35;border-radius:999px;color:#9aa2b5;text-decoration:none;font-weight:600}.atek-dev a.on{background:#2C7FFF;border-color:#2C7FFF;color:#fff}body>.atek-dev{justify-content:center;margin:18px 0;font-size:16px}@media print{.atek-dev{display:none}}</style>
 <style id="atek-bar-css">
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&display=swap');
 #atek-bar{background:#16181C;border-bottom:1px solid #2a2e35;font:600 15px/1 "Barlow Semi Condensed",system-ui,sans-serif;
@@ -84,8 +85,9 @@ a{color:#5DB7FF}
 #mbootopt{display:none!important}
 </style>
 </head>
-<body><nav id="atek-bar"><a class="home" href="../../">ATEK<b>303</b></a><a href="../play/">Try it</a><a href="../editor/">Editor</a><a href="../install/" class="on">Install</a><a href="../backup/">Backup</a><a href="../cheatsheet/">Cheat sheet</a><a class="src" href="https://github.com/animatek/FM1-Animatek">Source</a></nav>
+<body><nav id="atek-bar"><a class="home" href="../../">ATEK<b>303</b></a><a href="../play/">Try it</a><a href="../editor/">Editor</a><a href="../install/" class="on">Install</a><a href="../backup/">Backup</a><a href="../mirror/">Screen</a><a href="../cheatsheet/">Cheat sheet</a><a class="src" href="https://github.com/animatek/FM1-Animatek">Source</a></nav>
 <main>
+  <nav class="atek-dev" aria-label="Your device"><a href="../install/" class="on" aria-current="page">FM-1</a><a href="../install-smk37/">SMK-37 Pro</a></nav>
   <button type="button" class="lang" id="lang" lang="ja">日本語</button>
   <h1>Install ATEK303</h1>
   <p data-t="intro">Connect the FM-1 by USB, then press Install. It works in Chrome or Edge; the browser asks once to allow MIDI: allow it.</p>
@@ -129,7 +131,7 @@ a{color:#5DB7FF}
   <p id="reportstatus" role="status"></p>
   <label class="sr" for="report" data-t="reportlabel">Crash report</label>
   <textarea id="report" readonly hidden rows="14"></textarea>
-  <p><a href="../" data-t="manual">Back to ATEK303</a></p>
+  <p><a href="../../" data-t="manual">Back to ATEK303</a></p>
 </main>
 <dialog id="appask" aria-labelledby="appaskh">
   <form method="dialog">
@@ -151,7 +153,7 @@ a{color:#5DB7FF}
   </form>
 </dialog>
 <footer>
-  <p class="small">ATEK303 is built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments<span class="sr" data-t="newtab"> (opens in a new tab)</span></a>. Built on fm1-base (Charles Vestal) and felucca-bsp (Hügelton Instruments). The voice is ATEK303 by Animatek, on Open303 by Robin Schmidt.<br>
+  <p class="small">ATEK303 is built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments<span class="sr" data-t="newtab"> (opens in a new tab)</span></a>. Built on fm1-base (Charles Vestal) and felucca-bsp (Hügelton Instruments). The voice is ATEK303 by Animatek, on Open303 by Robin Schmidt. The room reverb, the crusher and the phaser are after Fune by Leo Kuroshita (Hügelton Instruments).<br>
     Fonts: Barlow Semi Condensed (SIL OFL 1.1). M-VAVE and FM-1 are trademarks of their respective owners.<br>
     <span data-t="license"></span> <a href="https://github.com/animatek/FM1-Animatek" target="_blank" rel="noopener">github.com/animatek/FM1-Animatek<span class="sr" data-t="newtab"> (opens in a new tab)</span></a></p>
 </footer>
@@ -185,12 +187,20 @@ function usualName(name, names = PORT_NAMES) {
   return names.some((p) => n.includes(p));
 }
 
-const livePorts = (map) => [...map.values()].filter((p) => p.state !== "disconnected");
+// never a Bluetooth MIDI port: an FM-1 paired over Bluetooth shows one beside its USB port, an install or a backup over
+// it is not offered, and it answers nothing asked of it. bluetooth = true: a list the user picks from by hand (the mirror
+// page's two drop-downs) keeps them, after the others
+const IS_BLUETOOTH = (name) => /bluetooth/i.test(name || "");
+const livePorts = (map, bluetooth = false) => {
+  const live = [...map.values()].filter((p) => p.state !== "disconnected" && (bluetooth || !IS_BLUETOOTH(p.name)));
+  return bluetooth ? [...live.filter((p) => !IS_BLUETOOTH(p.name)), ...live.filter((p) => IS_BLUETOOTH(p.name))] : live;
+};
 
 // an input's output: the one with its name; else the only one with its name but for a number at the end (Windows
-// numbers each port); else the only output there is. null: none
+// numbers each port); else the only output there is. null: none. A Bluetooth input (picked by hand) looks among the
+// Bluetooth outputs too
 function outputFor(access, input) {
-  const outs = livePorts(access.outputs);
+  const outs = livePorts(access.outputs, IS_BLUETOOTH(input.name));
   const bare = (s) => (s || "").replace(/\s+\d+$/, "");
   const same = outs.filter((o) => bare(o.name) === bare(input.name));
   return outs.find((o) => o.name === input.name) || (same.length === 1 ? same[0] : null) ||
@@ -406,9 +416,6 @@ const LOADER_MARK = [..."FELUCCA-LOADER-1"].map((c) => c.charCodeAt(0));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const IS_OTA = (id) => /^ota-/i.test(id.model);
 
-// an FM-1 paired over Bluetooth MIDI shows a port named "... Bluetooth" beside its USB one: it never answers an update
-// (and a Mac lists the paired one first), so no port with that word is asked, picked, listed or tried
-const IS_BLUETOOTH = (name) => /bluetooth/i.test(name || "");
 
 // M-VAVE's FM1 Open firmware (V10, 2026-10): its updater takes only a package it has been told about
 // first (cmd 49 reads its state, cmd 50 arms it with the image length and the package's SHA-256); then
@@ -557,6 +564,10 @@ async function ask(link, query, ms) {
 
 // the identity: HS_QUERY, then HS_FULL when the answer is NAME_ and three digits (a firmware on chip/ota.c tells its
 // whole identity so); the plain answer when nothing answers HS_FULL (M-VAVE's, an older build)
+// the identity a device answered is the package's: the whole of it, or NAME_ and three digits that start it (a firmware
+// that never answered HS_FULL; fm1_install.py's check, the same)
+const sameId = (text, product) => text === product || (/^[^_]+_\d{3}$/.test(text) && product.startsWith(text));
+
 async function handshake(link, tries = 3) {
   link.drain();
   for (let t = 0; t < tries; t++) {
@@ -714,10 +725,27 @@ class Updater {
       try { await input.open(); await output.open(); } catch (_) { continue; }
       const link = new Link(input, output);
       const id = await handshake(link, 2);
+      const hw = id ? (id.model === "ota-FM1C" ? "FM-1" : id.model.replace(/^ota-/i, "")) : "";
+      if (id && this.model && hw !== this.model) { this.other = id.text; link.close(); continue; }
       if (id && (!filter || filter(id))) return { link, id, name: input.name };
       link.close();
     }
     return null;
+  }
+
+  // a device back from an update that answered only NAME_ and three digits, the start of the identity it should have
+  // (product): asked again for its whole identity, for up to ms. Its first boot can be slow to answer HS_FULL (a
+  // firmware setting up its store after another firmware's: flash erased with the interrupts off), and handshake waits
+  // only 600 ms for it. The link closed after.
+  async settle(back, product, ms = 10000) {
+    const end = Date.now() + ms;
+    while (back.id.text !== product && product.startsWith(back.id.text) && Date.now() < end) {
+      await sleep(500);
+      const full = await ask(back.link, HS_FULL, 1500);
+      if (full === false) break;
+      if (full && full.model === back.id.model && full.text.startsWith(back.id.text)) back.id = full;
+    }
+    back.link.close();
   }
 
   async waitFor(filter, ms) {
@@ -780,7 +808,9 @@ class Updater {
   // full install: running firmware -> loader -> new firmware
   async install(image, product, onStep, sha256) {
     const step = onStep || (() => {});
+    this.other = "";
     const dev = await this.findAny((id) => !IS_OTA(id));
+    if (!dev && this.other) throw fail("model", `the device is ${this.other}, the package is for ${product}`, ` (${this.other})`);
     if (!dev) throw fail("notfound", "FM-1 not found (USB cable, and no other app using it?)");
     const [model] = product.split("_");
     if (dev.id.model !== model) { dev.link.close(); throw fail("model", `the device is ${dev.id.text}, the package is for ${product}`); }
@@ -806,8 +836,8 @@ class Updater {
     await sleep(3000);
     const back = await this.waitFor((id) => !IS_OTA(id), 40000);
     if (!back) throw fail("noreturn", "the device did not come back: power-cycle it");
-    back.link.close();
-    if (back.id.text !== product) throw fail("mismatch", `installed, but the device reports ${back.id.text}`, back.id.text);
+    await this.settle(back, product);
+    if (!sameId(back.id.text, product)) throw fail("mismatch", `installed, but the device reports ${back.id.text}`, back.id.text);
     step("done", back.id.text);
     return back.id.text;
   }
@@ -934,8 +964,8 @@ class Updater {
         await sleep(3000);
         const back = await this.waitFor((id) => !IS_OTA(id), 40000);
         if (!back) throw fail("noreturn", "the device did not come back: power-cycle it");
-        back.link.close();
-        if (back.id.text !== product) throw fail("mismatch", `written, but the device reports ${back.id.text}`, back.id.text);
+        await this.settle(back, product);
+        if (!sameId(back.id.text, product)) throw fail("mismatch", `written, but the device reports ${back.id.text}`, back.id.text);
         step("done", back.id.text);
       }
       return true;
@@ -985,7 +1015,7 @@ const TEXT = {
     reportwait: "読み込み中…", reportnone: "応答がありません。FM-1 が ATEK303 を実行しているか確かめてください。",
     reportok: "読み込みました。コピーして送ってください。", reportcopied: "コピーしました。",
     mboot: "m-bootloader も書き込む: 電源を入れるときに PLAY を押したままでリカバリーメニュー、REC でアップデートモード。ファームウェアが起動しないときにも使えます。",
-    mbootwhy: "Julius Vitkauskas によるオープンなブートローダー（MIT）。M-VAVE のブートローダーと置き換わり、ファームウェアを更新しても残ります。「純正ファームウェアに戻す」で M-VAVE のものに戻ります。メニューの WIPE USER DATA は、ファームウェアが保存したものをすべて消去します。",
+    mbootwhy: "Julius Vitkauskas によるオープンなブートローダー（MIT）。M-VAVE のブートローダーと置き換わり、ファームウェアを更新しても残ります。「純正ファームウェアに戻す」で M-VAVE のものに戻ります。",
     confirmh: "インストールの前に",
     confirm1: "書き込み中、FM-1 の画面には UPDATING と進み具合が出るか、暗いままになります。このページに「完了しました」と出るまで、USB ケーブルを抜いたり電源を切ったりしないでください。数分かかることがあります。",
     confirmboot: "ファームウェアの後に m-bootloader を書き込みます。FM-1 はその間にもう一度再起動します。",
@@ -1052,7 +1082,7 @@ const TEXT = {
     reportwait: "Reading…", reportnone: "No answer. Check that the FM-1 is running ATEK303.",
     reportok: "Read. Copy it and send it.", reportcopied: "Copied.",
     mboot: "Also install m-bootloader: hold PLAY while switching on for a recovery menu, or REC for update mode, even when a firmware won't start.",
-    mbootwhy: "An open bootloader by Julius Vitkauskas (MIT). It replaces M-VAVE's bootloader and stays through firmware updates; \"Back to the stock firmware\" puts M-VAVE's back. Its menu's WIPE USER DATA erases everything firmwares have saved.",
+    mbootwhy: "An open bootloader by Julius Vitkauskas (MIT). It replaces M-VAVE's bootloader and stays through firmware updates; \"Back to the stock firmware\" puts M-VAVE's back.",
     confirmh: "Before you install",
     confirm1: "While it is written, the FM-1's screen shows UPDATING and a bar, or stays dark. Don't unplug the USB cable or switch the FM-1 off until this page says Done. It can take several minutes.",
     confirmboot: "m-bootloader is written after the firmware: the FM-1 restarts once more for it.",
@@ -1120,7 +1150,7 @@ const log = (t) => {
   if (atEnd) el.scrollTop = el.scrollHeight;
 };
 let image = null, boot = null, res = null;
-const meta = {"version": "1.6.1", "product": "FM-1_330010601", "pkg": "../firmware/atek303-1.6.1.fwsc", "backup": true, "res": null, "boot": {"pkg": "../firmware/m-bootloader-1.2.fwsc", "version": "1.2", "sha256": "0e89141f52d1f2d62198d4f69147a2c15c8360806e64d48002990a6fdab6d6dd"}};
+const meta = {"version": "1.7", "product": "FM-1_330010700", "pkg": "../firmware/atek303-1.7.fwsc", "backup": true, "res": null, "boot": {"pkg": "../firmware/m-bootloader-2.4.fwsc", "version": "2.4", "sha256": "28fb1336dbff22882f545169d57afbb5a732eeb6268331aaa444f1c657b286d3"}};
 /* the firmware's own steps around an install (its site's install_app script, or none): before(midi, ui) runs before
    anything is written, may ask (ui.ask) and returns its state, or false to stop there; after(midi, ui, state) once
    the new firmware has started (it waits for it itself). A failure in after is said, the install stays done */
@@ -1219,7 +1249,7 @@ $("stockfile").addEventListener("change", async (e) => {
 const PICKED = "fm1-ports";
 let picked = [];
 try { picked = JSON.parse(localStorage.getItem(PICKED) || "[]").filter((x) => typeof x === "string"); } catch (_) { /* none */ }
-const updater = (midi, lg) => { const up = new Updater(midi, lg); if ((/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) || /[?&]classic/.test(location.search)) up.classic = true; picked.forEach((n) => up.allow(n)); return up; };
+const updater = (midi, lg) => { const up = new Updater(midi, lg); if ((/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) || /[?&]classic/.test(location.search)) up.classic = true; up.model = meta.product.split("_")[0]; picked.forEach((n) => up.allow(n)); return up; };
 /* and the ports an FM-1 answered the screen reader's HELLO on (Updater.answering: an fm1-base firmware under any name),
    kept as picks */
 function remember(names) {
