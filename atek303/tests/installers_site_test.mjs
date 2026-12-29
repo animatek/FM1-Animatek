@@ -95,6 +95,12 @@ for (const [n, pg, model] of [["FM-1", fm, "FM-1"], ["SMK-37", smk, "SMK-37 Pro"
       const [, err] = await run(pg, [p], image, (u) => u.resume(image, null, pg.meta.product));
       check(err && err.code === "foreign" && !d.updates, `${n}: M-VAVE's own update left alone (${err && err.code})`);
     })(),
+    // our own name on USB (app.h): found by its name alone, and by a page that knows only fm1-base's usual names
+    ...["ATEK303 " + model.replace(" Pro", ""), "ATEK303 FM-1 SMK-37 MIDI 1"].slice(0, n === "FM-1" ? 1 : 2).map(async (name) => {
+      const p = port(name), d = device(p, pg.L.p7, [pg.meta.product, `ota-${model}_900`, pg.meta.product]);
+      const [got, err] = await run(pg, [p], image, (u) => u.install(image, pg.meta.product, null));
+      check(got === pg.meta.product && d.updates === 2, `${n}: installs over itself as "${name}" (${err ? err.message : got})`);
+    }),
     (async () => {
       const a = port("FM-1 other"), b = port(model), da = device(a, pg.L.p7, [`${other}_016`]), db = device(b, pg.L.p7, [...OK]);
       const [got] = await run(pg, [a, b], image, (u) => u.install(image, pg.meta.product, null));

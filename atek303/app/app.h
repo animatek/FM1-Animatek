@@ -6,6 +6,10 @@
 #include "plat.h"
 
 #define APP_NAME "ATEK303"
+#if PLAT_SMK37 && defined FELUCCA_USB_PRODUCT  /* the name on USB: fm1-base's would be "ATEK303 FM-1 SMK-37" */
+#undef FELUCCA_USB_PRODUCT
+#define FELUCCA_USB_PRODUCT "ATEK303 SMK-37"
+#endif
 #define APP_SPLASH_RGB RGB(44, 127, 255)       /* Animatek blue */
 #define APP_BLOCK 256u                         /* frames per audio block: 5.8 ms at 44.1 kHz */
 #define APP_TOUCH                              /* velocity from the keys: a hard press is an accent */
