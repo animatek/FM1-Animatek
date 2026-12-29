@@ -1,12 +1,10 @@
-# Los dos LFO en el FM-1: páginas 10 y 11 (OCT- + LFO), apagados de serie, en parado y sonando
+# Los dos LFO en el FM-1: el botón LFO, apagados de serie, en parado y sonando
 #   app/build/host/atek303_host app/tests/fm1_lfo.txt app/build/host
 wait 4000
 expect lfoeff3 0
 expect lfoeff7 0
 expect octave -1
-# OCT- + LFO: la página del primero, y otra vez la del segundo; no baja la octava
-press OCT-
-wait 40
+# LFO: el primero, y otra vez el segundo
 tap LFO
 wait 60
 expect page 9
@@ -16,8 +14,6 @@ expect page 10
 tap LFO
 wait 60
 expect page 9
-release OCT-
-wait 60
 expect octave -1
 shot fm1_lfo_off.png
 # DEPTH arriba: CUTOFF se mueve, el mando no
@@ -38,7 +34,7 @@ turn K2 1
 wait 60
 expect lfoeff1 4
 expect lfoeff0 1
-turn SELECT 1
+tap LFO
 wait 60
 expect page 10
 expect lfoeff7 0
@@ -46,7 +42,7 @@ turn K1 3
 wait 60
 expect lfoeff7 3
 # de vuelta a cero, el RESO que suena es el del mando
-turn SELECT -1
+tap LFO
 wait 60
 turn K1 -20
 wait 60

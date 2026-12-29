@@ -33,36 +33,39 @@ shot seq.png
 # en marcha, SEQ espera al siguiente compás (16 pasos: 1,9 s a 125 BPM)
 tap SEQ
 wait 60
-expect pendgen 1
+expect pendgen 3
 shot seq_next.png
 wait 2000
 expect pendgen 0
 expect mutations 0
+# ENV: muta la línea, las tres capas; OCT- + REC la devuelve
+expect mark 1
 tap ENV
 wait 60
-expect mutations 2
-tap LFO
-wait 60
-expect mutations 4
+expect mutations 7
+expect asmark 0
 press OCT-
 wait 40
 tap REC
 wait 40
 release OCT-
 wait 60
-expect mutations 2
-# LOCK (OCT- + SEQ): GENERATE muta las tres capas; la octava no cambia
+expect mutations 0
+expect asmark 1
+# deshacer con una línea nueva esperando: ya no viene
+tap SEQ
+wait 60
+expect pendgen 3
 press OCT-
-wait 30
-tap SEQ
-wait 30
+wait 40
+tap REC
+wait 40
 release OCT-
-wait 30
-expect locked 1
-tap SEQ
-wait 2000
+wait 60
 expect pendgen 0
-expect mutations 9
+tap ENV
+wait 60
+expect mutations 7
 # transportar con una tecla mientras suena (tecla 9 = D en octava -1)
 key 9 down
 wait 30
@@ -70,13 +73,20 @@ key 9 up
 wait 30
 expect root 2
 # páginas del patrón
-turn SELECT 2
+tap EDIT
+wait 30
+tap EDIT
+wait 30
+tap EDIT
+wait 30
+tap EDIT
 wait 30
 expect page 2
 shot pattern.png
-turn SELECT 1
+tap EDIT
 wait 30
-turn K3 5
+expect page 3
+turn K2 5
 wait 30
 expect tempo 130
 shot pattern2.png
@@ -85,8 +95,12 @@ wavstop
 tap PLAY
 wait 30
 expect running 0
-# HOME: desde el editor, directo a la página 1 (CUTOFF)
+# HOME: desde el editor, directo a la página 1 (CUTOFF); SELECT es el tempo y no cambia de página
 turn SELECT 3
+wait 30
+expect tempo 133
+expect page 3
+turn SELECT -3
 wait 30
 tap EDIT
 wait 30
@@ -94,23 +108,17 @@ tap HOME
 wait 30
 expect page 0
 expect edit 0
-# HOME otra vez: recorre VCF, VOICE, PATT, SEQ y vuelve a VCF
+# HOME otra vez: VOICE, y vuelve a VCF
 tap HOME
 wait 30
 expect page 1
-tap HOME
-wait 30
-expect page 2
-tap HOME
-wait 30
-expect page 3
 tap HOME
 wait 30
 expect page 0
 # desde un efecto, directo a VCF
 tap FX
 wait 30
-expect page 4
+expect page 6
 tap HOME
 wait 30
 expect page 0
@@ -125,5 +133,5 @@ reboot
 wait 600
 expect root 2
 expect tempo 130
-expect mutations 9
-expect locked 1
+expect mutations 7
+expect locked 0

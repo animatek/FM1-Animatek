@@ -27,7 +27,7 @@ said EDIT. STEP 1 OF 16
 turn SELECT 2
 wait 400
 said STEP 3 OF 16
-tap ENV
+turn K3 1
 wait 400
 said STEP 3 OF 16
 tap HOME
@@ -82,7 +82,7 @@ tap FX
 wait 60
 turn K2 2
 wait 500
-said DELAY PAGE
+said DRIVE PAGE
 # ALGO en un extremo de la lista lo dice
 turn ALGO -20
 wait 400

@@ -1,103 +1,135 @@
-# Las 16 teclas blancas como pasos en el FM-1 (REC) y los step locks
+# Las 16 teclas blancas como pasos en el FM-1: REC, el secuenciador por pasos
 #   app/build/host/atek303_host app/tests/fm1_steps.txt app/build/host
 wait 4000
 expect stepkeys 0
 tap REC
 wait 60
+expect edit 1
 expect stepkeys 1
-expect edit 0
-expect octave -1
+expect steplocks 0
 expect mark 1
-# un toque pone o quita: dos toques lo dejan como estaba
+# el primer toque elige el paso y no cambia nada; el segundo en la misma quita la nota, y otro la pone
 key 0 down 60
-wait 80
+wait 60
 key 0 up
-wait 80
-key 2 down 60
-wait 80
-shot fm1_steps_held.png
-key 2 up
-wait 80
+wait 60
+expect cursor 0
+expect asmark 1
+key 4 down 60
+wait 60
+key 4 up
+wait 60
+expect cursor 2
+expect asmark 1
+shot fm1_rec.png
+expect gate2 1
+key 4 down 60
+wait 60
+key 4 up
+wait 60
+expect gate2 0
+key 4 down 60
+wait 60
+key 4 up
+wait 60
+expect gate2 1
+expect cursor 2
+# K1..K4 cambian ese paso: nota, octava, ACC / SLIDE, gate
+turn K2 1
+wait 60
+turn K3 -3
+wait 60
+expect acc2 0
+expect sld2 0
+turn K3 1
+wait 60
+expect acc2 1
+turn K4 -1
+wait 60
+expect gate2 0
 leds
-# mantenida, K1 es el lock del CUTOFF de ese paso: el mando no se mueve
-key 0 down 60
-wait 80
-turn K1 -30
-wait 100
-expect locks 1
-expect gate0 1
-shot fm1_steps_lock.png
+# SELECT mueve el paso; el primer toque en el nuevo solo elige
 turn SELECT 1
 wait 60
-key 0 up
-wait 700
-expect gate0 1
-expect locks 1
-# REC con la tecla: fuera sus locks
-key 0 down 60
-wait 60
-tap REC
-wait 60
-expect locks 0
-# ENV el acento, LFO el slide, ALGO la onda
-key 0 up
-wait 700
-key 0 down 60
-wait 60
-turn ALGO 3
-wait 60
-expect locks 1
-key 0 up
-wait 100
-expect gate0 1
-expect page 0
-# sonando, una blanca no cambia la tónica
-tap PLAY
-wait 500
+expect cursor 3
 expect mark 1
+key 6 down 60
+wait 60
+key 6 up
+wait 60
+expect asmark 1
+# sonando, no cambia la tónica
+tap PLAY
+wait 300
 key 9 down 60
-wait 80
-turn K2 20
 wait 60
 key 9 up
-wait 80
-expect locks 2
-shot fm1_steps_play.png
-# OCT- + REC: deshace (los locks de esa vez), y sigue en pasos
-press OCT-
-wait 40
-tap REC
-wait 40
-release OCT-
 wait 60
-expect stepkeys 1
-expect locks 1
-# una negra: la página de pasos (hay 16: no hay segunda)
+expect root 0
+expect cursor 5
+# la segunda negra: no hay segunda página con 16 pasos
 key 3 down 60
 wait 60
 key 3 up
 wait 60
 expect stepkeys 1
-# otra vez REC: las notas de siempre
+# otra vez REC: fuera del editor, y las teclas transportan
 tap REC
 wait 60
 expect stepkeys 0
-expect running 1
-expect root 0
-key 7 down 80
-wait 60
-expect root 0
-key 7 up
-wait 60
+expect edit 0
 key 9 down 80
 wait 60
 expect root 2
 key 9 up
-# desde el editor, REC sale de él y entra en pasos
+wait 60
+# desde el editor, REC entra en los pasos y vuelve a él; HOME lo deja
 tap EDIT
 wait 60
 expect edit 1
+expect stepkeys 0
 tap REC
 wait 60
-expect edit 0
+expect edit 1
 expect stepkeys 1
+tap REC
+wait 60
+expect edit 1
+expect stepkeys 0
+tap REC
+wait 60
+tap HOME
+wait 60
+expect edit 0
+expect stepkeys 0
+# con 64 pasos, las negras son las páginas: el mismo paso de cada una
+tap EDIT
+wait 60
+press OCT-
+wait 30
+turn K4 48
+wait 30
+release OCT-
+wait 60
+expect steps 64
+turn SELECT -5
+wait 60
+tap REC
+wait 60
+key 1 down 60
+wait 60
+key 1 up
+wait 60
+expect stepkeys 1
+expect cursor 0
+key 5 down 60
+wait 60
+key 5 up
+wait 60
+expect stepkeys 3
+expect cursor 32
+key 2 down 60
+wait 60
+key 2 up
+wait 60
+expect cursor 33

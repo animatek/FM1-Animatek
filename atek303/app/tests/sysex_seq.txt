@@ -75,7 +75,7 @@ sysex F0 7D 41 54 0F 00 F7
 wait 20
 expect running 0
 sysex_out
-# PAGE: ask (VCF, 0), go to DELAY (4); turned on the FM-1 (SELECT) while watching, pushed
+# PAGE: ask (VCF, 0), go to DELAY (4); turned on the FM-1 (FX) while watching, pushed
 sysex F0 7D 41 54 10 F7
 wait 20
 expect_sysex F0 7D 41 54 10 00 F7
@@ -88,10 +88,10 @@ wait 20
 sysex_out
 sysex F0 7D 41 54 06 01 F7
 wait 20
-turn SELECT 1
+tap FX
 wait 60
-expect page 5
-expect_sysex F0 7D 41 54 10 05 F7
+expect page 7
+expect_sysex F0 7D 41 54 10 07 F7
 sysex_out
 # PRESET_RENAME: an empty slot is refused (rc 3); slot 1 gets a new name and keeps its sound
 sysex F0 7D 41 54 1A 1F 41 42 F7

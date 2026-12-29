@@ -1,8 +1,10 @@
-# LOW CUT, la novena página: apagado de serie, siete cortes, se guarda con el preset y no ensucia el editor web
+# LOW CUT, la segunda de FX: apagado de serie, siete cortes, se guarda con el preset y no ensucia el editor web
 #   app/build/host/atek303_host app/tests/lowcut.txt app/build/host
 wait 4000
 expect cut 0
-turn SELECT -4
+tap FX
+wait 30
+tap FX
 wait 60
 expect page 8
 turn K1 -3
@@ -32,7 +34,5 @@ tap HOME
 wait 300
 expect cut 0
 # GENERATE no lo toca
-turn SELECT -1
-wait 60
-turn SELECT 1
+tap SEQ
 wait 60

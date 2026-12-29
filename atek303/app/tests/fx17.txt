@@ -7,6 +7,8 @@ tap FX
 wait 30
 tap FX
 wait 30
+tap FX
+wait 30
 expect page 5
 turn K1 9
 wait 30
@@ -16,6 +18,10 @@ wait 30
 shot phaser.png
 tap FX
 wait 30
+tap FX
+wait 30
+tap FX
+wait 30
 expect page 6
 turn K1 9
 wait 30
@@ -23,6 +29,12 @@ expect drive_type 4
 turn K2 10
 wait 30
 shot crush.png
+tap FX
+wait 30
+tap FX
+wait 30
+tap FX
+wait 30
 tap FX
 wait 30
 expect page 7

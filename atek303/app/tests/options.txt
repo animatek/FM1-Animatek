@@ -10,11 +10,7 @@ wait 3500
 release HOME
 wait 30
 expect opts 0
-expect page 2
-tap HOME
-wait 30
-tap HOME
-wait 30
+expect page 0
 tap HOME
 wait 30
 expect page 1

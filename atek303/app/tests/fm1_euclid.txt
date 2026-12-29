@@ -1,0 +1,77 @@
+# EUCLID y RATE / SWING en el FM-1 (EDIT: editor, EUCLID, TURING, PATT, SEQ)
+#   app/build/host/atek303_host app/tests/fm1_euclid.txt app/build/host
+wait 4000
+tap EDIT
+wait 60
+tap EDIT
+wait 60
+expect page 12
+shot fm1_euclid0.png
+turn K1 -30
+wait 60
+expect hits 0
+turn K1 5
+wait 60
+expect hits 5
+expect even 1
+shot fm1_euclid.png
+turn K2 2
+wait 60
+expect rot 2
+expect even 1
+turn K3 -3
+wait 60
+expect steps 13
+expect hits 5
+expect even 1
+tap PLAY
+wait 900
+shot fm1_euclid_play.png
+# SEQ aquí: otra línea, en ritmo euclídeo
+tap SEQ
+wait 2500
+expect pendgen 0
+expect even 1
+# deshacer una vuelta de HITS
+expect mark 1
+turn K1 1
+wait 1200
+press OCT-
+wait 40
+tap REC
+wait 40
+release OCT-
+wait 60
+expect asmark 1
+# RATE y SWING, en SEQ
+tap EDIT
+wait 60
+tap EDIT
+wait 60
+tap EDIT
+wait 60
+expect page 3
+expect rate 5
+expect swing 50
+turn K4 12
+wait 60
+expect swing 62
+turn K3 -2
+wait 60
+expect rate 3
+shot fm1_seq.png
+turn K4 -30
+wait 60
+expect swing 50
+turn K4 100
+wait 60
+expect swing 75
+# se guardan con el preset
+tap SAVE
+wait 30
+tap SAVE
+wait 60
+reboot
+wait 600
+expect rate 3
+expect swing 75

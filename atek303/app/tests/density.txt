@@ -2,15 +2,19 @@
 #   app/build/host/atek303_host app/tests/density.txt app/build/host
 wait 600
 # página PATTERN 1 (DENSITY, RANGE, ACCENTS, SLIDES), DENSITY al 100 %, y el patrón mutado
-turn SELECT 2
-wait 60
+tap EDIT
+wait 30
+tap EDIT
+wait 30
+tap EDIT
+wait 30
+tap EDIT
+wait 30
 expect page 2
 turn K1 100
 wait 300
 expect density 100
 tap ENV
-wait 100
-tap LFO
 wait 100
 expect mutgt0 1
 expect mark 1
@@ -43,7 +47,10 @@ expect asmark 1
 turn K1 100
 wait 300
 tap EDIT
+wait 30
+tap EDIT
 wait 100
+expect edit 1
 key 7 down
 wait 40
 key 7 up
@@ -52,8 +59,14 @@ expect gate0 1
 expect semi0 12
 tap HOME
 wait 100
-turn SELECT 2
-wait 60
+tap EDIT
+wait 30
+tap EDIT
+wait 30
+tap EDIT
+wait 30
+tap EDIT
+wait 30
 expect page 2
 turn K2 -100
 wait 300

@@ -15,24 +15,54 @@ expect wave 13
 turn ALGO -13
 wait 60
 expect wave 0
-# EDIT: editor -> página SEQ -> página PATT -> editor
+# EDIT: editor -> EUCLID -> TURING -> PATT -> SEQ -> editor
 tap EDIT
 wait 30
 expect edit 1
 tap EDIT
 wait 30
 expect edit 0
-expect page 3
+expect page 12
 tap EDIT
 wait 30
-expect edit 0
+expect page 11
+tap EDIT
+wait 30
 expect page 2
 tap EDIT
 wait 30
-expect edit 1
+expect page 3
 tap EDIT
 wait 30
-expect page 3
+expect edit 1
+# FX y LFO vuelven a la pestaña en que se dejaron; HOME, siempre a VCF
+tap FX
+wait 30
+tap FX
+wait 30
+expect page 8
+tap LFO
+wait 30
+expect page 9
+tap LFO
+wait 30
+expect page 10
+tap HOME
+wait 30
+expect page 0
+tap FX
+wait 30
+expect page 8
+tap LFO
+wait 30
+expect page 10
+tap EDIT
+wait 30
+expect edit 1
+tap HOME
+wait 30
+expect edit 0
+expect page 0
 # GLOBAL: las opciones; GLOBAL otra vez las cierra
 tap GLO
 wait 30

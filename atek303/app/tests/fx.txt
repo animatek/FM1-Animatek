@@ -1,18 +1,6 @@
 # Los efectos en el simulador host: app/build/host/atek303_host app/tests/fx.txt app/build/host
-# páginas: 5 DELAY, 6 CHORUS, 7 DRIVE, 8 REVERB (el sonido va drive -> chorus -> delay -> reverb)
+# FX, en el orden del sonido: DRIVE, LOW CUT, CHORUS, DELAY, REVERB
 wait 600
-tap FX
-wait 30
-expect page 4
-turn K4 35
-wait 30
-expect dly_mix 35
-shot delay.png
-tap FX
-wait 30
-expect page 5
-turn K4 30
-shot chorus.png
 tap FX
 wait 30
 expect page 6
@@ -21,6 +9,22 @@ wait 30
 expect drive_type 2
 turn K2 10
 shot drive.png
+tap FX
+wait 30
+expect page 8
+expect cut 0
+tap FX
+wait 30
+expect page 5
+turn K4 30
+shot chorus.png
+tap FX
+wait 30
+expect page 4
+turn K4 35
+wait 30
+expect dly_mix 35
+shot delay.png
 tap FX
 wait 30
 expect page 7
@@ -34,8 +38,4 @@ wait 1500
 wavstop
 tap FX
 wait 30
-expect page 8
-expect cut 0
-tap FX
-wait 30
-expect page 4
+expect page 6

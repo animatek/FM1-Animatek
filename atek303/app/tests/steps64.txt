@@ -1,13 +1,17 @@
 # 64 pasos en 4 páginas de 16: app/build/host/atek303_host app/tests/steps64.txt app/build/host
 wait 600
 expect steps 16
-# página SEQ (la 4: HOME tres veces), K1 = STEPS hasta 64
-tap HOME
-wait 20
-tap HOME
-wait 20
-tap HOME
-wait 20
+# página SEQ (la última de EDIT), K1 = STEPS hasta 64
+tap EDIT
+wait 30
+tap EDIT
+wait 30
+tap EDIT
+wait 30
+tap EDIT
+wait 30
+tap EDIT
+wait 30
 expect page 3
 turn K1 48
 wait 30
@@ -18,15 +22,15 @@ wait 2500
 expect running 1
 expect stepgt15 1
 shot steps64_p2.png
-# una mutación de notas (LFO) toca solo la página a la vista
+# ENV muta los 64 pasos
 tap PLAY
 wait 30
 expect running 0
-tap LFO
+tap ENV
 wait 60
-expect samepage1 1
-expect mutations 2
-# el editor salta de página al pasar del paso 16 (desde la página SEQ, EDIT iría a PATT: antes a VCF)
+expect samepage1 0
+expect mutgt0 1
+# el editor salta de página al pasar del paso 16
 tap HOME
 wait 30
 tap EDIT
@@ -72,7 +76,7 @@ wait 30
 release OCT-
 wait 30
 expect steps 64
-tap EDIT
+tap HOME
 wait 30
 # un preset de 64 pasos en el último hueco (objeto D) vuelve tras reiniciar
 tap SAVE

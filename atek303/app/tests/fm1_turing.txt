@@ -1,12 +1,12 @@
-# TURING en el FM-1: la página 12 (OCT- + ARP). LOCK 100 % y NOTES en ALL: la línea, tal cual
+# TURING en el FM-1: la tercera de EDIT. LOCK 100 % y NOTES en ALL: la línea, tal cual
 #   app/build/host/atek303_host app/tests/fm1_turing.txt app/build/host
 wait 4000
-press OCT-
-wait 40
-tap ARP
-wait 40
-release OCT-
-wait 60
+tap EDIT
+wait 30
+tap EDIT
+wait 30
+tap EDIT
+wait 30
 expect page 11
 expect octave -1
 expect mutations 0

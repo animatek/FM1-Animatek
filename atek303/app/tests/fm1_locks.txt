@@ -1,0 +1,84 @@
+# Los step locks en el FM-1: ARP; una tecla blanca mantenida + K1..K4 es el mando de la página para ese paso
+#   app/build/host/atek303_host app/tests/fm1_locks.txt app/build/host
+wait 4000
+tap ARP
+wait 60
+expect steplocks 1
+expect stepkeys 1
+expect mark 1
+expect tempo 125
+# un toque no cambia nada
+key 0 down 60
+wait 80
+key 0 up
+wait 80
+expect asmark 1
+key 0 down 60
+wait 80
+turn K1 -30
+wait 100
+expect locks 1
+shot fm1_locks.png
+# HOME, FX y LFO cambian de página sin soltarla ni salir
+tap FX
+wait 60
+expect page 6
+expect steplocks 1
+turn K2 10
+wait 60
+expect locks 2
+tap LFO
+wait 60
+expect page 9
+turn K1 5
+wait 60
+expect locks 3
+shot fm1_locks_lfo.png
+turn ALGO 3
+wait 60
+expect locks 4
+expect asmark 1
+# SELECT sigue siendo el tempo
+turn SELECT 1
+wait 60
+expect tempo 126
+key 0 up
+wait 60
+# ARP con la tecla: fuera sus locks; OCT- + REC los devuelve
+key 0 down 60
+wait 60
+tap ARP
+wait 60
+expect locks 0
+expect steplocks 1
+key 0 up
+wait 60
+press OCT-
+wait 40
+tap REC
+wait 40
+release OCT-
+wait 60
+expect locks 4
+# sonando no transporta
+tap PLAY
+wait 300
+key 9 down 60
+wait 60
+expect root 0
+key 9 up
+wait 60
+shot fm1_locks_play.png
+# en las páginas de EDIT no hay qué bloquear: ARP va a VCF
+tap ARP
+wait 60
+expect steplocks 0
+tap EDIT
+wait 60
+tap EDIT
+wait 60
+expect page 12
+tap ARP
+wait 60
+expect page 0
+expect steplocks 1

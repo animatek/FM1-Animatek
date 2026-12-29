@@ -2,8 +2,14 @@
 # y el patrón sigue siendo suyo tras editarlo a mano
 #   app/build/host/atek303_host app/tests/riff.txt app/build/host
 wait 600
-turn SELECT 2
-wait 60
+tap EDIT
+wait 30
+tap EDIT
+wait 30
+tap EDIT
+wait 30
+tap EDIT
+wait 30
 expect page 2
 turn K1 100
 wait 300

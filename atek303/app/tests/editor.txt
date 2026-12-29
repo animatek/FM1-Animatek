@@ -23,12 +23,6 @@ turn SELECT -1
 wait 30
 expect cursor 0
 expect acc0 1
-tap ENV
-wait 30
-expect acc0 0
-tap ENV
-wait 30
-expect acc0 1
 # K2: una octava arriba (UP)
 turn K2 1
 wait 30
@@ -64,7 +58,7 @@ turn K3 -3
 wait 30
 expect acc0 0
 expect sld0 0
-# slides (LFO): hacia la misma nota (legato) y hacia otra nota se quedan; hacia un silencio también se
+# slides (K3): hacia la misma nota (legato) y hacia otra nota se quedan; hacia un silencio también se
 # guarda, aunque no suene
 turn SELECT 3
 wait 30
@@ -82,27 +76,30 @@ key 9 up
 wait 20
 turn SELECT -3
 wait 30
-tap LFO
+turn K3 -3
+wait 30
+expect sld3 0
+turn K3 2
 wait 30
 expect sld3 1
 turn SELECT 1
 wait 30
 expect sld4 1
-tap LFO
+turn K3 -3
 wait 30
 expect sld4 0
-tap LFO
+turn K3 2
 wait 30
 expect sld4 1
 turn SELECT 1
 wait 30
-tap LFO
-wait 30
-expect sld5 1
-tap LFO
+turn K3 -3
 wait 30
 expect sld5 0
+turn K3 2
+wait 30
+expect sld5 1
 shot slides.png
-tap EDIT
+tap HOME
 wait 30
 expect edit 0

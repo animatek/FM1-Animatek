@@ -22,7 +22,7 @@ solo están probados en el simulador y el emulador.
 - **LOW CUT**, la novena página: quita graves después de DRIVE y antes de los demás efectos (OFF, 60, 90, 130, 190, 280, 400 y
   600 Hz, 12 dB por octava). Se guarda con el preset, en bits que estaban libres: los de antes lo llevan en OFF, y en OFF el
   sonido sale bit a bit igual. Prueba `app/tests/lowcut.txt`.
-- **Dos LFO**: en el FM-1, páginas 10 y 11 (OCT− + LFO; K1–K4 en vez de F1–F4). En el SMK-37, **ARP** abre el 1 y, otra vez, el 2. F1 DEPTH (a 0, de fábrica, está apagado), F2 WAVE (SINE, TRI, RANDOM suavizada),
+- **Dos LFO**: en el FM-1, botón LFO (K1–K4 en vez de F1–F4). En el SMK-37, **ARP** abre el 1 y, otra vez, el 2. F1 DEPTH (a 0, de fábrica, está apagado), F2 WAVE (SINE, TRI, RANDOM suavizada),
   F3 RATE, siempre a tempo (8, 4, 2 y 1 compases, 1/2, 1/4, 1/8 y 1/16), y F4 DEST (CUTOFF, RESO, ENV MOD, DECAY, ACCENT,
   DRIVE, DLY MIX y REV MIX; el 2 empieza en RESO). Arrancan con PLAY y van clavados a los pasos, también con reloj MIDI; suman sobre el mando
   o el step lock, y dos al mismo destino se suman. DEPTH al 100 % es medio recorrido del mando a cada lado. Van con el sonido del preset, en bytes libres del registro: los de antes entran apagados, y apagados el sonido
@@ -36,19 +36,24 @@ solo están probados en el simulador y el emulador.
   violeta con el valor del paso, y un punto blanco marca dónde está el mando. DLY MIX y REV MIX con locks son un envío: el eco del paso sigue
   cuando acaba. Como los demás locks, no se guardan con el patrón. Prueba `app/tests/smk37_locks_fx.txt`.
 - **Octava al grabar** (solo SMK-37): en SEQ REC y LIVE REC, OCT- y OCT+ mueven las teclas y no la línea. Prueba `app/tests/smk37_rec_oct.txt`.
-- **Las 16 teclas blancas del FM-1 son los pasos**: **REC** entra y sale (encendido mientras). Fuera, el teclado transporta como
-  siempre. Un toque pone o quita la nota (fuerte: con acento). Con la tecla mantenida, K1–K4 ponen el **step lock** de la página que
-  haya (voz, efectos, LOW CUT y LFO; ALGO, la onda), SELECT sube o baja la nota, OCT± la octava, ENV el acento, LFO el slide y REC
-  quita sus locks. Las cuatro primeras negras son las páginas de 16. La banda de arriba enseña los pasos. Los locks no se guardan con
-  el preset, igual que en el SMK-37. **Deshacer pasa de REC a OCT− + REC**. Prueba `app/tests/fm1_steps.txt`.
-- **TURING**: en el FM-1, la página 12 (OCT− + ARP), con LOCK, NOTES, RANGE y ACCENTS en K1–K4 (prueba `fm1_turing.txt`). En el SMK-37, la tercera pantalla de SEQ (EUCLID, SEQUENCER, TURING; `<` y `>` también las recorren): las
+- **FM-1: cada botón abre lo suyo** (29/12): HOME (VCF, VOICE), FX (DRIVE, LOW CUT, CHORUS, DELAY, REVERB), LFO (LFO 1, LFO 2),
+  EDIT (editor, EUCLID, TURING, PATTERN, SEQ) y SEL (escalas); otro toque, la siguiente pestaña. FX y LFO recuerdan la última. **SELECT ya
+  no cambia de página: es el TEMPO** (en el editor el paso, y en las listas la lista). WAVE queda solo en ALGO, y SCALE y ROOT, en SEL.
+- **FM-1, REC: el secuenciador por pasos.** Abre el editor y las 16 teclas blancas son los pasos: un toque elige el paso, otro en la misma
+  tecla pone o quita la nota (fuerte: con acento) y K1–K4 lo cambian. Prueba `fm1_steps.txt`. **Deshacer pasa de REC a OCT− + REC.**
+- **FM-1, ARP: los step locks.** Una tecla blanca mantenida + K1–K4 bloquea el mando de la página para ese paso (ALGO, la onda); HOME, FX y LFO
+  cambian de página sin soltarla, y ARP con ella quita sus locks. Las notas no se tocan. No se guardan con el preset, igual que en el
+  SMK-37. Prueba `fm1_locks.txt`. En los dos modos, las cuatro primeras negras son las páginas de 16.
+- **FM-1: EUCLID con HITS, ROTATE y STEPS**, y su anillo; ahí, SEQ hace una línea euclídea. Ya no hay doble toque de SEQ ni LOCK
+  (un preset guardado con LOCK entra sin él). Prueba `fm1_euclid.txt`.
+- **TURING**: en el FM-1, la tercera pestaña de EDIT, con LOCK, NOTES y RANGE en K1–K3 (prueba `fm1_turing.txt`). En el SMK-37, la tercera pantalla de SEQ (EUCLID, SEQUENCER, TURING; `<` y `>` también las recorren): las
   notas de la línea, en un bucle que cambia mientras suena, como la Turing Machine de Music Thing. F1 LOCK: al 100 % la
   línea se queda como está; más abajo, cada nota puede cambiarse por otra de la escala (al 50 %, una de cada cuatro; al
   0 %, todas). F2 NOTES: cuántas notas tiene el bucle, 1–16 o ALL; con 5 notas sobre 8 golpes caen en otro sitio cada vuelta.
   F3 RANGE, hasta dónde suben. El ritmo, los acentos, los slides y los step locks no se tocan: va encima de EUCLID. Un
   patrón entra siempre con LOCK al 100 % y NOTES en ALL, lo guardado no cambia y OCT− + REC devuelve la línea de antes.
   Con NOTES se ve el bucle de notas, no los pasos. LOCK, NOTES y RANGE no se guardan; las notas, sí. Prueba `app/tests/smk37_turing.txt`.
-- **RATE** (solo SMK-37), lo que dura cada paso: 1 BAR, 1/2, 1/4, 1/8, 1/8T, 1/16 (el de siempre), 1/16T y 1/32. **SEQ mantenido
+- **RATE** (en el FM-1, con SWING, en la página SEQ: K3 y K4), lo que dura cada paso: 1 BAR, 1/2, 1/4, 1/8, 1/8T, 1/16 (el de siempre), 1/16T y 1/32. **SEQ mantenido
   + `<` o `>`** lo hace la mitad o el doble de rápido, en cualquier pantalla; **F4** en SEQUENCER y en el editor recorre los ocho (antes
   F4 era SLIDES en SEQUENCER, que sigue en K8). El tempo no cambia: el delay, los LFO y el reloj MIDI siguen igual, y sigue también al
   reloj MIDI externo. Los pasos van siempre clavados a su rejilla desde PLAY, así que al volver a 1/16 cae a tempo. Se guarda con
@@ -60,8 +65,7 @@ solo están probados en el simulador y el emulador.
 - **Botones con otro reparto** (solo SMK-37): **PATCH** alterna VCF y VOICE; **PARA**, SEQ y PATTERN (el editor de pasos, con
   OCT− + PARA); **BT** abre la lista de presets y, dentro, carga el que esté marcado (guardar preset, con OCT− + BT, o FADER BANK +
   pad); **SCALE** abre las escalas.
-- **SCALE: 46 escalas**. En el FM-1, **SEL** abre y cierra la pantalla: SELECT o K1 recorren la lista y K2 cambia la ROOT; el SCALE de la
-  página SEQ recorre la misma (prueba `fm1_scales.txt`). En el SMK-37, botón SCALE. CHROMATIC la primera y detrás siete grupos: ACID, MODES, MINOR, MAJOR, EAST, TENSE y MICRO.
+- **SCALE: 46 escalas**. En el FM-1, **SEL** abre y cierra la pantalla: SELECT o K1 recorren la lista y K2 cambia la ROOT (prueba `fm1_scales.txt`). En el SMK-37, botón SCALE. CHROMATIC la primera y detrás siete grupos: ACID, MODES, MINOR, MAJOR, EAST, TENSE y MICRO.
   `<` `>`, F1 o la rueda MOD (en los dos, arriba es el principio) recorren la lista y F2 cambia la ROOT (K6 sigue siendo DENSITY); SCALE otra vez vuelve. Debajo, una octava como la del
   sistema original: en azul la escala, un punto en la tónica, en blanco lo que toca la secuencia y en lila lo que se toca, con el
   nombre de la nota o del acorde. La voz es de una nota: el acorde se ve y sale por MIDI, pero suena la última tecla.
@@ -301,18 +305,20 @@ hace la voz). La resolución es de 32 muestras (0,7 ms).
 | | |
 | --- | --- |
 | PLAY | arranca o para (reloj interno; con reloj MIDI, lo sigue: start, stop, continue, 6 ticks por paso) |
-| SEQ | GENERATE: semilla nueva. **OCT− + SEQ** activa o quita LOCK (SEQ encendido mientras). Con LOCK, muta las tres capas. Sonando, **espera al siguiente compás** (16 pasos; NEXT en ámbar mientras) |
-| ENV / LFO / ARP | muta TIEMPO / NOTAS (octavas) / SLIDES y ACENTOS, **en la página de 16 pasos a la vista** (al momento) |
-| HOME | recorre las páginas de sonido: VCF, VOICE, PATT, SEQ; desde el editor, la lista o un efecto, directo a VCF |
-| REC | las 16 teclas blancas son los pasos (encendido); otra vez, notas. Mantenida una: K1–K4 su step lock, SELECT su nota, OCT± su octava, ENV acento, LFO slide, REC quita sus locks |
-| OCT− + REC | deshace la última mutación o edición |
+| HOME | VCF (CUTOFF, RESO, ENV MOD, DECAY) y VOICE (ACCENT, TUNE, GATE: la duración de las notas del secuenciador) |
+| FX | DRIVE, LOW CUT, CHORUS, DELAY y REVERB |
+| LFO | LFO 1 y LFO 2: DEPTH, WAVE, RATE, DEST |
+| EDIT | **editor** (NOTE, OCTAVE, ACC/SLIDE, GATE), **EUCLID** (HITS, ROTATE, STEPS), **TURING** (LOCK, NOTES, RANGE), **PATTERN** (DENSITY, RANGE, ACCENTS, SLIDES) y **SEQ** (STEPS, TEMPO, RATE, SWING) |
 | SEL | las escalas (SELECT o K1 la escala, K2 la tónica); otra vez, vuelve. En la lista de presets, carga |
-| OCT− + LFO / ARP | las páginas de los dos LFO / la de TURING |
+| REC | el secuenciador por pasos: las 16 blancas eligen el paso, y la misma otra vez pone o quita la nota |
+| ARP | step locks: blanca mantenida + K1–K4. ARP con ella, fuera sus locks |
+| SEQ | una línea nueva (en EUCLID, euclídea). Sonando, **espera al siguiente compás** (16 pasos; NEXT en ámbar mientras) |
+| ENV | muta la línea: ritmo, notas, acentos y slides |
+| OCT− + REC | deshace la última línea mutada o edición |
+| SELECT | el **TEMPO** en cualquier página; en el editor mueve el paso, y en una lista, la lista |
 | GLO | **OPTIONS** (color, MIDI, ajuste fino); GLO otra vez, o cualquier botón menos OCT−, las cierra |
-| EDIT | lo de la secuencia, en ciclo: **editor → página SEQ → página PATT → editor** |
 | ALGO | **WAVE** desde cualquier página: SAW, las combinaciones de la capa extra, SQUARE |
 | teclas | parado: tocan la voz. Sonando: **transportan** (la tecla es la nueva raíz, como en un 303) |
-| SELECT | páginas: 1 y 2 la voz (la 2 lleva GATE, la duración de las notas del secuenciador), 3 DENSITY, RANGE, ACCENTS, SLIDES, 4 STEPS (1–64), SCALE, TEMPO, ROOT |
 | SAVE | guarda knobs, patrón, semilla, mutaciones, tempo, raíz y octava |
 
 Abajo, siempre, una tira de 16 pasos con los colores del editor acid de VCV y el paso en curso
@@ -367,13 +373,11 @@ referencia). Desde el 2026-11-08, como pidió Javier: **SELECT** mueve el cursor
 **K2** la octava (UP / DOWN), **K3** ACC / SLIDE (nada, ACC, SLIDE, los dos), **K4** el gate (REST,
 NOTE, TIE); **OCT− mantenido + K4** cambia STEPS (1–64) sin salir del editor, y OCT− solo baja la
 octava al soltarlo. Una tecla pone la nota del paso y pasa al siguiente (con el secuenciador parado,
-además suena); ENV el acento y LFO el slide; OCT− + REC deshace; EDIT pasa a la página SEQ (y luego a PATT) y HOME sale a VCF. Una nota fuera de la escala pasa la
+además suena); OCT− + REC deshace; EDIT pasa a EUCLID y HOME sale a VCF. Una nota fuera de la escala pasa la
 escala a CROMÁTICA sin perder ninguna altura. La edición vuelve al patrón con `acid_import` (el
 `importRendered` del C++; 2.000 patrones van y vuelven sin cambios, `tests/pattern_import.c`).
 **Ojo:** GENERATE rehace el patrón y borra lo editado (OCT− + REC lo recupera si fue lo último). DENSITY, RANGE,
-ACCENTS y SLIDES lo hacían hasta la 1.6.1; desde la 1.7, solo en EUCLID.
-
-Cambio de botones: mutar slides y acentos pasa de EDIT a **ARP**.
+ACCENTS y SLIDES lo hacían hasta la 1.6.1; desde la 1.7, no.
 
 Pruebas del simulador: `app/tests/basic.txt` (25), `fx.txt` y `editor.txt`, todas pasan.
 
