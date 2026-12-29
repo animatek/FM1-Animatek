@@ -31,7 +31,7 @@ python3 smk37/herramientas/decode.py captura.txt
 ```
 
 `usbcap.py` lee `/dev/usbmonN` sin `dumpcap` y escribe un pcap normal (lo abre tshark o
-Wireshark). Las dos capturas están en `smk37/capturas/`:
+Wireshark). Las dos capturas (`smk37/capturas/`) no están en el repo:
 
 | Captura | Qué se hizo en Midi Suite, por orden |
 | --- | --- |

@@ -21,3 +21,4 @@ atek303/app/web/
 atek303/app/*.png
 atek303/app/*.wav
 atek303/app/midi_out.txt
+*.pcap
