@@ -28,11 +28,15 @@ turn K1 100
 wait 300
 expect density 100
 expect asmark 1
-# REC deshace una bajada
+# OCT- + REC deshace una bajada
 turn K1 -20
 wait 300
 expect inmark 1
+press OCT-
+wait 40
 tap REC
+wait 40
+release OCT-
 wait 100
 expect asmark 1
 # una nota puesta a mano en el editor sobrevive a RANGE, ACCENTS y SLIDES

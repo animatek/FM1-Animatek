@@ -7,7 +7,8 @@ plataforma con un motor que ya es nuestro. Licencia GPL-3.0-or-later, como el AT
 ## Estado (2026-12-27): la 1.7, preparada y sin publicar
 
 Lo nuevo del SMK-37 que le vale al FM-1, y la primera versión pública para el SMK-37 PRO: las dos salen en la misma
-release, con un paquete por aparato. Instalada en el FM-1 real el 29/12: arranca, suena y sin errores; Javier la está probando.
+release, con un paquete por aparato. Instalada en el FM-1 real el 29/12: arranca, suena y sin errores; Javier la está probando. Esa instalación es anterior a los LFO, TURING y los pasos en el FM-1, que
+solo están probados en el simulador y el emulador.
 
 - **DENSITY ya no cambia las notas**: bajarla quita pasos, que esperan con su nota, acento y slide; al subirla vuelven los
   mismos. RANGE, ACCENTS y SLIDES cambian solo lo suyo y respetan lo puesto a mano. EUCLID (SEQ dos veces) sí se rehace
@@ -21,21 +22,26 @@ release, con un paquete por aparato. Instalada en el FM-1 real el 29/12: arranca
 - **LOW CUT**, la novena página: quita graves después de DRIVE y antes de los demás efectos (OFF, 60, 90, 130, 190, 280, 400 y
   600 Hz, 12 dB por octava). Se guarda con el preset, en bits que estaban libres: los de antes lo llevan en OFF, y en OFF el
   sonido sale bit a bit igual. Prueba `app/tests/lowcut.txt`.
-- **Dos LFO** (solo SMK-37): **ARP** abre el 1 y, otra vez, el 2. F1 DEPTH (a 0, de fábrica, está apagado), F2 WAVE (SINE, TRI, RANDOM suavizada),
+- **Dos LFO**: en el FM-1, páginas 10 y 11 (OCT− + LFO; K1–K4 en vez de F1–F4). En el SMK-37, **ARP** abre el 1 y, otra vez, el 2. F1 DEPTH (a 0, de fábrica, está apagado), F2 WAVE (SINE, TRI, RANDOM suavizada),
   F3 RATE, siempre a tempo (8, 4, 2 y 1 compases, 1/2, 1/4, 1/8 y 1/16), y F4 DEST (CUTOFF, RESO, ENV MOD, DECAY, ACCENT,
   DRIVE, DLY MIX y REV MIX; el 2 empieza en RESO). Arrancan con PLAY y van clavados a los pasos, también con reloj MIDI; suman sobre el mando
   o el step lock, y dos al mismo destino se suman. DEPTH al 100 % es medio recorrido del mando a cada lado. Van con el sonido del preset, en bytes libres del registro: los de antes entran apagados, y apagados el sonido
-  sale bit a bit igual. Mutar slides y acentos pasa a **OCT- + ARP**. En sus páginas la onda va en
+  sale bit a bit igual. Mutar slides y acentos pasa a **OCT- + ARP** en el SMK-37. En sus páginas la onda va en
   el sitio del ciclista, con el ahora en el centro (a 1/16 se queda quieta y se mueve el punto) y el otro LFO detrás, en
-  gris. Prueba `app/tests/smk37_lfo.txt`.
+  gris. Pruebas `app/tests/smk37_lfo.txt` y `fm1_lfo.txt`.
 - **Bucle de pasos** (solo SMK-37): SEQ mantenido + dos pads repite de uno al otro, en la página de 16 que se ve. Un pad solo lo quita y STEPS se
   queda como estaba; la línea sigue contando por debajo y vuelve donde le toca. No se guarda; otro patrón, o STEPS por debajo de su inicio, lo quita. SEQ + un pad sigue
   siendo el último paso, ahora al soltarlo. Prueba `app/tests/smk37_loop.txt`.
-- **Step locks de efectos, LOW CUT y LFO** (solo SMK-37): pad + fader en su página. Mientras el pad está pulsado, el dial se pone
+- **Step locks de efectos, LOW CUT y LFO** (en el FM-1, con las teclas: arriba): pad + fader en su página. Mientras el pad está pulsado, el dial se pone
   violeta con el valor del paso, y un punto blanco marca dónde está el mando. DLY MIX y REV MIX con locks son un envío: el eco del paso sigue
   cuando acaba. Como los demás locks, no se guardan con el patrón. Prueba `app/tests/smk37_locks_fx.txt`.
 - **Octava al grabar** (solo SMK-37): en SEQ REC y LIVE REC, OCT- y OCT+ mueven las teclas y no la línea. Prueba `app/tests/smk37_rec_oct.txt`.
-- **TURING** (solo SMK-37), la tercera pantalla de SEQ (EUCLID, SEQUENCER, TURING; `<` y `>` también las recorren): las
+- **Las 16 teclas blancas del FM-1 son los pasos**: **REC** entra y sale (encendido mientras). Fuera, el teclado transporta como
+  siempre. Un toque pone o quita la nota (fuerte: con acento). Con la tecla mantenida, K1–K4 ponen el **step lock** de la página que
+  haya (voz, efectos, LOW CUT y LFO; ALGO, la onda), SELECT sube o baja la nota, OCT± la octava, ENV el acento, LFO el slide y REC
+  quita sus locks. Las cuatro primeras negras son las páginas de 16. La banda de arriba enseña los pasos. Los locks no se guardan con
+  el preset, igual que en el SMK-37. **Deshacer pasa de REC a OCT− + REC**. Prueba `app/tests/fm1_steps.txt`.
+- **TURING**: en el FM-1, la página 12 (OCT− + ARP), con LOCK, NOTES, RANGE y ACCENTS en K1–K4 (prueba `fm1_turing.txt`). En el SMK-37, la tercera pantalla de SEQ (EUCLID, SEQUENCER, TURING; `<` y `>` también las recorren): las
   notas de la línea, en un bucle que cambia mientras suena, como la Turing Machine de Music Thing. F1 LOCK: al 100 % la
   línea se queda como está; más abajo, cada nota puede cambiarse por otra de la escala (al 50 %, una de cada cuatro; al
   0 %, todas). F2 NOTES: cuántas notas tiene el bucle, 1–16 o ALL; con 5 notas sobre 8 golpes caen en otro sitio cada vuelta.
@@ -297,7 +303,9 @@ hace la voz). La resolución es de 32 muestras (0,7 ms).
 | SEQ | GENERATE: semilla nueva. **OCT− + SEQ** activa o quita LOCK (SEQ encendido mientras). Con LOCK, muta las tres capas. Sonando, **espera al siguiente compás** (16 pasos; NEXT en ámbar mientras) |
 | ENV / LFO / ARP | muta TIEMPO / NOTAS (octavas) / SLIDES y ACENTOS, **en la página de 16 pasos a la vista** (al momento) |
 | HOME | recorre las páginas de sonido: VCF, VOICE, PATT, SEQ; desde el editor, la lista o un efecto, directo a VCF |
-| REC | deshace la última mutación o edición |
+| REC | las 16 teclas blancas son los pasos (encendido); otra vez, notas. Mantenida una: K1–K4 su step lock, SELECT su nota, OCT± su octava, ENV acento, LFO slide, REC quita sus locks |
+| OCT− + REC | deshace la última mutación o edición |
+| OCT− + LFO / ARP | las páginas de los dos LFO / la de TURING |
 | GLO | **OPTIONS** (color, MIDI, ajuste fino); GLO otra vez, o cualquier botón menos OCT−, las cierra |
 | EDIT | lo de la secuencia, en ciclo: **editor → página SEQ → página PATT → editor** |
 | ALGO | **WAVE** desde cualquier página: SAW, las combinaciones de la capa extra, SQUARE |
@@ -357,10 +365,10 @@ referencia). Desde el 2026-11-08, como pidió Javier: **SELECT** mueve el cursor
 **K2** la octava (UP / DOWN), **K3** ACC / SLIDE (nada, ACC, SLIDE, los dos), **K4** el gate (REST,
 NOTE, TIE); **OCT− mantenido + K4** cambia STEPS (1–64) sin salir del editor, y OCT− solo baja la
 octava al soltarlo. Una tecla pone la nota del paso y pasa al siguiente (con el secuenciador parado,
-además suena); ENV el acento y LFO el slide; REC deshace; EDIT pasa a la página SEQ (y luego a PATT) y HOME sale a VCF. Una nota fuera de la escala pasa la
+además suena); ENV el acento y LFO el slide; OCT− + REC deshace; EDIT pasa a la página SEQ (y luego a PATT) y HOME sale a VCF. Una nota fuera de la escala pasa la
 escala a CROMÁTICA sin perder ninguna altura. La edición vuelve al patrón con `acid_import` (el
 `importRendered` del C++; 2.000 patrones van y vuelven sin cambios, `tests/pattern_import.c`).
-**Ojo:** GENERATE rehace el patrón y borra lo editado (REC lo recupera si fue lo último). DENSITY, RANGE,
+**Ojo:** GENERATE rehace el patrón y borra lo editado (OCT− + REC lo recupera si fue lo último). DENSITY, RANGE,
 ACCENTS y SLIDES lo hacían hasta la 1.6.1; desde la 1.7, solo en EUCLID.
 
 Cambio de botones: mutar slides y acentos pasa de EDIT a **ARP**.

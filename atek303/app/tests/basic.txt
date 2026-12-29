@@ -43,7 +43,11 @@ expect mutations 2
 tap LFO
 wait 60
 expect mutations 4
+press OCT-
+wait 40
 tap REC
+wait 40
+release OCT-
 wait 60
 expect mutations 2
 # LOCK (OCT- + SEQ): GENERATE muta las tres capas; la octava no cambia

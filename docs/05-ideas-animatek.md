@@ -113,20 +113,24 @@ percusión con los bombos, cajas y charles de Plaits y otras voces, como una caj
 - **Decidido (06/11):** el ATEK303 se queda como está, como nuestro firmware base. La caja de ritmos,
   si se hace, será un firmware aparte que parta de su código: la pista acid igual y tres de percusión.
 
-## Los pasos y los step locks del SMK-37, en el FM-1 (28/12, plan; sin empezar)
+## Lo que tiene el SMK-37 y el FM-1 no (29/12)
 
-Idea de Javier: sin pads, los pasos van en las 16 teclas blancas del FM-1, que tienen luz. Lo que preocupa es perder la
-transposición, y no hace falta: basta con **dos modos de teclado, y EDIT cambia entre ellos**.
+Ya llevado al FM-1 en la rama `atek303-1.7`, probado en el simulador y el emulador: los dos LFO, TURING y los pasos en las
+16 teclas blancas, con step locks. Lo decidió Javier: REC entra y sale de los pasos; fuera, el teclado transporta.
 
-- **TECLAS** (el de hoy): las 27 teclas tocan y, sonando, cambian la tónica.
-- **PASOS**: las 16 blancas son los pasos, con sus luces. Un toque pone o quita la nota. Mantenida: K1–K4 son el step lock de
-  la página que haya; SELECT, la nota; OCT±, la octava; ENV y LFO, el acento y el slide. Las negras quedan para lo demás:
-  página de 16 pasos y RATE.
-- **LIVE REC**, REC + PLAY, en el modo TECLAS, igual que en el SMK-37. RATE y los dos LFO se pueden llevar tal cual.
-- **Se queda fuera o cambia**: ocho mandos a la vez (hay cuatro, por páginas), los faders, las ruedas y ver los 16 patrones en
-  los pads. Los bancos A y B, por ver.
-- **Memoria**: el FM-1 usa 53 KB de 98, así que los locks caben. **Antes de empezar**: publicar la 1.7 y confirmar en el
-  aparato cuántas intensidades dan las luces de las teclas.
+| Del SMK-37 | ¿Al FM-1? | Dónde iría (propuesta) |
+| --- | --- | --- |
+| 46 escalas (diez microtonales) y su pantalla | Sí, lo primero | SCALE en la página SEQ; la octava, en la banda de arriba |
+| Teclas ajustadas a la escala | Sí, con las escalas | Al tocar, parado |
+| RATE (1 BAR a 1/32) y SWING | Sí | Página nueva TIME |
+| Bucle de pasos y último paso | Sí | En pasos: SEQ + una tecla, STEPS; SEQ + dos, el bucle |
+| EUCLID con HITS, STEPS, ROTATE y su anillo | Sí, después | Página propia; hoy solo DENSITY pone los golpes |
+| Mutaciones que esperan al final (NEXT) | Sí | Igual que ya hace SEQ |
+| PATTERN LOADS (cargar solo la secuencia) | Sí | OPTIONS |
+| LIVE REC | Después | REC + PLAY, en el teclado de notas |
+| Afinaciones USER (`.scl`, `.tun`) | Después de las escalas | Falta mirar el sitio en la flash |
+| Dos bancos de 64, cadenas y cambios sin guardar | No por ahora | Tiene 32 huecos; sin pads pierde la gracia |
+| MIDI por el jack, faders y ruedas | No se puede | No tiene salida de jack, faders ni ruedas |
 
 ## Recomendación
 

@@ -39,7 +39,11 @@ wait 30
 expect semi0 25
 expect scale 7
 # deshacer
+press OCT-
+wait 40
 tap REC
+wait 40
+release OCT-
 wait 30
 expect semi0 24
 shot editor2.png

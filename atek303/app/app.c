@@ -16,12 +16,16 @@
  *                     SELECT moves the cursor over the whole pattern (the page on view follows it);
  *                     a key sets the step's note and moves on; K1 its note a semitone, K2 its octave (UP / DOWN),
  *                     K3 ACC / SLIDE (none, ACC, SLIDE, both), K4 its gate (REST, NOTE, TIE); OCT- held + K4 the
- *                     pattern's STEPS; ENV toggles its ACCENT, LFO its SLIDE; REC undoes; HOME leaves.
+ *                     pattern's STEPS; ENV toggles its ACCENT, LFO its SLIDE; OCT- + REC undoes; HOME leaves.
  *                     A note outside the scale turns the scale CHROMATIC (nothing is lost)
  *   ALGO            the WAVE (SAW, the extra layer's combinations, SQUARE), from any page
  *   HOME            the four sound pages in turn: VCF, VOICE, PATT, SEQ (again: the next one); from the
  *                   editor, the preset list or an effect page, straight to VCF
- *   REC             undo the last mutation or edit
+ *   REC             the sixteen white keys are the steps, as on a step sequencer (REC lit); again, notes. A tap: note / rest;
+ *                   held + K1..K4 (ALGO) a step lock, + SELECT its note, + OCT- OCT+ its octave, + ENV its accent,
+ *                   + LFO its slide, + REC its locks go. The first four black keys: the page of 16 (stp's notes)
+ *   OCT- + REC      undo the last mutation or edit
+ *   OCT- + LFO      the two LFOs' pages (10, 11); OCT- + ARP: TURING's (12)
  *   GLO             OPTIONS (colour, MIDI, fine tuning); any button but OCT- closes them (OCT- + HOME opens them too)
  *   OCT- + SEQ      LOCK: GENERATE mutates instead of making a new seed (SEQ lit while on)
  *   keys            stopped: play the voice (mono; legato slides; a hard press is an accent).
@@ -38,6 +42,8 @@
  *                     7 DRIVE   TYPE (OFF, OVERDRIVE, RAT, FUZZ, CRUSH), DRIVE, TONE, LEVEL
  *                     (the pages' order; the sound goes drive -> chorus -> delay -> reverb)
  *                     8 REVERB  DECAY, DAMP, SIZE, MIX (Fune's ROOM)
+ *                     9 LOW CUT; 10, 11 LFO 1, LFO 2: DEPTH (0: off), WAVE, RATE, DEST, the wave in the ride's place;
+ *                     12 TURING: LOCK, NOTES, RANGE, ACCENTS (tur's notes), the steps in the ride's place
  *   FX              jumps to the effect pages (again: the next one)
  *   SAVE            the SAVE screen: a PRESET is everything (pattern, voice, effects, tempo, scale, root).
  *                   It opens on the preset loaded (the list's cursor, or the first empty slot); PRESETS picks
@@ -155,8 +161,7 @@ static volatile uint8_t backup_hold;           /* a backup streams over USB: SAV
 /* 32 presets, 8 to a store object (4 objects; with 64 steps a preset is about 470 bytes, of the 480 an eighth
  * of an object leaves: checked below). A preset is the
  * whole settings record and a name; the page it was saved on is not restored. */
-#if PLAT_SMK37
-/* The SMK-37's two LFOs (ARP), in time with the sequencer: a wave, a rate, a destination and a depth, and at DEPTH 0 it
+/* Two LFOs (the SMK-37's ARP; pages 10 and 11 of the FM-1), in time with the sequencer: a wave, a rate, a destination and a depth, and at DEPTH 0 it
  * does nothing. The bits are kept so that all zeros is DEPTH 0, SINE, 1 BAR and CUTOFF (the second: RESO): the wave's are
  * its number + 1, and 0, which was OFF, says DEPTH 0 whatever the depth's say */
 enum { LFO_WAVE, LFO_RATE, LFO_DEST, LFO_DEPTH };
@@ -208,6 +213,7 @@ static void lfo_put(int l, int f, int v)
     lfo_bits_put(&set, b);
     plat_unlock(q);
 }
+#if PLAT_SMK37
 #define NPRESETS 64                            /* four groups of sixteen pads, as a TB-303's pattern groups: BANK A */
 #define NSLOTS 128                             /* ... and BANK B, 64 more, read in place from the flash (bank B, below) */
 #else
@@ -761,15 +767,12 @@ static void step_t16(float t, int keep)        /* the tempo is another: the step
 #define LOCK_ABS 0x80u                         /* EV_LOCK, b = param | value << 8: the value itself, not detents + 64 */
 #define LOCK_CLEAR 0x3Fu                       /* EV_LOCK's param: every lock of the step goes */
 #define LOCK_ALL 0xFFu                         /* EV_LOCK's step: that param's lock goes from every step */
-#if PLAT_SMK37                                 /* what can be locked: the voice's knobs, then the effects', LOW CUT and the two LFOs' */
+/* what can be locked: the voice's knobs, then the effects', LOW CUT and the two LFOs' */
 #define LK_FX AT_NPARAMS
 #define LK_CUT (LK_FX + FX_NPARAMS)
 #define LK_LFO (LK_CUT + 1)
 #define NLOCKS (LK_LFO + 8)
 typedef char locks_fit[NLOCKS <= 32 ? 1 : -1];   /* (a bit each in smk.c6_done; LOCK_CLEAR is over them) */
-#else
-#define NLOCKS AT_NPARAMS
-#endif
 #define LOCK_KEEP 0x40u                        /* the same edit as the one before (as ED_KEEP) */
 enum { HAND_NOTE = 1, HAND_ACC = 2, HAND_SLIDE = 4,
        WAIT_ACC = 8, WAIT_SLIDE = 16, WAIT_HAND = 32,
@@ -786,26 +789,23 @@ typedef struct {
 } smk_steps_t;
 /* EUCLID on the SMK-37 is a way to write the steps, not another pattern: HITS, STEPS and ROTATE lay the gates there and
  * then, and the ring on screen is the sequencer's own steps, whoever wrote them (EUCLID, CHORD, a pad, a mutation) */
-static uint8_t euc_k = 5, euc_rot;             /* the hits asked for (STEPS may leave room for fewer), the rotation */
+static uint8_t euc_rot;                        /* EUCLID's rotation */
 #if PLAT_SMK37
+static uint8_t euc_k = 5;                      /* the hits asked for (STEPS may leave room for fewer) */
 #define SET_BLANK 4u                           /* set.locked bit 2: no notes at all (a pattern always keeps one) */
 #else
 #define SET_BLANK 0u                           /* (the FM-1's always does) */
 #endif
 static smk_steps_t steps, steps_undo;
-#if PLAT_SMK37
 static uint8_t tur_at, tur_has, tur_on;
 #define TUR_MAX 16
 #define TUR_ALL (TUR_MAX + 1)
 enum { TUR_LOCK, TUR_NOTES, TUR_RANGE, TUR_N };
 static volatile uint8_t tur[TUR_N] = {100, TUR_ALL, 50};
-#endif
 static int8_t gen_scale = -1;                  /* a note out of the scale made the pattern CROM: the scale it had, which
                                                   the generator goes on using; -1 none */
-#if PLAT_SMK37
 static uint32_t lfo_n;                         /* sixteenths since PLAY, for the LFOs */
 static float lfo_at;                           /* ... and into this one, 0..1 */
-#endif
 static int16_t lock_step = -1;                 /* the step whose locks sound: the last note's, until the next */
 static void locks_note(int st);
 static void steps_clear(void)
@@ -820,7 +820,6 @@ static void steps_clear(void)
     steps.take[0] = steps.take[1] = 0;
     lock_step = -1;
 }
-#if PLAT_SMK37
 static int step_locked(int st)
 {
     int k;
@@ -829,7 +828,6 @@ static int step_locked(int st)
             return 1;
     return 0;
 }
-#endif
 static void steps_mark(void)                   /* with every sq.undo = ... */
 {
     steps_undo = steps;
@@ -840,11 +838,9 @@ static void steps_mark(void)                   /* with every sq.undo = ... */
 }
 static int undo_mark(const acid_pattern_t *p, uint32_t counter)   /* REC comes back to p (render); 0: it goes on to where it did */
 {
-#if PLAT_SMK37
     if (tur_on && sq.has_undo && (tur[TUR_LOCK] < 100 || tur[TUR_NOTES] != TUR_ALL))
         return 0;                              /* TURING is changing the line: what REC brings back is the one before it */
     tur_on = 0;
-#endif
     sq.undo = *p;
     sq.undo_counter = counter;
     steps_mark();
@@ -982,9 +978,7 @@ static void seq_generate(int new_seed)
     acid_params_t p = gen_params();
     uint32_t seed = set.pattern.seed;
     int version = set.pattern.algorithm_version, i, c = 0;
-#if PLAT_SMK37
     tur_has = tur_on = 0;                      /* (TURING goes on, with the new line's notes) */
-#endif
     if (new_seed) {
         version = riff_next ? 7 : 5;
         riff_next ^= 1u;
@@ -1436,9 +1430,7 @@ static int seq_mutate_all(void)
     seq_render_grid();
     return 1;
 }
-#if PLAT_SMK37
 static void tur_reset(void);
-#endif
 static int seq_undo(void)
 {
 #if PLAT_SMK37
@@ -1449,9 +1441,7 @@ static int seq_undo(void)
 #endif
     if (!sq.has_undo)
         return 0;
-#if PLAT_SMK37
     tur_reset();
-#endif
     sq.undo.rate = set.pattern.rate;           /* (RATE is no edit of the line) */
     set.pattern = sq.undo;
     set.mutation_counter = sq.undo_counter;
@@ -1470,7 +1460,6 @@ static int seq_undo(void)
     seq_render_grid();
     return 1;
 }
-#if PLAT_SMK37
 /* TURING (after Music Thing's Turing Machine): the line's notes as a loop that changes while it plays. At each note struck
  * LOCK says whether it stays (100 %: always) or another takes its place, in the scale and within RANGE. NOTES is the
  * loop's length in notes, whatever the rhythm's: 5 notes over 8 hits come round in another place each time; ALL, each
@@ -1565,7 +1554,6 @@ static void tur_step(int st)                   /* render: a step starts */
     steps.hand[st] |= HAND_NOTE;               /* RANGE and the rest leave it be, as one by hand */
     seq_from_grid(g);
 }
-#endif
 /* a preset chosen while the sequencer runs waits for the end of the pattern, as on a 303 (render) */
 static volatile int8_t pend_preset = -1;
 static volatile uint8_t pend_keep;             /* ... and leaves the tempo as it is */
@@ -1791,9 +1779,9 @@ static void preset_apply(int a, int keep)      /* a preset, whole, but the page 
     set.locked &= (uint8_t)~SET_EUCLID;
     if (d)
         steps = d->st;
-    tur_reset();                               /* (a pattern kept comes in as it is) */
     pend_off();
 #endif
+    tur_reset();                               /* (a pattern kept comes in as it is) */
     seq_render_grid();
 #if PLAT_SMK37
     euc_find();
@@ -1879,8 +1867,8 @@ static uint8_t clk_sent;                       /* a start went out: its stop goe
 static void seq_play(int on)
 {
     if (on && !sq.running) {
-#if PLAT_SMK37
         lfo_n = 0;                             /* the LFOs from their start */
+#if PLAT_SMK37
         if (chain.n)                           /* from its first */
             chain_to(0);
 #endif
@@ -1888,16 +1876,16 @@ static void seq_play(int on)
         sq.step = 0;
         sq.step_time = 0.0f;
         sq.started = 1;
-#if PLAT_SMK37
         lock_step = -1;
         tur_at = 0;
+#if PLAT_SMK37
         line_step = 0;
         loop_in = (uint8_t)loop_on();
         if (loop_in)
             sq.step = loop_a;
         step_jump = sq.step != 0;
-        tur_step(sq.step);
 #endif
+        tur_step(sq.step);
         sq.ticks = 0;
         sq.out_ticks = 0;
         sq.tick0 = sq.clk_t0 = 0;
@@ -1992,7 +1980,9 @@ static void seq_next_step(uint32_t t0)         /* the next step, from tick t0 */
         sq.step = line_step;
         loop_in = step_jump = 0;
     }
+#endif
     tur_step(sq.step);
+#if PLAT_SMK37
     live_step(sq.step);
 #endif
     sq.tick0 = t0;
@@ -2039,7 +2029,6 @@ static void seq_apply(void)
                && !(sq.ext && sq.step_time > 1.0f + period + sq.t16);   /* (the MIDI clock gone without a stop: no note for ever) */
     int note = 36 + 12 * (set.octave + 1) + set.root + sq_xpose + step_semi;
     int accent = active && g->accent[head];
-#if PLAT_SMK37
     if (active && (!tie_in || step_locked(step)))   /* a note brings its locks (or none); a rest or a tie keeps the last */
     {
         if (lock_step != (int16_t)head) {
@@ -2047,7 +2036,6 @@ static void seq_apply(void)
             locks_note(head);
         }
     }
-#endif
 #if PLAT_SMK37
     if (lv.note >= 0) {                        /* LIVE REC: the key over the line */
         gate = !lv.gap;
@@ -2329,9 +2317,7 @@ static void seq_edit(int step, int op, int val)
 #if SEQ_KEEPS
             gen_scale = (int8_t)set.scale;
 #endif
-#if PLAT_SMK37
             tur_has = 0;                       /* (its degrees were the old scale's: again from the line) */
-#endif
             grid_to_chromatic(&g);
             degree_of(semi, &d, &o);
         }
@@ -2401,7 +2387,6 @@ static void seq_edit(int step, int op, int val)
 #endif
 }
 
-#if PLAT_SMK37
 static volatile uint8_t lock_n;                /* a lock changed: the dials follow (app_frame) */
 static void lock_edit(int st, int what, int val)   /* render: a step lock turned (detents + 64), set, or all cleared */
 {
@@ -2610,7 +2595,6 @@ static void locks_apply(uint32_t n)                  /* render, each chunk: the 
     if (!sq.running)
         locks_out(-1);
 }
-#endif
 
 static void midi_in(void)                      /* render: the packets that came in */
 {
@@ -2780,11 +2764,11 @@ static void app_render_events(void)
             lv.kept = 0;                       /* (LIVE REC goes on: another take) */
 #endif
             ui_event = (uint8_t)(EV_UNDO + 1);
-        } else if (kind == EV_REGROW)
+        } else if (kind == EV_LOCK)
+            lock_edit((int)a, (int)(b & 0xFFu), (int)(b >> 8));
+        else if (kind == EV_REGROW)
 #if PLAT_SMK37
             smk_regrow((int)a, (int)b);
-        else if (kind == EV_LOCK)
-            lock_edit((int)a, (int)(b & 0xFFu), (int)(b >> 8));
 #else
         {
             if (set.locked & SET_EUCLID)       /* (DENSITY is its hits, ACCENTS theirs) */
@@ -2806,8 +2790,8 @@ static void app_render_events(void)
             fx_low_cut(CUT_OF(&set));
             acid_sanitize_ex(&set.pattern, set.scale, 1);
             sq.has_undo = 0;
-#if PLAT_SMK37
             tur_reset();
+#if PLAT_SMK37
             loop_e = 0;
 #endif
             steps_clear();
@@ -2867,9 +2851,7 @@ static void app_render_voice(float *out, uint32_t n)
         mo_off = off;
 #endif
         seq_chunk(c);
-#if PLAT_SMK37
         locks_apply(c);
-#endif
         at_render(&voice, out + off, c);
         sq.now += c;
     }
@@ -3240,8 +3222,8 @@ void app_init(void)
     for (i = 0; i < FX_NPARAMS; i++)
         fx_set(i, set.fx[i]);
     fx_low_cut(CUT_OF(&set));
-#if PLAT_SMK37
     steps_clear();
+#if PLAT_SMK37
     set.locked &= (uint8_t)~SET_EUCLID;
 #endif
     seq_render_grid();
@@ -3270,12 +3252,16 @@ enum { K_NONE = -1, K_SQ = 100, K_STEPS = 200, K_SCALE, K_TEMPO, K_ROOT, K_FX = 
 #define NPAGES 11                              /* (the last two ARP's: the LFOs) */
 #define PG_LFO 9
 #else
-#define NPAGES 9
+#define NPAGES 12                              /* (the LFOs' two and TURING) */
+#define PG_LFO 9
+#define PG_TUR 11
 #endif
 #define PG_CUT 8
 static const char *const PAGE_TITLE[NPAGES] = {"VOICE", "VOICE", "PATTERN", "PATTERN", "DELAY", "CHORUS", "DRIVE", "REVERB", "LOW CUT",
 #if PLAT_SMK37
                                                "LFO 1", "LFO 2"
+#else
+                                               "LFO 1", "LFO 2", "TURING"
 #endif
 };
 static const char *const PAGE_NAME[NPAGES][4] = {{"CUTOFF", "RESO", "ENV MOD", "DECAY"},
@@ -3287,9 +3273,10 @@ static const char *const PAGE_NAME[NPAGES][4] = {{"CUTOFF", "RESO", "ENV MOD", "
                                             {"TYPE", "DRIVE", "TONE", "LEVEL"},
                                             {"DECAY", "DAMP", "SIZE", "MIX"},
                                             {"LOW CUT", "", "", ""},
-#if PLAT_SMK37
                                             {"DEPTH", "WAVE", "RATE", "DEST"},
-                                            {"DEPTH", "WAVE", "RATE", "DEST"}
+                                            {"DEPTH", "WAVE", "RATE", "DEST"},
+#if !PLAT_SMK37
+                                            {"LOCK", "NOTES", "RANGE", "ACCENTS"}
 #endif
 };
 static const int PAGE_KNOB[NPAGES][4] = {{AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT_DECAY},
@@ -3301,9 +3288,10 @@ static const int PAGE_KNOB[NPAGES][4] = {{AT_CUTOFF, AT_RESONANCE, AT_ENVMOD, AT
                                     {K_FX + FX_DRIVE_TYPE, K_FX + FX_DRIVE, K_FX + FX_TONE, K_FX + FX_LEVEL},
                                     {K_FX + FX_REV_DECAY, K_FX + FX_REV_DAMP, K_FX + FX_REV_PRE, K_FX + FX_REV_MIX},
                                     {K_CUT, K_NONE, K_NONE, K_NONE},
-#if PLAT_SMK37
                                     {K_LFO + LFO_DEPTH, K_LFO + LFO_WAVE, K_LFO + LFO_RATE, K_LFO + LFO_DEST},
-                                    {K_LFO + 4 + LFO_DEPTH, K_LFO + 4 + LFO_WAVE, K_LFO + 4 + LFO_RATE, K_LFO + 4 + LFO_DEST}
+                                    {K_LFO + 4 + LFO_DEPTH, K_LFO + 4 + LFO_WAVE, K_LFO + 4 + LFO_RATE, K_LFO + 4 + LFO_DEST},
+#if !PLAT_SMK37
+                                    {K_TUR + TUR_LOCK, K_TUR + TUR_NOTES, K_TUR + TUR_RANGE, K_SQ + SQ_ACCENT}
 #endif
 };
 
@@ -3359,6 +3347,15 @@ static void pct_text(float x, char *b)
     text_cat(b, " %");
 }
 
+static float tur_norm(int k) { return k == TUR_NOTES ? (float)(tur[k] - 1) / (float)TUR_MAX : (float)tur[k] / 100.0f; }
+static void tur_put(int k, int v)
+{
+    if (k == TUR_NOTES && (v == TUR_ALL) != (tur[k] == TUR_ALL))
+        memset(tur_new, 0, sizeof tur_new);    /* (steps' or the loop's: not the same places) */
+    tur[k] = (uint8_t)v;
+    if (k == TUR_NOTES && v == TUR_ALL)
+        tur_has = 0;                           /* (stopped, too: the loop is the line's at that moment) */
+}
 static float knob_value(int k)                 /* 0..1, for the bar */
 {
     if (k >= 0 && k < AT_NPARAMS)
@@ -3379,10 +3376,10 @@ static float knob_value(int k)                 /* 0..1, for the bar */
         return (float)set.root / 11.0f;
     if (k == K_CUT)
         return (float)CUT_OF(&set) / (float)(FX_LOWCUTS - 1);
-#if PLAT_SMK37
+    if (k >= K_TUR && k < K_TUR + TUR_N)
+        return tur_norm(k - K_TUR);
     if (k >= K_LFO && k < K_LFO + 8)
         return (float)lfo_get((k - K_LFO) / 4, (k - K_LFO) % 4) / (float)(LFO_N[(k - K_LFO) % 4] - 1);
-#endif
     if (k == K_FX + FX_DRIVE_TYPE)
         return set.fx[FX_DRIVE_TYPE] / (float)(FX_DRIVE_TYPES - 1);
     if (k == K_FX + FX_MOD_TYPE)
@@ -3430,15 +3427,19 @@ static void knob_text_of(int k, float x, char *b)   /* as knob k says it, at x *
         } else
             text_cat(b, "OFF");
     }
-#if PLAT_SMK37
-    else if (k >= K_LFO && k < K_LFO + 8) {
+    else if (k == K_TUR + TUR_NOTES) {
+        int n = 1 + (int)(x * (float)TUR_MAX + 0.5f);
+        if (n == TUR_ALL)
+            text_cat(b, "ALL");
+        else
+            int_text(n, b);
+    } else if (k >= K_LFO && k < K_LFO + 8) {
         int f = (k - K_LFO) % 4, v = (int)(x * (float)(LFO_N[f] - 1) + 0.5f);
         if (f == LFO_DEPTH)
             pct_text((float)v / (float)(LFO_DEPTHS - 1), b);
         else
             text_cat(b, f == LFO_WAVE ? LFO_WAVE_NAME[v] : f == LFO_RATE ? LFO_RATE_NAME[v] : LFO_DEST_NAME[v]);
     }
-#endif
     else if (k == K_ROOT)
         text_cat(b, ACID_NOTE_NAMES[set.root]);
     else if (k == K_FX + FX_DRIVE_TYPE)
@@ -3562,6 +3563,7 @@ static void knob_turn(int k, int32_t det)
         v = set.scale + (det > 0 ? 1 : -1);
         set.scale = (uint8_t)(v < 0 ? 0 : v >= SCALES_N ? SCALES_N - 1 : v);
         gen_scale = -1;                        /* (chosen: the one before a note out of it is past) */
+        tur_has = 0;
 #endif
     } else if (k == K_TEMPO) {
         v = set.tempo + det;
@@ -3576,15 +3578,20 @@ static void knob_turn(int k, int32_t det)
         set.locked = (uint8_t)((set.locked & ~SET_CUT) | (uint32_t)v << 3);
         fx_low_cut((int)v);
     }
-#if PLAT_SMK37
-    else if (k >= K_LFO && k < K_LFO + 8) {
+    else if (k >= K_TUR && k < K_TUR + TUR_N) {
+        int f = k - K_TUR, lo = f == TUR_NOTES, hi = f == TUR_NOTES ? TUR_ALL : 100;
+        v = tur[f] + (f == TUR_NOTES ? (det > 0 ? 1 : -1) : det * (det > 1 || det < -1 ? 4 : 2));
+        v = v < lo ? lo : v > hi ? hi : v;
+        if (v == tur[f])
+            return;
+        tur_put(f, (int)v);
+    } else if (k >= K_LFO && k < K_LFO + 8) {
         int f = (k - K_LFO) % 4;
         v = lfo_get((k - K_LFO) / 4, f) + (det > 0 ? 1 : -1);
         if (v < 0 || v >= LFO_N[f])
             return;
         lfo_put((k - K_LFO) / 4, f, (int)v);
     }
-#endif
     else if (k == K_FX + FX_DRIVE_TYPE || k == K_FX + FX_MOD_TYPE || k == K_FX + FX_DLY_TIME) {
         int p = k - K_FX;
         int top = p == FX_DRIVE_TYPE ? FX_DRIVE_TYPES - 1 : p == FX_MOD_TYPE ? FX_MOD_TYPES - 1 : FX_DLY_TIMES - 1;
@@ -3602,7 +3609,8 @@ static void knob_turn(int k, int32_t det)
         set.fx[p] = y;
         post(EV_FX, (uint32_t)p, (uint32_t)(y * 1000.0f + 0.5f));
     }
-    set_dirty = 1;
+    if (k < K_TUR)                             /* (TURING's are not kept) */
+        set_dirty = 1;
     if (ui.opts || ui.save || ui.list || ui.edit || ui.view)
         ui.redraw = 1;
     else
@@ -3890,6 +3898,265 @@ static void home_pages(void)                   /* HOME: the four sound pages in 
     set_dirty = 1;
     ui.redraw = 1;
 }
+
+static int lock_of(int kn)                     /* a page's knob -> its lock, -1: it has none */
+{
+    return kn >= 0 && kn < AT_NPARAMS ? kn : kn >= K_FX && kn < K_FX + FX_NPARAMS ? LK_FX + kn - K_FX : kn == K_CUT ? LK_CUT
+         : kn >= K_LFO && kn < K_LFO + 8 ? LK_LFO + kn - K_LFO : -1;
+}
+static int lock_knob(int k)                    /* ... and back */
+{
+    return k < AT_NPARAMS ? k : k < LK_CUT ? K_FX + k - LK_FX : k == LK_CUT ? K_CUT : K_LFO + k - LK_LFO;
+}
+static const char *lock_name(int k)
+{
+    int p, i, kn = lock_knob(k);
+    for (p = 0; p < NPAGES; p++)
+        for (i = 0; i < 4; i++)
+            if (PAGE_KNOB[p][i] == kn)
+                return PAGE_NAME[p][i];
+    return "";
+}
+#if !PLAT_SMK37
+/* ------------------------------------------------ the FM-1's keys as steps --- */
+/* REC: the sixteen white keys are the steps of a page, lit as they are, as the SMK-37's pads (REC lit); again, notes as
+ * ever: they play, or transpose what runs. A tap turns a rest
+ * into a note (hard: an accented one) and a note into a rest. Held (several: all), a key is its step, for what is turned
+ * or pressed meanwhile: K1..K4 a step lock of the page's knob (ALGO: the WAVE), SELECT its note, OCT- OCT+ its octave,
+ * ENV its accent, LFO its slide, REC its locks go. The first four black keys are the pages (1-16 .. 49-64). The locks are
+ * not kept with the preset. In the editor, a list or OPTIONS the keys are those screens' */
+static struct {
+    uint8_t on, page;
+    uint8_t marked;                            /* UNDO's point is set for this hold */
+    uint32_t mine;                             /* the keys that went down as steps (or pages): their release is no note's */
+    uint32_t held, used;                       /* a bit a white key: down; it did something else than a tap */
+    uint32_t t[16];
+    uint8_t step[16];
+    int8_t lk;                                 /* the lock being turned (-1 none) and its value, 0..200 */
+    uint8_t lk_v, lk_st;
+    uint32_t lk_at;                            /* turned then (ms | 1), still to be said; 0 no */
+} stp = {.lk = -1};
+static int stp_on(void) { return stp.on && !ui.edit && !ui.list && !ui.opts && !ui.save; }
+static void stp_say(int st)                    /* "STEP 5" */
+{
+    char a[12];
+    a[0] = 0;
+    text_cat(a, "STEP ");
+    int_text(st + 1, a + 5);
+    app_say(a, "");
+}
+static void stp_post(int op, int val)          /* an edit of every step held */
+{
+    int i;
+    for (i = 0; i < 16; i++)
+        if (stp.held >> i & 1u) {
+            post(EV_EDIT, stp.step[i], (uint32_t)op | (stp.marked ? ED_KEEP : 0u) | (uint32_t)val << 8);
+            stp.marked = 1;
+        }
+    stp.used |= stp.held;
+    set_dirty = 1;
+}
+static void stp_toggle(void)
+{
+    stp.on = (uint8_t)!stp_on();               /* (from the editor: out of it, into the steps) */
+    stp.held = 0;
+    stp.page = (uint8_t)((sq.running ? sq.step : 0) / 16);
+    ui.edit = ui.list = 0;
+    ui.redraw = 1;
+    app_say("KEYS", stp.on ? "STEPS" : "NOTES");
+}
+static int stp_key(int k, int down, int was)   /* key k, 0..26; 1: it was the steps' */
+{
+    uint32_t bit = 1u << k;
+    int w, b = 0, st;
+    if (!down) {
+        if (!was || !(stp.mine & bit))
+            return 0;
+        stp.mine &= ~bit;
+        for (w = 0; w < 16; w++)
+            if (WHITE_KEY[w] == k && (stp.held >> w & 1u)) {
+                if (!(stp.used >> w & 1u) && plat_ms() - stp.t[w] < 500u) {
+                    post(EV_EDIT, stp.step[w], ED_SETGATE);
+                    set_dirty = 1;
+                    app_say("STEP", "REST");
+                }
+                stp.held &= ~(1u << w);
+                stp.used &= ~(1u << w);
+            }
+        return 1;
+    }
+    if (was)
+        return (stp.mine & bit) != 0;
+    if (!stp_on())
+        return 0;
+    stp.mine |= bit;
+    for (w = 0; w < 16 && WHITE_KEY[w] != k; w++)
+        b += WHITE_KEY[w] < k;
+    if (w == 16) {                             /* a black key: the b-th page of steps */
+        char t[8];
+        b = k - b - 1;
+        if (b < 4 && b * 16 < seq_len()) {
+            stp.page = (uint8_t)b;
+            int_text(b * 16 + 1, t);
+            text_cat(t, "-");
+            int_text(b * 16 + 16, t + (b ? 3 : 2));
+            app_say("STEPS", t);
+        } else if (b < 4)
+            app_warn("NO MORE", "STEPS");
+        return 1;
+    }
+    st = stp.page * 16 + w;
+    if (st >= seq_len()) {
+        app_warn("NO MORE", "STEPS");
+        return 1;
+    }
+    if (!stp.held)
+        stp.marked = 0;
+    stp.lk = -1;
+    stp.held |= 1u << w;
+    stp.used &= ~(1u << w);
+    stp.t[w] = plat_ms();
+    stp.step[w] = (uint8_t)st;
+    if (!sq.grid.gate[st]) {
+        post(EV_EDIT, (uint32_t)st, ED_SETGATE | (stp.marked ? ED_KEEP : 0u) | 1u << 8);
+        if (touch_vel((uint32_t)k) >= ACCENT_VEL)
+            post(EV_EDIT, (uint32_t)st, ED_SETACC | ED_KEEP | 1u << 8);
+        stp.marked = 1;
+        stp.used |= 1u << w;
+        set_dirty = 1;
+    }
+    stp_say(st);
+    return 1;
+}
+static int lock_list(int k)                    /* a lock that is a list's: its choices; 0: a value */
+{
+    return k == AT_WAVE ? AT_NOSC : k == LK_FX + FX_DRIVE_TYPE ? FX_DRIVE_TYPES : k == LK_FX + FX_MOD_TYPE ? FX_MOD_TYPES
+         : k == LK_FX + FX_DLY_TIME ? FX_DLY_TIMES : k == LK_CUT ? FX_LOWCUTS : k >= LK_LFO ? LFO_N[(k - LK_LFO) % 4] : 0;
+}
+static int stp_turn(int e_no, int32_t e)       /* an encoder with steps held; 1: it was theirs */
+{
+    int i, k, n, v, kn = e_no == EN_ALGO ? AT_WAVE : e_no >= EN_K1 && e_no <= EN_K4 ? PAGE_KNOB[set.page][e_no - EN_K1] : K_NONE;
+    if (e_no == EN_SELECT) {
+        for (n = e > 0 ? e : -e; n > 0; n--)
+            stp_post(ED_SEMI, e > 0);
+        return 1;
+    }
+    stp.used |= stp.held;                      /* (turned: letting go is no tap) */
+    if (kn == K_NONE)
+        return 1;
+    if ((k = lock_of(kn)) < 0) {
+        app_warn("NO STEP LOCK", "HERE");
+        return 1;
+    }
+    if (stp.lk != k) {
+        for (i = 0; !(stp.held >> i & 1u); i++)
+            ;
+        stp.lk = (int8_t)k;
+        stp.lk_st = stp.step[i];
+        stp.lk_v = steps.lock[stp.lk_st][k];
+        if (stp.lk_v == LOCK_NONE)
+            stp.lk_v = (uint8_t)(200.0f * fm_clampf(knob_value(kn), 0.0f, 1.0f) + 0.5f);
+    }
+    v = stp.lk_v;
+    if ((n = lock_list(k)) != 0) {
+        v = lock_pick((uint8_t)v, n) + (e > 0 ? 1 : -1);
+        v = v < 0 ? 0 : v >= n ? n - 1 : v;
+        v = (v * 200 + (n - 1) / 2) / (n - 1);
+    } else
+        v += (int)e * (e > 1 || e < -1 ? 4 : 2);
+    stp.lk_v = (uint8_t)(v < 0 ? 0 : v > 200 ? 200 : v);
+    for (i = 0; i < 16; i++)
+        if (stp.held >> i & 1u) {
+            post(EV_LOCK, stp.step[i], (uint32_t)k | LOCK_ABS | (stp.marked ? LOCK_KEEP : 0u) | (uint32_t)stp.lk_v << 8);
+            stp.marked = 1;
+        }
+    stp.lk_at = plat_ms() | 1u;
+    return 1;
+}
+static int stp_button(uint32_t k)              /* a button with steps held; 1: it was theirs */
+{
+    int i;
+    if (k == B_OCTUP || k == B_OCTDN)
+        stp_post(ED_OCT, k == B_OCTUP);
+    else if (k == B_ENV || k == B_LFO)
+        stp_post(k == B_ENV ? ED_ACC : ED_SLIDE, 0);
+    else if (k == B_REC) {
+        for (i = 0; i < 16; i++)
+            if (stp.held >> i & 1u) {
+                post(EV_LOCK, stp.step[i], LOCK_CLEAR | (stp.marked ? LOCK_KEEP : 0u));
+                stp.marked = 1;
+            }
+        stp.used |= stp.held;
+        stp.lk = -1;
+        stp.lk_at = 0;
+        app_say("NO LOCKS", "");
+        return 1;
+    } else
+        return 0;
+    app_say(k == B_OCTUP ? "STEP OCTAVE +" : k == B_OCTDN ? "STEP OCTAVE -" : k == B_ENV ? "STEP ACCENT" : "STEP SLIDE", "");
+    return 1;
+}
+static void stp_frame(void)                    /* the lock turned, said: "5 CUTOFF", its value */
+{
+    char a[16], t[24];
+    if (stp.page && stp.page * 16 >= seq_len())
+        stp.page = (uint8_t)((seq_len() - 1) / 16);
+    if (!stp.lk_at || plat_ms() - stp.lk_at < 40u)
+        return;
+    stp.lk_at = 0;
+    int_text(stp.lk_st + 1, a);
+    text_cat(a, " ");
+    text_cat(a, lock_name(stp.lk));
+    knob_text_of(lock_knob(stp.lk), (float)stp.lk_v / 200.0f, t);
+    app_say(a, t);
+}
+static uint32_t stp_lights(uint32_t *mid)      /* the keys: a note bright, held on dim, the one playing the other way; a lock blinks */
+{
+    uint32_t kl = 0, now = plat_ms();
+    const acid_grid_t *g = &sq.grid;
+    int w, k, b, n = seq_len();
+    for (w = 0; w < 16; w++) {
+        int st = stp.page * 16 + w, lit, half;
+        uint32_t bit = 1u << WHITE_KEY[w];
+        if (st >= n)
+            break;
+        lit = g->gate[st] && !g->tie[st];
+        half = g->gate[st] && g->tie[st];
+        if (lit && step_locked(st) && now % 1000u < 250u)
+            lit = 0, half = 1;
+        if (sq.running && st == sq.step)
+            lit = !lit, half = 0;
+        if (stp.held >> w & 1u)
+            lit = 1;
+        if (lit)
+            kl |= bit;
+        else if (half)
+            *mid |= bit;
+    }
+    for (k = b = 0; k < NKEYS && b < 4; k++) {   /* the pages there are, the one on the keys bright */
+        for (w = 0; w < 16 && WHITE_KEY[w] != k; w++)
+            ;
+        if (w < 16)
+            continue;
+        if (b == stp.page)
+            kl |= 1u << k;
+        else if (b * 16 < n)
+            *mid |= 1u << k;
+        b++;
+    }
+    return kl;
+}
+static int lock_seen(int kn)                   /* a step held and it has a lock of this knob: it, 0..200; else -1 */
+{
+    int k = lock_of(kn), i;
+    for (i = 0; i < 16 && k >= 0; i++)
+        if (stp.held >> i & 1u) {
+            uint8_t l = steps.lock[stp.step[i]][k];
+            return l == LOCK_NONE ? -1 : l;
+        }
+    return -1;
+}
+#endif
 
 #if PLAT_SMK37
 /* ------------------------------------------------------------ the SMK-37 --- */
@@ -4322,24 +4589,6 @@ static void rec_toggle(void)
     }
     ui.redraw = 1;
 }
-static int lock_of(int kn)                     /* a page's knob -> its lock, -1: it has none */
-{
-    return kn >= 0 && kn < AT_NPARAMS ? kn : kn >= K_FX && kn < K_FX + FX_NPARAMS ? LK_FX + kn - K_FX : kn == K_CUT ? LK_CUT
-         : kn >= K_LFO && kn < K_LFO + 8 ? LK_LFO + kn - K_LFO : -1;
-}
-static int lock_knob(int k)                    /* ... and back */
-{
-    return k < AT_NPARAMS ? k : k < LK_CUT ? K_FX + k - LK_FX : k == LK_CUT ? K_CUT : K_LFO + k - LK_LFO;
-}
-static const char *lock_name(int k)
-{
-    int p, i, kn = lock_knob(k);
-    for (p = 0; p < NPAGES; p++)
-        for (i = 0; i < 4; i++)
-            if (PAGE_KNOB[p][i] == kn)
-                return PAGE_NAME[p][i];
-    return "";
-}
 static int lock_seen(int kn)                   /* a pad held and its step has a lock of this knob: it, 0..200; else -1 */
 {
     int k = lock_of(kn), i;
@@ -4393,7 +4642,6 @@ static void view_next(int d)                   /* the next SEQ screen: EUCLID, t
                                        {VIEW_EUCLID, VIEW_ROLL, VIEW_TURING, VIEW_EUCLID, VIEW_EUCLID, VIEW_EUCLID}};
     ui.view = NEXT[d > 0][ui.view];
 }
-static float tur_norm(int k) { return k == TUR_NOTES ? (float)(tur[k] - 1) / (float)TUR_MAX : (float)tur[k] / 100.0f; }
 static void tur_set(int k, float x)            /* a fader */
 {
     static const char *const NAME[TUR_N] = {"LOCK", "NOTES", "RANGE"};
@@ -4401,11 +4649,7 @@ static void tur_set(int k, float x)            /* a fader */
     char t[8];
     if (v == tur[k])
         return;
-    if (k == TUR_NOTES && (v == TUR_ALL) != (tur[k] == TUR_ALL))
-        memset(tur_new, 0, sizeof tur_new);    /* (steps' or the loop's: not the same places) */
-    tur[k] = (uint8_t)v;
-    if (k == TUR_NOTES && v == TUR_ALL)
-        tur_has = 0;                           /* (stopped, too: the loop is the line's at that moment) */
+    tur_put(k, v);
     if (k != TUR_NOTES)
         pct_text(x, t);
     else if (v == TUR_ALL)
@@ -5512,6 +5756,10 @@ static void input(void)
                     preset_load_now(list_half() + w);
             continue;                          /* (its release: a note off for nothing, harmless) */
         }
+#if !PLAT_SMK37
+        if (stp_key((int)k, (keys & bit) != 0, (ui.keys & bit) != 0))
+            continue;
+#endif
 #if PLAT_SMK37
         if ((keys & bit) && !(ui.keys & bit) && smk_typing())
             continue;                          /* (a letter: smk_type) */
@@ -5616,6 +5864,9 @@ static void input(void)
 #if PLAT_SMK37
         if (smk_button(k))
             continue;
+#else
+        if (stp_on() && stp.held && stp_button(k))
+            continue;
 #endif
         if (ui.list && k == B_SEL) {           /* SEL: the one under the cursor, at once */
             preset_load_now(ui.list_cur);
@@ -5701,6 +5952,17 @@ static void input(void)
         } else if (k == B_ENV && !ui.edit && !rec_on())
             smk.chord_t = plat_ms() | 1u;
 #endif
+#if !PLAT_SMK37
+        else if (k == B_REC && !ui.oct_hold)   /* REC: the keys, steps or notes (OCT- + REC: undo) */
+            stp_toggle();
+        else if (ui.oct_hold && (k == B_LFO || k == B_ARP)) {   /* OCT- + LFO: the LFOs' pages, + ARP: TURING's */
+            ui.oct_used = 1;
+            set.page = k == B_ARP ? PG_TUR : set.page == PG_LFO && !ui.edit && !ui.list ? PG_LFO + 1u : PG_LFO;
+            ui.edit = ui.list = 0;
+            set_dirty = 1;
+            ui.redraw = 1;
+        }
+#endif
         else if (k == B_SEQ && ui.oct_hold) {  /* OCT- + SEQ: LOCK (GENERATE mutates instead of a new seed) */
             ui.oct_used = 1;
             set.locked ^= SET_LOCK;
@@ -5774,8 +6036,8 @@ static void input(void)
             rec_toggle();
 #endif
         else if (k == B_REC) {
-#if PLAT_SMK37
             ui.oct_used = 1;
+#if PLAT_SMK37
             smk.rec_kept = 0;
 #endif
             post(EV_UNDO, 0, 0);
@@ -5830,6 +6092,10 @@ static void input(void)
         smk_knob((int)(k - EN_K1), e);         /* K1..K8: the same on every screen, the editor and SEQ REC too */
         continue;
 #endif
+#if !PLAT_SMK37
+        if (stp_on() && stp.held && stp_turn((int)k, e))
+            continue;
+#endif
         if (k == EN_PRESET) {                  /* through the saved presets, loading each */
             preset_step(e);
             continue;
@@ -5874,6 +6140,10 @@ static void input(void)
                 v = v < 0 ? 0 : v > 127 ? 127 : v;
                 if (opt.v[OP_KNOB_CC] && v != cc_sent[i]) {   /* (OPTIONS > KNOB CC OUT) */
                     cc_sent[i] = (int16_t)v;
+#if !PLAT_SMK37
+                    if (lk_out[i])
+                        lk_out[i] = 255u;      /* (a lock sent this CC: the knob's goes again after it) */
+#endif
                     midi_cc_out(74u + (uint32_t)i, (uint32_t)v);
 #ifdef PLAT_HOST
                     knob_cc_count++;
@@ -5913,6 +6183,9 @@ static void input(void)
                      | (ui.view == VIEW_PATT ? 1u << B_KBANK : 0u) | (ui.view == VIEW_PATT && patt_saving() ? 1u << B_FBANK : 0u) | (smk.live ? (plat_ms() % 500u < 250u ? 1u << B_REC : 0u) : rec_on() ? 1u << B_REC : 0u)
 #endif
                      | (ui.edit ? 1u << B_EDIT : 0u)
+#if !PLAT_SMK37
+                     | (stp_on() ? 1u << B_REC : 0u)
+#endif
                      | (ui.opts ? 1u << B_GLO : 0u) | (ui.list ? 1u << (PLAT_SMK37 ? B_SAVE : B_SEL) : 0u) | (PLAT_SMK37 && ui.view == VIEW_SCALE && !ui.edit ? 1u << B_SEL : 0u),
                  kl = keys, km = 0;
         if (ui.list) {
@@ -5925,6 +6198,10 @@ static void input(void)
                     km |= bit;
             }
         }
+#if !PLAT_SMK37
+        if (stp_on())
+            kl = stp_lights(&km);
+#endif
         plat_glow(1);
         plat_leds(b, kl);
         plat_lights_mid(0, km);
@@ -5948,6 +6225,10 @@ static void input(void)
         smk.look = 0;
     patt_frame(btn);
     smk_controls();
+#else
+    stp_frame();
+    if (tur_on && !set_dirty)                  /* TURING changed the line: there is something to save */
+        set_dirty = 1;
 #endif
 }
 
@@ -5981,6 +6262,9 @@ static int32_t view_base(void)
             i++;
         s = smk.pad_step[i];
     }
+#else
+    if (stp_on())
+        s = stp.page * 16;
 #endif
     return s / 16 * 16;
 }
@@ -5990,6 +6274,8 @@ static int32_t view_base(void)
 static const char *const PAGE_TAB[NPAGES] = {"VCF", "VOICE", "PATT", "SEQ", "DELAY", "CHOR", "DRIVE", "REVRB", "CUT",
 #if PLAT_SMK37
                                              "LFO1", "LFO2"
+#else
+                                             "LFO1", "LFO2", "TURING"
 #endif
 };
 static void draw_nav(int32_t y)
@@ -6058,9 +6344,7 @@ static int32_t roll_cursor(void)               /* the SEQ screen's roll: the pad
 #endif
     return -1;
 }
-#if PLAT_SMK37
 static void px_blend(int32_t x, int32_t y, uint16_t c, uint32_t a);
-#endif
 static void draw_editor(void)
 {
     static const uint8_t BLACK[12] = {0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0};
@@ -6452,11 +6736,7 @@ static void dial_label(int32_t cx, int32_t y, const char *s, uint16_t c, const f
  * all stands. Drawn whole each frame into a 240 x ANIM_H canvas */
 #define ANIM_Y 32
 #define ANIM_H 80
-#if PLAT_SMK37
 #define PG_BAND_MOVES PG_LFO                   /* from this page on the band moves when stopped too */
-#else
-#define PG_BAND_MOVES NPAGES
-#endif
 #define BAND_FIX 45u                           /* what the band is drawn from, the slow part (band_fix) */
 #define ANIM_MS 100u                           /* 10 frames a second while it moves */
 static float anim_beats;                       /* the ride so far, in beats */
@@ -6579,9 +6859,7 @@ static float rd_hill(float u, float p1, float p2)  /* jagged peaks: two triangle
     return a * 0.65f + b * 0.35f;
 }
 static uint16_t ride_sl, ride_sr;           /* the sky's two colours in the last frame drawn */
-#if PLAT_SMK37
 static void draw_dot(float cx, float cy, float R, uint16_t c);
-#endif
 static void draw_ride_at(int32_t at_y, float bike_x, int with_oct)
 {
     /* the sky of each biome, left and right, and whether it is night (moon and stars) */
@@ -7004,8 +7282,7 @@ static void draw_ride_at(int32_t at_y, float bike_x, int with_oct)
 #endif
     cv_blit(0, (uint32_t)at_y);
 }
-#if PLAT_SMK37
-/* ARP's pages: the LFO in place of the ride. A window of one bar, or of its whole cycle if it is longer */
+/* the LFOs' pages: the LFO in place of the ride. A window of one bar, or of its whole cycle if it is longer */
 #define LFO_MID 40.0f                          /* the band's middle line, and the way from it at DEPTH 100 % */
 #define LFO_AMP 32.0f
 static float lfo_y(int l, uint32_t n, float at)
@@ -7070,15 +7347,107 @@ static void draw_lfo(void)
     cv_rect(0, ANIM_H - 1, 240, 1, RGB(0x2C, 0x36, 0x48));
     cv_blit(0, ANIM_Y);
 }
+#if PLAT_SMK37
+static int band_steps(void) { return 0; }
+#else
+/* the FM-1's band of steps: TURING's page, and with the keys as steps every page but the LFOs'. The page of sixteen, each
+ * note as high as it sounds over its column: blue, accented amber, sliding cyan, a tie a thin line on, a rest a dot. What
+ * TURING has just changed lights up white and goes back; the one playing has a light behind; the steps held are violet,
+ * and a violet dot at the foot is a step with locks. With NOTES (TURING's page), the loop's notes instead */
+static int band_steps(void) { return set.page == PG_TUR || (stp_on() && set.page < PG_LFO); }
+static int32_t band_y(int semi)
+{
+    int32_t y = 43 - semi * 5 / 4;
+    return y < 12 ? 12 : y > 70 ? 70 : y;
+}
+static void draw_steps(void)
+{
+    const uint16_t OFF = RGB(0x33, 0x41, 0x55), LINE = RGB(0x1E, 0x29, 0x37), CYAN = RGB(0x22, 0xD3, 0xEE), VIOLET = RGB(0xC0, 0x84, 0xFC);
+    const acid_grid_t *g = &sq.grid;
+    int32_t i, k, x, y, j, n = seq_len(), base = view_base(), play = sq.running ? sq.step : -1;
+    int32_t loop = set.page != PG_TUR || tur[TUR_NOTES] == TUR_ALL ? 0 : tur[TUR_NOTES];
+    int8_t deg[TUR_MAX], oct[TUR_MAX];
+    uint32_t now = plat_ms();
+    char t[8], a[4];
+    if (loop && !tur_has)                      /* (not started: as it will) */
+        tur_first(deg, oct);
+    else
+        for (i = 0; i < TUR_MAX; i++) {
+            deg[i] = tur_deg[i];
+            oct[i] = tur_oct[i];
+        }
+    for (i = 0; i < ACID_MAX_STEPS; i++)       /* (those that lit up, on view or not) */
+        if (tur_new[i] && (uint16_t)((uint16_t)now - tur_new[i] - 500u) < 60000u)
+            tur_new[i] = 0;
+    cv_begin(240, ANIM_H, C_BLACK);
+    for (i = -1; i < 3; i++)                   /* the octaves */
+        for (k = 0; k < 240; k += 6)
+            px_blend(k, band_y(12 * i), LINE, 255u);
+    if (!loop)
+        for (i = 4; i < 16; i += 4)            /* the beats */
+            cv_rect(i * 15 - 1, 74, 1, 6, OFF);
+    for (i = 0; i < (loop ? loop : 16); i++) {
+        int32_t st = loop ? i : base + i;
+        uint32_t age = (uint16_t)((uint16_t)now - tur_new[st]);
+        int held = !loop && (stp.held >> i & 1u) && stp.step[i] == st, semi;
+        uint16_t c;
+        x = (loop ? 120 - 15 * loop / 2 : 0) + i * 15 + 1;
+        if (!loop && st >= n)
+            break;
+        if (loop ? play >= 0 && tur_has && i == (tur_at + loop - 1) % loop : st == play)
+            for (y = 10; y < 74; y++)
+                for (k = 0; k < 13; k++)
+                    px_blend(x + k, y, C_WHITE, 40u);
+        if (held)
+            cv_rect(x, 77, 13, 3, VIOLET);
+        else if (!loop && step_locked(st))
+            draw_dot((float)x + 6.5f, 77.0f, 1.8f, VIOLET);
+        if (!loop && !g->gate[st]) {
+            draw_dot((float)x + 6.5f, (float)band_y(0), 1.6f, held ? VIOLET : OFF);
+            continue;
+        }
+        semi = loop ? acid_semi_of(deg[i], oct[i], set.scale) : acid_semi_of(g->deg[st], g->oct[st], set.scale);
+        y = band_y(semi);
+        if (!loop && g->tie[st]) {             /* held: a thin line on from its note */
+            for (k = -2; k < 13; k++)
+                px_blend(x + k, y, held ? VIOLET : C_LOGO, 160u);
+            continue;
+        }
+        c = held ? VIOLET : loop ? C_LOGO : g->slide[st] ? CYAN : g->accent[st] ? AK_AMBER : C_LOGO;
+        for (k = 0; k < 13; k++) {
+            for (j = y + 3; j < 74; j++)       /* the column under it */
+                px_blend(x + k, j, c, 44u);
+            for (j = -3; j < 4; j++) {
+                px_blend(x + k, y + j, c, 255u);
+                if (tur_new[st] && age < 500u)
+                    px_blend(x + k, y + j, C_WHITE, 255u - age * 255u / 500u);
+            }
+        }
+    }
+    t[0] = 0;                                  /* which sixteen, where there are more */
+    if (!loop && n > 16) {
+        int_text(base + 1, t);
+        text_cat(t, "-");
+        int_text(base + 16, a);
+        text_cat(t, a);
+    }
+    cv_text(236 - text_w(&FONT_T, t), 0, &FONT_T, t, C_GRAY);
+    cv_text(4, 0, &FONT_T, set.page != PG_TUR ? "STEPS" : tur[TUR_LOCK] >= 100 ? "LOCKED" : "CHANGING", set.page == PG_TUR && tur[TUR_LOCK] < 100 ? AK_AMBER : C_GRAY);
+    cv_blit(0, ANIM_Y);
+}
 #endif
 static void draw_band(void)
 {
-#if PLAT_SMK37
+#if !PLAT_SMK37
+    if (band_steps()) {
+        draw_steps();
+        return;
+    }
+#endif
     if (set.page >= PG_LFO) {
         draw_lfo();
         return;
     }
-#endif
     draw_ride_at(ANIM_Y, 112.0f, 1);
 }
 /* the band on a computer (SysEx 44 to 46, tools/banda): of a mirrored screen (fm1-base's device/mirror.c) this band is
@@ -7093,7 +7462,7 @@ static struct {
 static void draw_ride(void)
 {
 #if FM1B_MIRROR
-    if (band.on && mirror_on) {
+    if (band.on && mirror_on && !band_steps()) {
         uint8_t was = mirror_on;
         uint32_t y;
         mirror_on = 0;
@@ -7176,6 +7545,8 @@ static const char *place_name(void)
     static const char *const PAGE[NPAGES] = {"VCF", "VOICE", "PATTERN", "SEQ", "DELAY", "CHORUS", "DRIVE", "REVERB", "LOW CUT",
 #if PLAT_SMK37
                                              "LFO 1", "LFO 2"
+#else
+                                             "LFO 1", "LFO 2", "TURING"
 #endif
     };
     return ui.opts ? "OPTIONS" : ui.save ? "SAVE" : ui.list ? "PRESETS" : EDITING ? EDIT_NAME : ui.view == VIEW_EUCLID ? "EUCLID"
@@ -7289,7 +7660,6 @@ static void draw_lower(void)
         if (kn == K_NONE)
             continue;
         dial_label(cx, 4, PAGE_NAME[set.page][i], C_GRAY, &FONT_XS, 58);
-#if PLAT_SMK37
         if (lock_seen(kn) >= 0) {              /* a pad held: its step's lock, in violet; a white dot where the knob is */
             float x = (float)lock_seen(kn) / 200.0f, a = (clamp01(knob_value(kn)) - 0.5f) * DIAL_SWEEP;
             const uint16_t LOCKED = RGB(0xC0, 0x84, 0xFC);
@@ -7300,7 +7670,6 @@ static void draw_lower(void)
             dial_label(cx, 76, t, LOCKED, &FONT_B, 58);
             continue;
         }
-#endif
         draw_dial((float)cx, 46.0f, 24.0f, knob_value(kn), C_LOGO);
         knob_text(kn, t);
         dial_label(cx, 76, t, C_HI, &FONT_B, 58);
@@ -7308,7 +7677,6 @@ static void draw_lower(void)
     draw_nav(104);
 }
 
-#if PLAT_SMK37
 static void draw_dot(float cx, float cy, float R, uint16_t c)
 {
     int32_t x, y;
@@ -7319,6 +7687,7 @@ static void draw_dot(float cx, float cy, float R, uint16_t c)
                 px_blend(x, y, c, (uint32_t)(clamp01(R + 0.5f - fm_sqrtf(dx * dx + dy * dy)) * 255.0f));
         }
 }
+#if PLAT_SMK37
 static void draw_orbit(float cx, float cy, float R, float w, uint16_t c)   /* a circle's line, w wide */
 {
     int32_t x, y;
@@ -8122,10 +8491,10 @@ void app_speak_dump(void)
                     set.param[k] = x;
                 else if (k == K_CUT)
                     set.locked = (uint8_t)((set.locked & ~SET_CUT) | (uint32_t)(v % FX_LOWCUTS) << 3);
-#if PLAT_SMK37
+                else if (k >= K_TUR && k < K_TUR + TUR_N)
+                    tur_put(k - K_TUR, k == K_TUR + TUR_NOTES ? 1 + v % TUR_ALL : v * 5);
                 else if (k >= K_LFO && k < K_LFO + 8)
                     lfo_put((k - K_LFO) / 4, (k - K_LFO) % 4, v % LFO_N[(k - K_LFO) % 4]);
-#endif
                 else if (k >= K_FX && k < K_FX + FX_NPARAMS)
                     set.fx[k - K_FX] = k == K_FX + FX_DRIVE_TYPE ? (float)(v % FX_DRIVE_TYPES)
                                      : k == K_FX + FX_MOD_TYPE ? (float)(v % FX_MOD_TYPES)
@@ -8254,12 +8623,21 @@ static const int PX_MORE[][4] = {{K_CUT, K_NONE, K_NONE, K_NONE},
     {K_RATE, K_SWING, K_NONE, K_NONE},
     {K_EUC + EUC_HITS, K_EUC + EUC_STEPS, K_EUC + EUC_ROTATE, K_NONE},
     {K_TUR + TUR_LOCK, K_TUR + TUR_NOTES, K_TUR + TUR_RANGE, K_NONE},
+#else                                          /* (the FM-1's: in the same places, TIME and EUCLID without a knob) */
+    {K_LFO + LFO_DEPTH, K_LFO + LFO_WAVE, K_LFO + LFO_RATE, K_LFO + LFO_DEST},
+    {K_LFO + 4 + LFO_DEPTH, K_LFO + 4 + LFO_WAVE, K_LFO + 4 + LFO_RATE, K_LFO + 4 + LFO_DEST},
+    {K_NONE, K_NONE, K_NONE, K_NONE},
+    {K_NONE, K_NONE, K_NONE, K_NONE},
+    {K_TUR + TUR_LOCK, K_TUR + TUR_NOTES, K_TUR + TUR_RANGE, K_NONE},
 #endif
 };
 static const char *const PX_MORE_NAME[][5] = {{"LOW CUT", "LOW CUT", "", "", ""},
 #if PLAT_SMK37
     {"LFO 1", "DEPTH", "WAVE", "RATE", "DEST"}, {"LFO 2", "DEPTH", "WAVE", "RATE", "DEST"}, {"TIME", "RATE", "SWING", "", ""},
     {"EUCLID", "HITS", "STEPS", "ROTATE", ""}, {"TURING", "LOCK", "NOTES", "RANGE", ""},
+#else
+    {"LFO 1", "DEPTH", "WAVE", "RATE", "DEST"}, {"LFO 2", "DEPTH", "WAVE", "RATE", "DEST"}, {"", "", "", "", ""}, {"", "", "", "", ""},
+    {"TURING", "LOCK", "NOTES", "RANGE", ""},
 #endif
 };
 #define PX_XPAGES (PX_PAGES + (int)(sizeof PX_MORE / sizeof PX_MORE[0]))
@@ -8285,14 +8663,26 @@ static uint8_t px_buf[340];
 static uint32_t px_n;
 
 static int px_knob(int id) { return id < 0 || id >= PX_XPARAMS ? K_NONE : id < PX_NPARAMS ? PAGE_KNOB[id / 4][id % 4] : PX_MORE[id / 4 - PX_PAGES][id % 4]; }
-static int px_page(void) { return set.page < (px.more ? NPAGES : PX_PAGES) ? set.page : PX_PAGES - 1; }
+#define PX_TUR 13                              /* TURING's page as the editor counts them */
+static int px_page(void)
+{
+#if !PLAT_SMK37
+    if (px.more && set.page == PG_TUR)
+        return PX_TUR;
+#endif
+    return set.page < (px.more ? NPAGES : PX_PAGES) ? set.page : PX_PAGES - 1;
+}
 static int px_kind(int k)
 {
     if (k == AT_WAVE || k == K_SCALE || k == K_ROOT || k == K_FX + FX_DRIVE_TYPE || k == K_FX + FX_MOD_TYPE
         || k == K_FX + FX_DLY_TIME)
         return PX_LIST;
+    if (k >= K_LFO && k < K_LFO + 8)
+        return (k - K_LFO) % 4 != LFO_DEPTH ? PX_LIST : PX_COUNT;
+    if (k >= K_TUR && k < K_TUR + TUR_N)
+        return PX_COUNT;
 #if PLAT_SMK37
-    if (k == K_RATE || (k >= K_LFO && k < K_LFO + 8 && (k - K_LFO) % 4 != LFO_DEPTH))
+    if (k == K_RATE)
         return PX_LIST;
     if (k >= K_LFO && k != K_LEN && k != K_CUR)
         return PX_COUNT;
@@ -8328,16 +8718,17 @@ static void px_range(int k, int32_t *lo, int32_t *hi)
         *hi = RATES - 1;
     else if (k == K_SWING)
         *hi = SWING_N;
-    else if (k >= K_LFO && k < K_LFO + 8)
-        *hi = LFO_N[(k - K_LFO) % 4] - 1;
     else if (k >= K_EUC && k < K_EUC + 3) {
         *lo = k == K_EUC + EUC_STEPS;
         *hi = k == K_EUC + EUC_ROTATE ? ACID_MAX_STEPS - 1 : ACID_MAX_STEPS;
-    } else if (k >= K_TUR && k < K_TUR + TUR_N) {
+    }
+#endif
+    else if (k >= K_LFO && k < K_LFO + 8)
+        *hi = LFO_N[(k - K_LFO) % 4] - 1;
+    else if (k >= K_TUR && k < K_TUR + TUR_N) {
         *lo = k == K_TUR + TUR_NOTES;
         *hi = k == K_TUR + TUR_NOTES ? TUR_ALL : 100;
     }
-#endif
 }
 static const char *px_list_name(int k, int i)
 {
@@ -8352,9 +8743,9 @@ static const char *px_list_name(int k, int i)
 #if PLAT_SMK37
     if (k == K_RATE)
         return RATE_NAME[i];
+#endif
     if (k >= K_LFO && k < K_LFO + 8)
         return (k - K_LFO) % 4 == LFO_WAVE ? LFO_WAVE_NAME[i] : (k - K_LFO) % 4 == LFO_RATE ? LFO_RATE_NAME[i] : LFO_DEST_NAME[i];
-#endif
     if (k == K_FX + FX_MOD_TYPE)
         return FX_MOD_NAME[i];
     return FX_DLY_NAME[i];
@@ -8383,13 +8774,13 @@ static int32_t px_get(int k)
         return rate_get();
     if (k == K_SWING)
         return swing_get();
-    if (k >= K_LFO && k < K_LFO + 8)
-        return lfo_get((k - K_LFO) / 4, (k - K_LFO) % 4);
     if (k >= K_EUC && k < K_EUC + 3)
         return euc_now(k - K_EUC);
+#endif
+    if (k >= K_LFO && k < K_LFO + 8)
+        return lfo_get((k - K_LFO) / 4, (k - K_LFO) % 4);
     if (k >= K_TUR && k < K_TUR + TUR_N)
         return tur[k - K_TUR];
-#endif
     if (px_kind(k) == PX_LIST)
         return (int32_t)set.fx[k - K_FX];
     return px_q(set.fx[k - K_FX]);
@@ -8415,16 +8806,25 @@ static void px_set(int k, int32_t v)
         rate_put((int)v);
     else if (k == K_SWING)
         swing_turn(v - swing_get());
-    else if (k >= K_LFO && k < K_LFO + 8)
-        lfo_put((k - K_LFO) / 4, (k - K_LFO) % 4, (int)v);
     else if (k >= K_EUC && k < K_EUC + 3) {
         euc_put(k - K_EUC, (int)v);
         return;
-    } else if (k >= K_TUR && k < K_TUR + TUR_N) {
-        tur_set(k - K_TUR, k == K_TUR + TUR_NOTES ? (float)(v - 1) / (float)TUR_MAX : (float)v / 100.0f);
-        return;                                /* (not the pattern's: nothing to save) */
     }
 #endif
+    else if (k >= K_LFO && k < K_LFO + 8)
+        lfo_put((k - K_LFO) / 4, (k - K_LFO) % 4, (int)v);
+    else if (k >= K_TUR && k < K_TUR + TUR_N) {
+#if PLAT_SMK37
+        tur_set(k - K_TUR, k == K_TUR + TUR_NOTES ? (float)(v - 1) / (float)TUR_MAX : (float)v / 100.0f);
+#else
+        if (v == tur[k - K_TUR])
+            return;
+        tur_put(k - K_TUR, (int)v);
+        if (!(ui.opts || ui.save || ui.list || ui.edit || ui.view))
+            redraw_low = 1;
+#endif
+        return;                                /* (not the pattern's: nothing to save) */
+    }
     else if (k >= K_SQ && k < K_SQ + SQ_NKNOBS) {
         float y = fm_clampf((float)v / 16383.0f, k == K_SQ + SQ_GATE ? 0.05f : 0.0f, 1.0f);
         if (y == set.seqk[k - K_SQ])
@@ -8795,11 +9195,16 @@ int app_sysex(const uint8_t *p, uint32_t n)
         px_send();
         break;
     }
-    case 16:                                   /* PAGE */
-        if (n > 1u || (n == 1u && a[0] >= (px.more ? NPAGES : PX_PAGES)))
+    case 16: {                                 /* PAGE */
+        uint32_t pg = n == 1u ? a[0] : 0u;
+#if !PLAT_SMK37
+        if (px.more && (pg == PX_TUR || pg == PG_TUR))
+            pg = pg == PX_TUR ? PG_TUR : 127u;   /* (the twelfth is TIME's there: none here) */
+#endif
+        if (n > 1u || (n == 1u && pg >= (px.more ? NPAGES : PX_PAGES)))
             break;
-        if (n == 1u && !ui.save && !ui.opts && set.page != a[0]) {
-            set.page = a[0];
+        if (n == 1u && !ui.save && !ui.opts && set.page != pg) {
+            set.page = (uint8_t)pg;
             ui.edit = 0;
             ui.list = 0;
             set_dirty = 1;
@@ -8810,6 +9215,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
         px_byte((uint32_t)px_page());
         px_send();
         break;
+    }
     case 26: {                                 /* PRESET_RENAME */
         uint32_t slot, rc = RC_OK;
         char name[15];
@@ -9200,7 +9606,7 @@ static void band_tick(uint32_t now, uint32_t dt)   /* dt: since anim_beats was m
         px_pack7(f, sizeof f);
         px_send();
     }
-    fl = (uint8_t)((ui.opts || ui.save || ui.list || ui.edit || ui.view ? 0 : 1) | (sq.running ? 2 : 0));
+    fl = (uint8_t)((ui.opts || ui.save || ui.list || ui.edit || ui.view || band_steps() ? 0 : 1) | (sq.running ? 2 : 0));
     moves = (fl & 1) && ((fl & 2) || set.page >= PG_BAND_MOVES);
     if (fl == band.flags && now - band.at < (moves ? 50u : 500u))
         return;
@@ -9292,6 +9698,18 @@ void app_frame(void)
         }
     }
 #endif
+#if !PLAT_SMK37
+    {                                          /* a step held or let go, a lock changed: the dials */
+        static uint32_t last_held;
+        static uint8_t last_lock;
+        if (stp.held != last_held || lock_n != last_lock) {
+            last_held = stp.held;
+            last_lock = lock_n;
+            if (!(ui.opts || ui.save || ui.list || ui.edit))
+                redraw_low = 1;
+        }
+    }
+#endif
     if (ui_note != last_note || ui_accent != last_acc || ui_slide != last_slide || sq.step != last_step
         || sq.running != last_run || set.pattern.seed != last_seed || set.mutation_counter != last_count || grid_version != last_grid) {
         last_grid = grid_version;
@@ -9341,8 +9759,7 @@ void app_frame(void)
     {                                          /* the ride moves at the tempo while the sequencer runs */
         static uint32_t last_anim;
         uint32_t dt = now - last_anim;
-#if PLAT_SMK37
-        if (set.page >= PG_LFO && dt >= 60u) { /* the LFOs: they go on when stopped too */
+        if ((set.page >= PG_LFO || band_steps()) && dt >= 60u) { /* the LFOs: they go on when stopped too */
             last_anim = now;
             if (sq.running && dt < 500u) {
                 anim_beats += (float)dt * 0.001f / (4.0f * sq.t16);
@@ -9352,7 +9769,6 @@ void app_frame(void)
             if (!ui.redraw && !ui.opts && !ui.save && !ui.list && !ui.edit && !ui.view)
                 draw_ride();
         } else
-#endif
         if (dt >= ANIM_MS) {
             last_anim = now;
             if (sq.running && dt < 500u) {
@@ -9451,23 +9867,10 @@ int app_expect(const char *what, int *got)
 #if PLAT_SMK37
     else if (!strcmp(what, "volume"))
         *got = opt.volume;
-    else if (!strncmp(what, "lockcut", 7) && what[7])   /* lockcutN: step N's CUTOFF lock, 0..100, -1 none */
-        *got = steps.lock[atoi(what + 7) & 63][AT_CUTOFF] == LOCK_NONE ? -1 : steps.lock[atoi(what + 7) & 63][AT_CUTOFF] / 2;
-    else if (!strcmp(what, "voicecut"))        /* the CUTOFF that sounds, lock or knob */
-        *got = (int)(voice.param[AT_CUTOFF] * 100.0f + 0.5f);
     else if (!strcmp(what, "saveyes"))
         *got = ui.save_yes;
     else if (!strcmp(what, "bend"))            /* the pitch wheel in the voice, hundredths of a semitone */
         *got = (int)(voice.bend * 100.0f + (voice.bend < 0.0f ? -0.5f : 0.5f));
-    else if (!strcmp(what, "locks") || !strcmp(what, "blinks")) {   /* the locks there are; the pads that blink */
-        int st, k, n = 0;
-        for (st = 0; st < ACID_MAX_STEPS; st++)
-            for (k = 0; k < NLOCKS; k++)
-                n += what[0] == 'l' ? steps.lock[st][k] != LOCK_NONE : !k && st < NPADS && sq.grid.gate[st] && step_locked(st);
-        *got = n;
-    }
-    else if (!strcmp(what, "accents"))
-        *got = (int)(set.seqk[SQ_ACCENT] * 100.0f + 0.5f);
     else if (!strncmp(what, "padrgb", 6) && what[6])   /* padrgbN: pad N's light, 0xRRGGBB */
         *got = (int)smk.pad_rgb[atoi(what + 6) & 15];
 #endif
@@ -9486,8 +9889,6 @@ int app_expect(const char *what, int *got)
         *got = rate_get();
     else if (!strcmp(what, "clkout"))
         *got = (int)clk_out;
-    else if (!strcmp(what, "lfon"))            /* sixteenths since PLAY */
-        *got = (int)lfo_n;
 #endif
     else if (!strcmp(what, "step"))
         *got = sq.step;
@@ -9511,8 +9912,7 @@ int app_expect(const char *what, int *got)
         int l = what[3] - '1';
         *got = !strcmp(f, "now") ? lfo_said[l] : lfo_get(l, !strcmp(f, "wave") ? LFO_WAVE : !strcmp(f, "rate") ? LFO_RATE
                                                          : !strcmp(f, "dest") ? LFO_DEST : LFO_DEPTH);
-    } else if (!strcmp(what, "voicereso"))     /* what sounds, in hundredths */
-        *got = (int)(voice.param[AT_RESONANCE] * 100.0f + 0.5f);
+    }
 #endif
     else if (!strcmp(what, "algo"))            /* the generator the pattern came from: 5 acid, 6 riffs */
         *got = set.pattern.algorithm_version;
@@ -9582,10 +9982,39 @@ int app_expect(const char *what, int *got)
             n += what[1] == 'a' ? sq.grid.accent[st] : sq.grid.slide[st];
         *got = n;
     }
+    else if (!strcmp(what, "changed"))       /* the last change changed something in the loop */
+        *got = memcmp(&sq.grid, &sq_before, sizeof sq.grid) != 0;
+#endif
+#if PLAT_SMK37
+    else if (!strncmp(what, "tieat", 5))       /* the test's own: step N a tie of the one before */
+        *got = sq.grid.tie[atoi(what + 5) & 63];
+    else if (!strcmp(what, "loopa"))           /* the loop's first step, -1 none; its last */
+        *got = loop_on() ? loop_a : -1;
+    else if (!strcmp(what, "loopb"))
+        *got = loop_on() ? loop_last() : -1;
+    else if (!strcmp(what, "lineat"))          /* where the line is, under the loop */
+        *got = loop_in ? line_step : sq.step;
+    else if (!strcmp(what, "recoct"))
+        *got = smk.rec_oct;
+#endif
+    else if (!strncmp(what, "lockcut", 7) && what[7])   /* lockcutN: step N's CUTOFF lock, 0..100, -1 none */
+        *got = steps.lock[atoi(what + 7) & 63][AT_CUTOFF] == LOCK_NONE ? -1 : steps.lock[atoi(what + 7) & 63][AT_CUTOFF] / 2;
+    else if (!strcmp(what, "voicecut"))        /* the CUTOFF that sounds, lock or knob */
+        *got = (int)(voice.param[AT_CUTOFF] * 100.0f + 0.5f);
+    else if (!strcmp(what, "locks") || !strcmp(what, "blinks")) {   /* the locks there are; the pads that blink */
+        int st, k, n = 0;
+        for (st = 0; st < ACID_MAX_STEPS; st++)
+            for (k = 0; k < NLOCKS; k++)
+                n += what[0] == 'l' ? steps.lock[st][k] != LOCK_NONE : !k && st < 16 && sq.grid.gate[st] && step_locked(st);
+        *got = n;
+    }
+    else if (!strcmp(what, "accents"))
+        *got = (int)(set.seqk[SQ_ACCENT] * 100.0f + 0.5f);
     else if (!strcmp(what, "mark")) {          /* keeps the steps as they are, for the next two */
         mark_grid = sq.grid;
         *got = 1;
-    } else if (!strcmp(what, "asmark") || !strcmp(what, "inmark")) {   /* as then; every step that sounds as it was then */
+    }
+    else if (!strcmp(what, "asmark") || !strcmp(what, "inmark")) {   /* as then; every step that sounds as it was then */
         int st;
         for (*got = 1, st = 0; st < ACID_MAX_STEPS; st++) {
             const acid_grid_t *a = &sq.grid, *b = &mark_grid;
@@ -9594,16 +10023,14 @@ int app_expect(const char *what, int *got)
                             : what[0] == 'a' && b->gate[st])
                 *got = 0;
         }
-    } else if (!strcmp(what, "changed"))       /* the last change changed something in the loop */
-        *got = memcmp(&sq.grid, &sq_before, sizeof sq.grid) != 0;
-#endif
-#if PLAT_SMK37
+    }
     else if (!strcmp(what, "samerhythm")) {    /* as at "mark" but for the notes */
         int st;
         for (*got = 1, st = 0; st < seq_top(); st++)
             *got &= sq.grid.gate[st] == mark_grid.gate[st] && sq.grid.tie[st] == mark_grid.tie[st]
                     && sq.grid.accent[st] == mark_grid.accent[st] && sq.grid.slide[st] == mark_grid.slide[st];
-    } else if (!strcmp(what, "notesin")) {     /* how many different notes the loop has */
+    }
+    else if (!strcmp(what, "notesin")) {     /* how many different notes the loop has */
         int st, b;
         for (*got = 0, st = 0; st < seq_top(); st++) {
             for (b = 0; b < st && !(sq.grid.gate[b] && sq.grid.deg[b] == sq.grid.deg[st] && sq.grid.oct[b] == sq.grid.oct[st]); b++)
@@ -9617,26 +10044,17 @@ int app_expect(const char *what, int *got)
             n += sq.grid.gate[i] && !sq.grid.tie[i] == (what[2] == 'o');
         *got = n;
     }
-    else if (!strncmp(what, "tieat", 5))       /* the test's own: step N a tie of the one before */
-        *got = sq.grid.tie[atoi(what + 5) & 63];
     else if (!strcmp(what, "attacks")) {       /* notes struck since the last time it was asked */
         static uint32_t last;
         *got = (int)(note_attacks - last);
         last = note_attacks;
     }
-    else if (!strcmp(what, "loopa"))           /* the loop's first step, -1 none; its last */
-        *got = loop_on() ? loop_a : -1;
-    else if (!strcmp(what, "loopb"))
-        *got = loop_on() ? loop_last() : -1;
-    else if (!strcmp(what, "lineat"))          /* where the line is, under the loop */
-        *got = loop_in ? line_step : sq.step;
-    else if (!strcmp(what, "recoct"))
-        *got = smk.rec_oct;
     else if (!strncmp(what, "lockat", 6)) {    /* lockatN_K: step N's lock K (LK_FX ..), 0..200, -1 none */
         const char *k = strchr(what, '_');
         uint8_t l = steps.lock[atoi(what + 6) & 63][k ? atoi(k + 1) % NLOCKS : 0];
         *got = l == LOCK_NONE ? -1 : l;
-    } else if (!strcmp(what, "ring"))          /* the page's first dial: its lock's ring, 0..200, -1 none */
+    }
+    else if (!strcmp(what, "ring"))          /* the page's first dial: its lock's ring, 0..200, -1 none */
         *got = lock_seen(PAGE_KNOB[set.page][0]);
     else if (!strncmp(what, "fxnow", 5))       /* what the effects go by, in hundredths */
         *got = (int)(fx_get(atoi(what + 5)) * 100.0f + 0.5f);
@@ -9656,6 +10074,13 @@ int app_expect(const char *what, int *got)
         *got = tur[TUR_NOTES];
     else if (!strcmp(what, "turrange"))
         *got = tur[TUR_RANGE];
+    else if (!strcmp(what, "lfon"))            /* sixteenths since PLAY */
+        *got = (int)lfo_n;
+    else if (!strcmp(what, "voicereso"))     /* what sounds, in hundredths */
+        *got = (int)(voice.param[AT_RESONANCE] * 100.0f + 0.5f);
+#if !PLAT_SMK37
+    else if (!strcmp(what, "stepkeys"))        /* the keys are the steps: their page + 1 */
+        *got = stp.on ? stp.page + 1 : 0;
 #endif
     else if (!strcmp(what, "outlegato"))
         *got = (int)out_legato;

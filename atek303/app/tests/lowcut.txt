@@ -2,7 +2,7 @@
 #   app/build/host/atek303_host app/tests/lowcut.txt app/build/host
 wait 4000
 expect cut 0
-turn SELECT -1
+turn SELECT -4
 wait 60
 expect page 8
 turn K1 -3

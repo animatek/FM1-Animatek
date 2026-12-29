@@ -2,6 +2,7 @@
 
 ## 2026-12-29
 
+- **ATEK303 1.7 en el FM-1: dos LFO, TURING y los pasos en las teclas (rama `atek303-1.7`; sin instalar ni publicar)**, pedido por Javier. Páginas LFO 1, LFO 2 y TURING con sus dibujos. **REC** convierte las 16 teclas blancas en los pasos, con step locks (tecla + K1–K4), nota (SELECT), octava, acento y slide; deshacer pasa a **OCT− + REC**. 76 de 76 pruebas; con todo apagado, el audio de los dos aparatos sale bit a bit igual en la comparación; en el emulador estricto con la flash real arranca y gasta medio punto más de CPU. La lista de lo que falta del SMK-37, en `docs/05-ideas-animatek.md`.
 - **ATEK303 1.7: rama limpia y preparada para los dos aparatos (rama `atek303-1.7`; sin publicar)**. Una sola release en este repo, con un paquete para el FM-1 y otro para el SMK-37 PRO. El código es idéntico al de `atek303-smk37-pantalla`, sin datos de terceros en el historial. `fmhub.json` lleva el apartado `smk37`, sin instalador ni guía hasta que existan. 73 de 73 pruebas, y la 1.7 instalada en el FM-1 real (identidad `FM-1_330010700`, CRC32 verificado): arranca con los presets guardados, suena por USB y sin errores en el registro.
 
 ## 2026-12-28

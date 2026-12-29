@@ -1,0 +1,72 @@
+# TURING en el FM-1: la página 12 (OCT- + ARP). LOCK 100 % y NOTES en ALL: la línea, tal cual
+#   app/build/host/atek303_host app/tests/fm1_turing.txt app/build/host
+wait 4000
+press OCT-
+wait 40
+tap ARP
+wait 40
+release OCT-
+wait 60
+expect page 11
+expect octave -1
+expect mutations 0
+expect turlock 100
+expect turnotes 17
+expect turrange 50
+expect mark 1
+tap PLAY
+wait 4200
+expect asmark 1
+# LOCK a 0: otras notas en el mismo ritmo
+turn K1 -60
+wait 60
+expect turlock 0
+wait 2500
+shot fm1_turing_libre.png
+expect asmark 0
+expect samerhythm 1
+# arriba: congelada
+turn K1 60
+wait 60
+expect turlock 100
+expect mark 1
+wait 4200
+expect asmark 1
+shot fm1_turing.png
+# NOTES 1: todas la misma
+turn K2 -20
+wait 60
+expect turnotes 1
+wait 4200
+expect notesin 1
+expect samerhythm 1
+turn K2 4
+wait 60
+expect turnotes 5
+wait 100
+shot fm1_turing_notes.png
+turn K2 20
+wait 60
+expect turnotes 17
+expect mark 1
+wait 2100
+expect asmark 1
+# un cambio de escala con el bucle puesto no lo rompe
+turn K2 -13
+wait 500
+# OCT- + REC vuelve a la línea de antes, con LOCK arriba
+press OCT-
+wait 40
+tap REC
+wait 40
+release OCT-
+wait 60
+expect turlock 100
+expect turnotes 17
+# GENERATE sonando: TURING sigue con las notas nuevas
+turn K1 -60
+wait 60
+tap SEQ
+wait 4200
+expect turlock 0
+expect page 11
