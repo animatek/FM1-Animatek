@@ -4023,28 +4023,28 @@ static int smk_snd_off(int i)                  /* key i up: its note, to end; -1
 #if !PLAT_SMK37
 /* ------------------------------------------------ the FM-1's keys as steps --- */
 /* The sixteen white keys are the steps of a page, lit as they are; the first four black ones the pages (1-16 .. 49-64):
- *   REC   the step sequencer, in the editor (from any other page it opens it) or on EUCLID's ring: a key is the step it goes to; the same
- *         one again puts its note or takes it away (hard: accented). Held, K1..K4 are its NOTE, OCTAVE, ACC / SLIDE and GATE; in the
+ *   REC   the step sequencer, in the editor (from any other page it opens it) or on EUCLID's ring: a key is a step: a tap puts its note
+ *         (hard: accented), or takes away the one there; a longer hold only goes to it. Held, K1..K4 are its NOTE, OCTAVE, ACC / SLIDE and GATE; in the
  *         editor held or not. SELECT the next step. On another page, over
  *   ARP   step locks, on any page: a key held (several: all) + K1..K4 is that knob's value for its step alone (ALGO: the WAVE); on EDIT's
  *         pages the knobs are those of the last page of HOME's, FX's or LFO's, on the screen while a key is held. + ARP, its locks go.
  *         The keys change no notes. The locks are not kept with the preset
  * The same button again: notes as ever, they play, or transpose what runs */
 enum { STP_SEQ = 1, STP_LOCK };
+#define STP_TAP_MS 400u                        /* a key on a note, held longer: only its step chosen */
 static struct {
     uint8_t on, page;                          /* STP_SEQ, STP_LOCK, 0; STP_LOCK's sixteen (STP_SEQ's: the cursor's) */
     uint8_t back;                              /* REC came from the editor: back to it */
-    int8_t tap;                                /* the step last tapped: again, its gate */
     uint8_t marked;                            /* UNDO's point is set for this hold */
     uint32_t mine;                             /* the keys that went down as steps (or pages): their release is no note's */
     uint32_t held;                             /* a bit a white key down */
-    uint8_t arm, used;                         /* STP_SEQ: let go of, this key + 1 turns its step's gate; not if a knob was turned */
-    uint8_t hard;                              /* ... accented */
+    uint32_t arm;                              /* STP_SEQ: of those, the ones on a note: let go of soon, no knob turned, it goes */
+    uint32_t at[16];                           /* ... down then */
     uint8_t step[16];                          /* the step each of them holds */
     int8_t lk;                                 /* the lock being turned (-1 none) and its value, 0..200 */
     uint8_t lk_v, lk_st;
     uint32_t lk_at;                            /* turned then (ms | 1), still to be said; 0 no */
-} stp = {.lk = -1, .tap = -1};
+} stp = {.lk = -1};
 static int stp_on(void) { return stp.on == STP_LOCK && !ui.view && !ui.list && !ui.opts && !ui.save; }
 static int stp_seq(void) { return stp.on == STP_SEQ && (ui.edit || (set.page == PG_EUC && !ui.view)) && !ui.list && !ui.opts && !ui.save; }
 static int stp_base(void) { return stp.on == STP_SEQ ? ui.cursor / 16 * 16 : stp.page * 16; }
@@ -4065,7 +4065,6 @@ static void stp_rec(void)                      /* REC */
         int ring = set.page == PG_EUC && !ui.edit && !ui.view && !ui.list;
         stp.back = ring || (ui.edit && !ui.list);
         stp.on = STP_SEQ;
-        stp.tap = -1;
         ui.edit = !ring;
         if (ui.cursor >= seq_len())
             ui.cursor = 0;
@@ -4101,17 +4100,14 @@ static int stp_key(int k, int down, int was)   /* key k, 0..26; 1: it was the st
             if (WHITE_KEY[w] == k && (stp.held >> w & 1u)) {
                 stp.held &= ~(1u << w);
                 st = stp.step[w];
-                if (seq && stp.arm == k + 1 && !stp.used) {
-                    int on = !sq.grid.gate[st];
-                    post(EV_EDIT, (uint32_t)st, ED_SETGATE | (uint32_t)on << 8);
-                    if (on && stp.hard)
-                        post(EV_EDIT, (uint32_t)st, ED_SETACC | ED_KEEP | 1u << 8);
+                if (seq && (stp.arm >> w & 1u) && plat_ms() - stp.at[w] < STP_TAP_MS) {
+                    post(EV_EDIT, (uint32_t)st, ED_SETGATE | (stp.marked ? ED_KEEP : 0u));
+                    stp.marked = 1;
                     set_dirty = 1;
                 }
+                stp.arm &= ~(1u << w);
                 ui.redraw = 1;
             }
-        if (stp.arm == k + 1)
-            stp.arm = 0;
         return 1;
     }
     if (was)
@@ -4128,7 +4124,6 @@ static int stp_key(int k, int down, int was)   /* key k, 0..26; 1: it was the st
             if (seq) {
                 st = b * 16 + ui.cursor % 16;
                 ui.cursor = (uint8_t)(st < seq_len() ? st : seq_len() - 1);
-                stp.tap = -1;
             } else {
                 stp.page = (uint8_t)b;
                 if (EDITING)
@@ -4153,11 +4148,18 @@ static int stp_key(int k, int down, int was)   /* key k, 0..26; 1: it was the st
     stp.step[w] = (uint8_t)st;
     ui.redraw = 1;
     if (seq) {
-        stp.arm = stp.tap == st && ui.cursor == st ? (uint8_t)(k + 1) : 0u;
-        stp.hard = touch_vel((uint32_t)k) >= ACCENT_VEL;
-        stp.used = 0;
         ui.cursor = (uint8_t)st;               /* (the header says which it is, and its note) */
-        stp.tap = (int8_t)st;
+        stp.at[w] = plat_ms();
+        stp.arm &= ~(1u << w);
+        if (sq.grid.gate[st])
+            stp.arm |= 1u << w;
+        else {                                 /* a rest: its note at once */
+            post(EV_EDIT, (uint32_t)st, ED_SETGATE | (stp.marked ? ED_KEEP : 0u) | 1u << 8);
+            if (touch_vel((uint32_t)k) >= ACCENT_VEL)
+                post(EV_EDIT, (uint32_t)st, ED_SETACC | ED_KEEP | 1u << 8);
+            stp.marked = 1;
+            set_dirty = 1;
+        }
         if (!ui.edit && ann_on())
             stp_say(st);
         return 1;
@@ -4179,7 +4181,7 @@ static int stp_edit(int e_no, int32_t e)       /* REC, a key held + K1..K4: its 
             post(EV_EDIT, stp.step[i], (uint32_t)OP[e_no - EN_K1] | (stp.marked ? ED_KEEP : 0u) | (e > 0 ? 1u : 0u) << 8);
             stp.marked = 1;
         }
-    stp.used = 1;
+    stp.arm = 0;
     set_dirty = 1;
     ui.redraw = 1;
     return 1;

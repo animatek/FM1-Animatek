@@ -8,24 +8,45 @@ expect edit 1
 expect stepkeys 1
 expect steplocks 0
 expect mark 1
-# el primer toque elige el paso y no cambia nada; el segundo en la misma quita la nota, y otro la pone
-key 0 down 60
-wait 60
-key 0 up
-wait 60
-expect cursor 0
-expect asmark 1
-key 4 down 60
-wait 60
-key 4 up
-wait 60
-expect cursor 2
-expect asmark 1
-shot fm1_rec.png
+# un toque en un paso con nota la quita; en un silencio, la pone
 expect gate2 1
 key 4 down 60
 wait 60
+expect gate2 1
+expect cursor 2
 key 4 up
+wait 60
+expect gate2 0
+key 4 down 60
+wait 60
+expect gate2 1
+key 4 up
+wait 60
+expect gate2 1
+expect cursor 2
+shot fm1_rec.png
+# mantenida más rato, solo se va a él; y con un mando girado, la nota se queda
+key 4 down 60
+wait 600
+key 4 up
+wait 60
+expect gate2 1
+key 4 down 60
+wait 40
+turn K2 1
+wait 40
+turn K2 -1
+wait 40
+key 4 up
+wait 60
+expect gate2 1
+# dos pasos a la vez
+expect mark 1
+key 4 down 60
+key 5 down 60
+wait 60
+key 4 up
+key 5 up
 wait 60
 expect gate2 0
 key 4 down 60
@@ -33,7 +54,6 @@ wait 60
 key 4 up
 wait 60
 expect gate2 1
-expect cursor 2
 # K1..K4 cambian ese paso: nota, octava, ACC / SLIDE, gate
 turn K2 1
 wait 60
@@ -48,15 +68,11 @@ turn K4 -1
 wait 60
 expect gate2 0
 leds
-# SELECT mueve el paso; el primer toque en el nuevo solo elige
+# SELECT mueve el paso sin cambiar nada
+expect mark 1
 turn SELECT 1
 wait 60
 expect cursor 3
-expect mark 1
-key 6 down 60
-wait 60
-key 6 up
-wait 60
 expect asmark 1
 # sonando, no cambia la tónica
 tap PLAY

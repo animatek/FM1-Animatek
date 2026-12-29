@@ -106,14 +106,14 @@ key 4 up
 wait 60
 expect cursor 2
 shot fm1_euclid_rec.png
-# suelta, K1 sigue siendo HITS; mantenida, K4 es el gate de ese paso y HITS no se toca de golpe
+# suelta, K1 sigue siendo HITS; mantenida, K1 es la nota de ese paso, puesta al tocarla
 turn K1 -30
 wait 60
 expect hits 0
 expect gate2 0
 key 4 down 60
 wait 60
-turn K4 1
+turn K1 1
 wait 60
 shot fm1_euclid_rec_paso.png
 key 4 up

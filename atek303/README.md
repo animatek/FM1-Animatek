@@ -38,8 +38,8 @@ además los LFO, TURING, los pasos, las escalas, EUCLID, RATE y SWING, con el re
 - **FM-1: cada botón abre lo suyo** (29/12): HOME (VCF, VOICE), FX (DRIVE, LOW CUT, CHORUS, DELAY, REVERB), LFO (LFO 1, LFO 2),
   EDIT (editor, EUCLID, TURING, PATTERN, SEQ) y SEL (escalas); otro toque, la siguiente pestaña. FX y LFO recuerdan la última. **SELECT ya
   no cambia de página: es el TEMPO** (en el editor el paso, y en las listas la lista). WAVE queda solo en ALGO, y SCALE y ROOT, en SEL.
-- **FM-1, REC: el secuenciador por pasos.** En EUCLID se queda en su anillo; desde lo demás abre el editor. Las 16 teclas blancas son los pasos: un toque elige el paso, otro en la misma
-  tecla pone o quita la nota (fuerte: con acento) y K1–K4 lo cambian (en EUCLID, con la tecla mantenida; suelta, son los mandos de EUCLID). Prueba `fm1_steps.txt`. **Deshacer pasa de REC a OCT− + REC.**
+- **FM-1, REC: el secuenciador por pasos.** En EUCLID se queda en su anillo; desde lo demás abre el editor. Las 16 teclas blancas son los pasos: un toque pone la nota
+  (fuerte: con acento) y otro la quita; mantenida más de 0,4 s, solo se va a ese paso y K1–K4 lo cambian (en EUCLID, con la tecla mantenida; suelta, son los mandos de EUCLID). Prueba `fm1_steps.txt`. **Deshacer pasa de REC a OCT− + REC.**
 - **FM-1, ARP: los step locks.** Una tecla blanca mantenida + K1–K4 bloquea el mando de la página para ese paso (ALGO, la onda); HOME, FX y LFO
   cambian de página sin soltarla, y ARP con ella quita sus locks. En las páginas de EDIT la pantalla no cambia: con la tecla mantenida, K1–K4 son
   los de la última página de HOME, FX o LFO, a la vista. Las notas no se tocan. No se guardan con el preset, igual que en el
@@ -310,7 +310,7 @@ hace la voz). La resolución es de 32 muestras (0,7 ms).
 | LFO | LFO 1 y LFO 2: DEPTH, WAVE, RATE, DEST |
 | EDIT | **editor** (NOTE, OCTAVE, ACC/SLIDE, GATE), **EUCLID** (HITS, STEPS, ROTATE, ACCENTS), **TURING** (LOCK, NOTES, RANGE, ACCENTS), **PATTERN** (DENSITY, RANGE, ACCENTS, SLIDES) y **SEQ** (STEPS, TEMPO, RATE, SWING) |
 | SEL | las escalas (SELECT o K1 la escala, K2 la tónica); otra vez, vuelve. En la lista de presets, carga |
-| REC | el secuenciador por pasos, en el editor o en EUCLID: las 16 blancas eligen el paso, y la misma otra vez pone o quita la nota |
+| REC | el secuenciador por pasos, en el editor o en EUCLID: las 16 blancas ponen y quitan la nota de su paso; mantenida, K1–K4 lo cambian |
 | ARP | step locks, en cualquier página: blanca mantenida + K1–K4. ARP con ella, fuera sus locks |
 | SEQ | una línea nueva (en EUCLID, euclídea). Sonando, **espera al siguiente compás** (16 pasos; NEXT en ámbar mientras) |
 | ENV | muta la línea: ritmo, notas, acentos y slides |
