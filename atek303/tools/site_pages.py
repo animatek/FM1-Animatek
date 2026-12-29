@@ -26,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import urlencode
 
 HERE = Path(__file__).resolve().parents[1]           # atek303/
 site, version = Path(sys.argv[1]).resolve(), sys.argv[2]
@@ -34,6 +35,10 @@ pkg = HERE / "app" / "build" / f"atek303-{version}.fwsc"
 smk = HERE / "app" / "build" / f"atek303-smk37-{version}.fwsc"
 SMK_PKG = f"atek303-{version}-smk37-pro.fwsc"        # (as the release names it)
 SMK_MODEL = "SMK-37 Pro"
+# the SMK-37 Pro in the browser: Joakim Eriksson's fm1-emu runs our own package, from our site, unchanged. At 240 MHz:
+# at 120 it has no time for the ATEK303 and the sound breaks up
+SMK_PLAY = "https://joakimeriksson.github.io/fm1-emu/smk37/?" + urlencode({
+    "package": f"https://animatek.github.io/FM1-Animatek/atek303/firmware/{SMK_PKG}", "name": f"ATEK303 {version}", "mhz": 240})
 for f in (pkg, smk):
     if not f.exists():
         sys.exit(f"no {f}: ./build.sh --release {version} first (the SMK-37's with FM1B_BOARD=smk37 FM1B_MODEL=pro)")
@@ -124,8 +129,8 @@ def one_model(page):
 
 
 # the other device's installer, over the page's title
-def devices(page, here, what="install", before="<main>"):
-    a = [("FM-1", f"../{what}/"), (SMK_MODEL, f"../{what}-smk37/")]
+def devices(page, here, what="install", before="<main>", smk_url=""):
+    a = [("FM-1", f"../{what}/"), (SMK_MODEL, smk_url or f"../{what}-smk37/")]
     links = "".join(f'<a href="{u}"{" class=\"on\" aria-current=\"page\"" if n == here else ""}>{n}</a>' for n, u in a)
     css = ("<style>.atek-dev{display:flex;gap:8px;margin:0 0 20px}.atek-dev a{padding:10px 18px;border:1.5px solid #2a2e35;"
            "border-radius:999px;color:#9aa2b5;text-decoration:none;font-weight:600}"
@@ -245,7 +250,8 @@ footer a{color:#9aa2b5}
     <div class="btns">
       <a class="btn pri" href="atek303/install/">Install on your FM-1</a>
       <a class="btn pri" href="atek303/install-smk37/">Install on your SMK-37 Pro</a>
-      <a class="btn sec" href="atek303/play/">Play it in your browser</a>
+      <a class="btn sec" href="atek303/play/">Play the FM-1 in your browser</a>
+      <a class="btn sec" href="{smk_play}" target="_blank" rel="noopener">Play the SMK-37 Pro in your browser</a>
       <a class="btn sec" href="atek303/editor/">Edit it from your browser</a>
       <a class="btn sec" href="atek303/backup/">Back up an FM-1's presets</a>
       <a class="btn sec" href="atek303/cheatsheet/">FM-1 cheat sheet</a>
@@ -254,7 +260,7 @@ footer a{color:#9aa2b5}
     <p class="ver">Version <b>{version}</b> · Chrome or Edge to install, over USB · Download the .fwsc: <a href="atek303/firmware/{pkg}">FM-1</a>, <a href="atek303/firmware/{smk}">SMK-37 Pro</a></p>
   </div>
 </main>
-<footer>The browser version runs the firmware's own code, compiled to WebAssembly (fm1-base's emulator). Computer keys and the mouse play it.<br>
+<footer>The FM-1 in the browser runs the firmware's own code, compiled to WebAssembly (fm1-base's emulator). The SMK-37 Pro runs on <a href="https://github.com/joakimeriksson/fm1-emu">fm1-emu</a>, by Joakim Eriksson.<br>
 GPL-3.0 · <a href="https://github.com/animatek/FM1-Animatek">source on GitHub</a> · <a href="https://animatek.net">animatek.net</a> · Not affiliated with M-VAVE or Roland.</footer>
 </body>
 </html>
@@ -298,6 +304,7 @@ for p in ("install-smk37", "cheatsheet-smk37"):
 for p, _ in PAGES:
     put_bar(out / p / "index.html", p, theme=p not in ("cheatsheet", "editor"))   # (the cheat sheet keeps its own look: it
                                                                                    # prints; the editor too: its own colours)
+devices(out / "play" / "index.html", "FM-1", "play", "<main>", SMK_PLAY.replace("&", "&amp;"))
 (site / "index.html").write_text(FRONT.replace("{css}", BAR_CSS).replace("{bar}", bar("", up="atek303/"))
-                                 .replace("{pkg}", pkg.name).replace("{smk}", SMK_PKG).replace("{version}", version), encoding="utf-8")
+                                 .replace("{pkg}", pkg.name).replace("{smk}", SMK_PKG).replace("{smk_play}", SMK_PLAY.replace("&", "&amp;")).replace("{version}", version), encoding="utf-8")
 print(f"{out}: play/, editor/, install/, backup/, mirror/, firmware/{pkg.name}, cheatsheet/ with the bar")
