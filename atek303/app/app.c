@@ -6794,7 +6794,7 @@ static void draw_options(void)
             for (i = ui.opt_cur; i >= 0 && !sec; i--)
                 sec = OPT_SECTION[i];
             cv_text(4, 84, &FONT_T, sec, C_LOGO);
-            cv_text(4, 96, &FONT_T, "SEL ITEM  K1-K4 VALUE  HOME CLOSE", C_DIM);
+            cv_text(4, 96, &FONT_T, PLAT_SMK37 ? "K6 ITEM  K1-K5 VALUE  PATCH CLOSE" : "SEL ITEM  K1-K4 VALUE  HOME CLOSE", C_DIM);
         }
         cv_blit(0, band ? 116 : 32);
     }
@@ -8524,7 +8524,7 @@ static char sp_buf[241];                       /* the text being built: in the p
 static uint32_t sp_n;
 static struct {
     uint8_t started, running, save, save_yes, opt_cur, opt_v, edit_cursor;
-    int8_t list_cur, save_slot, preset, pend;
+    int8_t list_cur, save_slot, preset, pend, scale, root, bank;
     uint32_t ctx, step_sig, name_sig;
     uint32_t ctx_t, last_sig;                  /* when the screen changed; the last readout said */
     char val[4][16];
@@ -8563,8 +8563,48 @@ static uint32_t sp_text_sig(const char *s)
 }
 static uint32_t sp_context(void)               /* which screen is up: a new one is said whole */
 {
-    return ui.save ? 100u + ui.save : ui.opts ? 200u : ui.list ? 300u : ui.edit ? 400u : !PLAT_SMK37 && ui.view ? 450u + ui.view : 500u + set.page;
+    return ui.save ? 100u + ui.save : ui.opts ? 200u : ui.list ? 300u : ui.edit ? 400u
+         : patt_on() && pt.over >= 0 ? 1000u + (uint32_t)pt.over : patt_on() && pt.naming ? 2000u + pt.naming   /* (what it asks) */
+         : patt_on() && patt_saving() ? 480u : ui.view ? 450u + ui.view : 500u + set.page;
 }
+static int sp_is_page(uint32_t c) { return c >= 500u && c < 1000u; }
+static void sp_scale(void)                     /* "HUNGARIAN MINOR", "USER 1 MY TUNING", "USER 2 EMPTY" */
+{
+    int v = scale_now();
+#if PLAT_SMK37
+    if (v >= ACID_USER) {
+        const tune_t *u = tune_at(v - ACID_USER);
+        sp_cat("USER ");
+        sp_int(v - ACID_USER + 1);
+        sp_cat(" ");
+        sp_cat(u ? u->name : "EMPTY");
+        return;
+    }
+#endif
+    sp_cat(SCALE_NAME[v]);
+}
+#if PLAT_SMK37
+static void sp_seq_screen(void)                /* EUCLID, the sequencer, TURING: what their faders are at */
+{
+    static const char *const NAME[3][4] = {{"HITS", "STEPS", "ROTATE", "ACCENTS"}, {"DENSITY", "STEPS", "STEP", "RATE"},
+                                           {"LOCK", "NOTES", "RANGE", "ACCENTS"}};
+    int page = smk_fader_page(), w = ui.view == VIEW_EUCLID ? 0 : ui.view == VIEW_ROLL ? 1 : 2, i;
+    char t[16];
+    sp_cat(w == 0 ? "EUCLID. " : w == 1 ? "SEQUENCER. " : "TURING. ");
+    for (i = 0; i < 4; i++) {
+        int kn = smk_fader_knob(page, i);
+        sp_cat(NAME[w][i]);
+        sp_cat(" ");
+        if (kn == K_LEN || kn == K_CUR)
+            sp_int(kn == K_LEN ? seq_len() : ui.cursor + 1);
+        else {
+            knob_text(kn, t);
+            sp_cat(t);
+        }
+        sp_cat(i < 3 ? ". " : "");
+    }
+}
+#endif
 static void sp_knob(int i)                     /* "CUTOFF 1200 HZ" */
 {
     char t[16];
@@ -8653,12 +8693,12 @@ static void sp_screen(int whole)
         sp_cat("OVERWRITE? ");
         sp_slot(ui.save_slot);
         sp_cat(ui.save_yes ? ". YES" : ". NO");
-        sp_cat(". TURN: NO OR YES. SAVE: OK");
+        sp_cat(PLAT_SMK37 ? ". MOD WHEEL: NO OR YES. BT: OK" : ". TURN: NO OR YES. SAVE: OK");
     } else if (ui.save) {
         sp_cat("SAVE PRESET. ");
         sp_save_slot();
         if (whole)
-            sp_cat(". PRESETS: SLOT. SELECT: NAME. SAVE: NEXT. ANY OTHER BUTTON: CANCEL");
+            sp_cat(PLAT_SMK37 ? ". MOD WHEEL: SLOT. KEYS: NAME. BT: NEXT. ANY OTHER BUTTON: CANCEL" : ". PRESETS: SLOT. SELECT: NAME. SAVE: NEXT. ANY OTHER BUTTON: CANCEL");
     } else if (ui.opts) {
         const char *sec = 0;
         for (i = ui.opt_cur; i >= 0 && !sec; i--)
@@ -8670,7 +8710,7 @@ static void sp_screen(int whole)
         }
         sp_option(ui.opt_cur, 0);
         if (whole)
-            sp_cat(". SELECT: ITEM. KNOBS: VALUE. HOME: CLOSE");
+            sp_cat(PLAT_SMK37 ? ". K6 OR MOD WHEEL: ITEM. K1 TO K5: VALUE. PATCH: CLOSE" : ". SELECT: ITEM. KNOBS: VALUE. HOME: CLOSE");
     } else if (ui.list) {
         sp_cat("PRESETS. ");
         sp_slot(ui.list_cur);
@@ -8681,27 +8721,45 @@ static void sp_screen(int whole)
         sp_cat(" OF ");
         sp_int(NSLOTS);
         if (whole)
-            sp_cat(". PRESETS: MOVE. SEL OR A WHITE KEY: LOAD. ENV TWICE: DELETE. HOME: CLOSE");
-    } else if (!PLAT_SMK37 && ui.view == VIEW_PATT) {
+            sp_cat(PLAT_SMK37 ? ". K6 OR MOD WHEEL: MOVE. BT: LOAD NOW. CHORD TWICE: DELETE. PATCH: CLOSE" : ". PRESETS: MOVE. SEL OR A WHITE KEY: LOAD. ENV TWICE: DELETE. HOME: CLOSE");
+    } else if (patt_on() && pt.over >= 0) {
+        sp_cat("OVERWRITE? ");
+        sp_num(pt.over);
+        sp_cat(", ");
+        sp_cat(pre_at(pt.over)->name);
+        sp_cat(PLAT_SMK37 ? ". SAME PAD: YES. ANOTHER: NO" : ". SAME KEY: YES. ANOTHER: NO");
+    } else if (patt_on() && pt.naming) {
+        sp_cat("NAME OF ");
+        sp_num(pt.naming - 1);
+        sp_cat(", ");
+        sp_cat(ui.save_name);
+        sp_cat(PLAT_SMK37 ? ". MOD WHEEL: OTHER NAMES. KEYS: LETTERS. BT: DONE" : ". SELECT: OTHER NAMES. SAVE: DONE");
+    } else if (patt_on()) {
         sp_cat(patt_saving() ? "SAVE PATTERN. BANK " : "PATTERNS. BANK ");
         sp_cat(pt.bank / 4 ? "B " : "A ");
         sp_cat(PATT_16[pt.bank % 4]);
         if (whole)
-            sp_cat(". WHITE KEYS: PATTERNS. SELECT: SIXTEEN. PRESETS: BANK. HOLD SEL AND KEYS: CHAIN. SAVE AND A KEY: SAVE. ENV TWICE: DELETE");
+            sp_cat(PLAT_SMK37 ? ". PADS: PATTERNS. OCT BUTTONS: SIXTEEN. HOLD KNOB BANK AND PADS: CHAIN. HOLD IT AND OCT: BANK. FADER BANK AND A PAD: SAVE"
+                              : ". WHITE KEYS: PATTERNS. SELECT: SIXTEEN. PRESETS: BANK. HOLD SEL AND KEYS: CHAIN. SAVE AND A KEY: SAVE. ENV TWICE: DELETE");
     } else if (ui.edit) {
         sp_cat("EDIT. ");
         sp_step(ui.cursor);
         if (whole)
-            sp_cat(". SELECT: STEP. KEYS: NOTE. K1 NOTE, K2 OCT, K3 ACC OR SLD, K4 GATE. OCT- REC: UNDO");
+            sp_cat(PLAT_SMK37 ? ". PADS OR FADER 3: STEP. KEYS: NOTE. CHORD: ACC. NOTE REPEAT: SLD. FADER 2: STEPS. FADER 4: RATE" : ". SELECT: STEP. KEYS: NOTE. K1 NOTE, K2 OCT, K3 ACC OR SLD, K4 GATE. OCT- REC: UNDO");
     }
-#if !PLAT_SMK37
     else if (ui.view == VIEW_SCALE) {
         sp_cat("SCALES. ");
-        sp_cat(SCALE_NAME[scale_now()]);
+        sp_scale();
         sp_cat(". ROOT ");
         sp_cat(ACID_NOTE_NAMES[set.root]);
         if (whole)
-            sp_cat(". SELECT OR K1: SCALE. K2: ROOT. ENV: BACK");
+            sp_cat(PLAT_SMK37 ? ". LEFT AND RIGHT, OR FADER 1: SCALE. FADER 2: ROOT. SCALE BUTTON: BACK" : ". SELECT OR K1: SCALE. K2: ROOT. ENV: BACK");
+    }
+#if PLAT_SMK37
+    else if (ui.view) {
+        sp_seq_screen();
+        if (whole)
+            sp_cat(". PADS: STEPS. CHORD: NEW LINE. SEQ: NEXT SCREEN. PATCH: BACK");
     }
 #endif
     else {
@@ -8730,6 +8788,9 @@ static void sp_snap(void)
     sp.name_sig = sp_text_sig(ui.save_name);
     sp.preset = cur_preset;
     sp.pend = pend_preset;
+    sp.scale = (int8_t)scale_now();
+    sp.root = (int8_t)set.root;
+    sp.bank = (int8_t)pt.bank;
 }
 static void speak(void)
 {
@@ -8785,7 +8846,9 @@ static void speak(void)
     }
     if (cur_preset != sp.preset && !ui.save) {   /* a preset went in (now, or at the end of the pattern) */
         sp.preset = cur_preset;
-        if (cur_preset >= 0 && ui.list)        /* the list: its row is being said, so just that it went in */
+        if (pt.naming)
+            ;                                  /* (just kept, not loaded: its name is asked next) */
+        else if (cur_preset >= 0 && ui.list)   /* the list: its row is being said, so just that it went in */
             ann_say("LOADED", 0, 0);
         else if (cur_preset >= 0) {
             sp_n = 0;
@@ -8796,7 +8859,7 @@ static void speak(void)
         }
     }
     if (sp_context() != sp.ctx) {              /* a new screen: said when it settles */
-        int first = (sp.ctx >= 500u) != (sp_context() >= 500u) || sp.ctx < 500u;   /* not a page of the same kind */
+        int first = !sp_is_page(sp.ctx) || !sp_is_page(sp_context());   /* not a page of the same kind */
         sp_snap();
         sp_screen(first);
         sp.ctx_t = now | 1u;
@@ -8838,6 +8901,18 @@ static void speak(void)
     } else if (ui.edit) {
         if (ui.cursor != sp.edit_cursor || sp_step_sig(ui.cursor) != sp.step_sig)
             sp_step(ui.cursor);
+    } else if (patt_on() && pt.naming && sp_text_sig(ui.save_name) != sp.name_sig) {
+        sp_cat("NAME ");
+        sp_cat(ui.save_name);
+    } else if (patt_on() && pt.bank != (uint8_t)sp.bank) {
+        sp_cat(pt.bank / 4 ? "BANK B " : "BANK A ");
+        sp_cat(PATT_16[pt.bank % 4]);
+    } else if (ui.view == VIEW_SCALE && scale_now() != sp.scale) {
+        sp_cat("SCALE ");
+        sp_scale();
+    } else if (ui.view == VIEW_SCALE && set.root != (uint8_t)sp.root) {
+        sp_cat("ROOT ");
+        sp_cat(ACID_NOTE_NAMES[set.root]);
     } else {
         for (i = 0; i < 4 && changed < 0; i++) {   /* a knob turning */
             char t[16];
@@ -8940,6 +9015,29 @@ void app_speak_dump(void)
         sp_dump("EDIT");
     }
     ui.edit = 0;
+    for (v = VIEW_NONE + 1; v <= VIEW_SCALE; v++) {   /* the screens of their own, and every scale */
+        if (!PLAT_SMK37 && v != VIEW_PATT && v != VIEW_SCALE)
+            continue;
+        ui.view = (uint8_t)v;
+        sp_screen(1);
+        sp_dump("VIEW");
+    }
+    for (i = 0; i < SCALES_N; i++) {
+        set.scale = SCALE_ORDER[i];
+        sp_screen(0);
+        sp_dump("SCALE");
+    }
+    set = keep;
+    ui.view = VIEW_PATT;
+    pt.over = 0;
+    sp_screen(1);
+    sp_dump("PATT");
+    pt.over = -1;
+    pt.naming = 1;
+    sp_screen(1);
+    sp_dump("PATT");
+    pt.naming = 0;
+    ui.view = VIEW_NONE;
     ui.list = 1;
     for (i = 0; i < NPRESETS; i++) {
         ui.list_cur = (int8_t)i;

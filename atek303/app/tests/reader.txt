@@ -108,3 +108,31 @@ wait 300
 turn PRESET 1
 wait 500
 said NEXT, AT THE END OF THE PATTERN
+# SAVE + una tecla libre: guardado y con nombre; la misma otra vez pide confirmación
+tap PLAY
+wait 300
+tap HOME
+wait 700
+listen
+press SAVE
+wait 500
+said SAVE PATTERN
+listen
+key 14 down 60
+wait 60
+key 14 up
+release SAVE
+wait 500
+said SAVE: DONE
+tap SAVE
+wait 800
+listen
+press SAVE
+wait 100
+key 14 down 60
+wait 60
+key 14 up
+release SAVE
+wait 500
+said SAME KEY: YES
+tap HOME

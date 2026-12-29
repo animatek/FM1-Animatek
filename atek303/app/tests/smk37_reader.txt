@@ -1,0 +1,104 @@
+# ATEK303 en el SMK-37: el lector de pantalla (fm1-reader) en las pantallas que el FM-1 no tiene, y con sus botones
+#   app/build/host/atek303-smk37_host app/tests/smk37_reader.txt app/build/host
+wait 600
+listen
+wait 400
+said ATEK303. STOPPED
+# SCALE: la pantalla con sus controles; cada escala al moverse y la raíz
+tap SEL
+wait 500
+said ROOT C. LEFT AND RIGHT
+listen
+tap RIGHT
+wait 400
+said SCALE 
+listen
+fader 1 0
+wait 100
+fader 1 90
+wait 400
+said ROOT
+listen
+wheel mod 0
+wait 100
+wheel mod 127
+wait 100
+wheel mod 0
+wait 500
+said USER 8 EMPTY
+tap SEL
+wait 500
+said PAGE.
+# SEQ: EUCLID, el secuenciador y TURING, cada una con lo que llevan sus faders
+listen
+tap SEQ
+wait 500
+said EUCLID. HITS
+listen
+tap SEQ
+wait 500
+said SEQUENCER. DENSITY
+listen
+tap SEQ
+wait 500
+said TURING. LOCK
+# KNOB BANK: los patrones, el dieciséis que cambia y el banco
+listen
+tap KBANK
+wait 500
+said PATTERNS. BANK A 1-16. PADS
+tap OCT+
+wait 400
+said 17-32
+unsaid WHITE KEYS
+# FADER BANK + un pad libre: guardar y el nombre, con sus botones
+listen
+press FBANK
+wait 500
+said SAVE PATTERN
+pad 9 down 100
+wait 50
+pad 9 up
+release FBANK
+wait 500
+said BT: DONE
+listen
+tap SAVE
+wait 800
+said SAVED
+# el mismo hueco otra vez: pide confirmación antes de escribir encima
+listen
+press FBANK
+wait 100
+pad 9 down 100
+wait 50
+pad 9 up
+wait 500
+said SAME PAD: YES
+release FBANK
+wait 300
+tap HOME
+wait 500
+# las ayudas con los botones de este aparato: OPTIONS, la lista y el editor
+listen
+tap GLO
+wait 500
+said K6 OR MOD WHEEL: ITEM
+spin K6 1
+wait 400
+said 2 OF
+tap HOME
+wait 500
+listen
+tap SAVE
+wait 500
+said BT: LOAD NOW
+tap HOME
+wait 500
+listen
+press OCT-
+tap EDIT
+release OCT-
+wait 500
+said PADS OR FADER 3: STEP
+unsaid SELECT:
