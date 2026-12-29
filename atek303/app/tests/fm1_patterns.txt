@@ -284,7 +284,7 @@ expect cutoff 0
 expect page 12
 tap SEL
 wait 60
-# SEQ: suelto, línea nueva; mantenido, la muta
+# SEQ: suelto, línea nueva; soltado tras medio segundo, la muta
 tap HOME
 wait 60
 expect mark 1
@@ -293,10 +293,10 @@ press SEQ
 wait 300
 expect asmark 1
 wait 300
-expect asmark 0
-expect mutgt0 1
+expect asmark 1
 release SEQ
 wait 100
+expect asmark 0
 expect mutgt0 1
 press OCT-
 wait 40

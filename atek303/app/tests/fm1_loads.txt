@@ -1,0 +1,55 @@
+# FM-1: OPTIONS > PATTERN LOADS: ALL de fábrica (el patrón y su sonido); SEQ ONLY, el sonido se queda
+#   app/build/host/atek303_host app/tests/fm1_loads.txt app/build/host
+wait 600
+expect optpatt 1
+tap SEL
+wait 60
+key 0 down 60
+wait 60
+key 0 up
+wait 60
+expect cutoff 30
+tap SEL
+wait 60
+turn K1 200
+wait 60
+expect cutoff 100
+tap SEL
+wait 60
+key 2 down 60
+wait 60
+key 2 up
+wait 60
+expect preset 1
+expect cutoff 24
+# SEQ ONLY
+tap GLO
+wait 60
+turn SELECT 40
+wait 60
+turn SELECT -1
+wait 60
+expect optcur 19
+turn K1 -1
+wait 60
+shot fm1_loads.png
+expect optpatt 0
+tap GLO
+wait 60
+tap HOME
+wait 60
+turn K1 200
+wait 60
+expect cutoff 100
+tap SEL
+wait 60
+key 4 down 60
+wait 60
+key 4 up
+wait 60
+expect preset 2
+expect cutoff 100
+# se queda al apagar
+reboot
+wait 600
+expect optpatt 0

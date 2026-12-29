@@ -43,7 +43,12 @@ además los LFO, TURING, los pasos, las escalas, EUCLID, RATE y SWING, con el re
   mantenido + teclas**, una cadena de hasta 32 en bucle (no se guarda); **ENV dos veces** borra. **SAVE + una blanca** guarda ahí; si está
   ocupada, la misma tecla otra vez es que sí, y después SELECT da otro nombre. Cada patrón lleva también su sonido. Lo cambiado sin guardar
   vuelve al volver a él, hasta apagar. K1–K4 ahí son los de la última página de HOME, FX o LFO. Prueba `fm1_patterns.txt`.
-- **FM-1: SEQ** hace una línea nueva al soltarlo; mantenido medio segundo, **muta** la que hay (antes, ENV).
+- **FM-1: SEQ** hace una línea nueva al soltarlo; soltado tras medio segundo (la pantalla dice SEQ MUTATE), **muta** la que hay. Sonando, la
+  línea nueva espera al siguiente compás y la mutación, al final del patrón (NEXT); OCT− + REC las anula.
+- **FM-1: SEQ mantenido + teclas blancas**, en cualquier página: dos, un **bucle** entre esos pasos, sin tocar STEPS ni el patrón; una lo quita y,
+  sin bucle, es el último paso. Como en el SMK-37, no se guarda y otro patrón entra sin él. Prueba `fm1_loop.txt`.
+- **FM-1: OPTIONS > PATTERN LOADS**: ALL (de fábrica), el patrón trae su sonido; SEQ ONLY, solo la secuencia. Las OPTIONS guardadas se
+  conservan. Prueba `fm1_loads.txt`.
 - **La pantalla en el ordenador, en los dos**: pestaña SCREEN del editor web (Chrome o Edge) y, en OBS, con la franja animada dibujada en el
   ordenador (`tools/banda`, un programa por aparato), ahora también la del FM-1 con sus LFO.
 - **FM-1, REC: el secuenciador por pasos.** En EUCLID se queda en su anillo; desde lo demás abre el editor. Las 16 teclas blancas son los pasos: un toque pone la nota
@@ -320,7 +325,7 @@ hace la voz). La resolución es de 32 muestras (0,7 ms).
 | SEL | los **patrones**: las blancas cargan, SELECT los 16 a la vista, PRESETS el banco, SEL mantenido + teclas la cadena; otra vez, vuelve. En la lista de presets, carga |
 | REC | el secuenciador por pasos, en el editor o en EUCLID: las 16 blancas ponen y quitan la nota de su paso; mantenida, K1–K4 lo cambian |
 | ARP | step locks, en cualquier página: blanca mantenida + K1–K4. ARP con ella, fuera sus locks |
-| SEQ | al soltarlo, una línea nueva (en EUCLID, euclídea). Sonando, **espera al siguiente compás** (16 pasos; NEXT en ámbar mientras). Mantenido, muta la línea: ritmo, notas, acentos y slides |
+| SEQ | al soltarlo, una línea nueva (en EUCLID, euclídea). Sonando, **espera al siguiente compás** (16 pasos; NEXT en ámbar mientras). Soltado tras medio segundo, muta la línea (ritmo, notas, acentos y slides), al final del patrón. + una blanca, el último paso; + dos, un bucle |
 | ENV | las escalas (SELECT o K1 la escala, K2 la tónica); otra vez, vuelve. En los patrones y en la lista, dos veces borra |
 | OCT− + REC | deshace la última línea mutada o edición |
 | SELECT | el **TEMPO** en cualquier página; en el editor mueve el paso, y en una lista, la lista |

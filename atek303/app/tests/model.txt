@@ -12,7 +12,7 @@ wait 30
 expect opts 1
 turn SELECT 40
 wait 50
-expect optcur 19
+expect optcur 20
 expect optval 0
 shot model_a.png
 turn K1 1

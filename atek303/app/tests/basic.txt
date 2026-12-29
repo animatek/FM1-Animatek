@@ -40,11 +40,15 @@ expect pendgen 0
 expect mutations 0
 # SEQ mantenido: muta la línea, las tres capas; OCT- + REC la devuelve
 expect mark 1
+# (sonando, al acabar el patrón)
 press SEQ
 wait 600
 release SEQ
 wait 60
-wait 60
+expect pendgen 5
+expect asmark 1
+wait 2100
+expect pendgen 0
 expect mutations 7
 expect asmark 0
 press OCT-
@@ -56,6 +60,7 @@ wait 60
 expect mutations 0
 expect asmark 1
 # deshacer con una línea nueva esperando: ya no viene
+wait 500
 tap SEQ
 wait 60
 expect pendgen 3
@@ -66,11 +71,15 @@ wait 40
 release OCT-
 wait 60
 expect pendgen 0
+# (sonando, al acabar el patrón)
 press SEQ
 wait 600
 release SEQ
 wait 60
-wait 60
+expect pendgen 5
+expect asmark 1
+wait 2100
+expect pendgen 0
 expect mutations 7
 # transportar con una tecla mientras suena (tecla 9 = D en octava -1)
 key 9 down

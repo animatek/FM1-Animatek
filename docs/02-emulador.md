@@ -69,3 +69,11 @@ ratón y guarda firmware y sonidos con el proyecto. El firmware de M-VAVE escuch
 
 - <https://github.com/joakimeriksson/fm1-emu> (README y `crates/fm1-plugin/README.md`)
 - La web: <https://joakimeriksson.github.io/fm1-emu/>
+
+## Arrancar con la flash de un FM-1 real (29/12)
+
+- `fm1-emu --fwsc PAQUETE --raw-flash COPIA.bin` **no usa la copia**: el paquete se carga después y la pisa, así que arranca como un FM-1
+  nuevo (presets de fábrica, OPTIONS por defecto). Las pruebas del ATEK303 1.7 hechas así hasta el 29/12 no vieron los datos de Javier.
+- Vale `fm1-live --fwsc PAQUETE --flash IMAGEN.bin --bench MS`, sin ventana, con `FM1_STRICT=1`, `FM1_BENCH_KEYS` (guion) y `FM1_BENCH_PANEL`
+  (captura). Escribe la flash de vuelta, y así se ve lo guardado tras reiniciar. La imagen: los primeros 0x97000 bytes, de una flash que
+  `fm1-live` haya escrito solo con el paquete, y el resto, de la copia del aparato.

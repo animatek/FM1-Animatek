@@ -1,0 +1,222 @@
+# FM-1: SEQ mantenido + blancas: una, el último paso; dos, un bucle; y las mutaciones esperan al final (NEXT)
+#   app/build/host/atek303_host app/tests/fm1_loop.txt app/build/host
+wait 600
+expect mark 1
+expect steps 16
+expect root 0
+# en la página principal, sin REC: del 5 al 8. Ni línea nueva, ni mutación, ni transporta
+press SEQ
+wait 40
+key 7 down 60
+wait 40
+key 12 down 60
+wait 40
+key 7 up
+wait 40
+key 12 up
+wait 40
+release SEQ
+wait 60
+expect loopa 4
+expect loopb 7
+expect steps 16
+expect asmark 1
+expect mutations 0
+expect root 0
+expect unsaved 0
+shot fm1_loop.png
+# PLAY empieza en el bucle, y la línea sigue contando por debajo (120 ms el paso)
+tap PLAY
+wait 30
+expect step 4
+expect lineat 0
+wait 480
+expect step 4
+expect lineat 4
+wait 360
+expect step 7
+expect lineat 7
+wait 240
+expect step 5
+expect lineat 9
+# en el editor y en REC igual, y sin poner ni quitar notas
+tap REC
+wait 60
+expect stepkeys 1
+press SEQ
+wait 40
+key 6 down 60
+wait 40
+key 2 down 60
+wait 40
+key 6 up
+wait 40
+key 2 up
+wait 40
+release SEQ
+wait 60
+expect loopa 1
+expect loopb 3
+expect asmark 1
+shot fm1_loop_rec.png
+# SEQ mantenido de sobra antes de la tecla: sigue sin mutar
+press SEQ
+wait 700
+key 0 down 60
+wait 40
+key 6 down 60
+wait 40
+key 6 up
+wait 40
+key 2 down 60
+wait 40
+key 2 up
+wait 40
+key 0 up
+wait 40
+release SEQ
+wait 60
+expect pendgen 0
+expect loopa 0
+expect loopb 1
+expect asmark 1
+# una línea nueva, en su compás, aunque el bucle no pase por él; el bucle sigue
+tap SEQ
+wait 60
+expect pendgen 3
+wait 2100
+expect pendgen 0
+expect asmark 0
+expect loopb 1
+# en los step locks, y en EUCLID, también
+tap ARP
+wait 60
+press SEQ
+wait 40
+key 11 down 60
+wait 40
+key 16 down 60
+wait 40
+key 11 up
+wait 40
+key 16 up
+wait 40
+release SEQ
+wait 60
+expect loopa 6
+expect loopb 9
+shot fm1_loop_locks.png
+tap ARP
+wait 60
+# una sola lo quita, y los pasos son los de antes; sin bucle, es el último paso
+press SEQ
+wait 40
+key 14 down 60
+wait 40
+key 14 up
+wait 40
+release SEQ
+wait 60
+wait 200
+expect loopa -1
+expect steps 16
+press SEQ
+wait 40
+key 14 down 60
+wait 40
+key 14 up
+wait 40
+release SEQ
+wait 60
+expect steps 9
+press SEQ
+wait 40
+key 18 down 60
+wait 40
+key 21 down 60
+wait 40
+key 18 up
+wait 40
+key 21 up
+wait 40
+release SEQ
+wait 60
+expect loopa -1
+press SEQ
+wait 40
+key 11 down 60
+wait 40
+key 21 down 60
+wait 40
+key 11 up
+wait 40
+key 21 up
+wait 40
+release SEQ
+wait 60
+expect loopa 6
+expect loopb 8
+expect steps 9
+# otro patrón entra sin él
+tap SEL
+wait 60
+key 6 down 60
+wait 60
+key 6 up
+wait 2200
+expect preset 3
+expect loopa -1
+tap SEL
+wait 60
+# una tecla que quedó cogida al abrir los patrones no deja SEQ sin trabajo
+press SEQ
+wait 40
+key 4 down 60
+wait 40
+release SEQ
+wait 40
+tap SEL
+wait 60
+key 4 up
+wait 60
+tap SEL
+wait 60
+tap SEQ
+wait 60
+expect pendgen 3
+press OCT-
+wait 40
+tap REC
+wait 40
+release OCT-
+wait 60
+expect pendgen 0
+# MUTAR sonando: espera al final del patrón; OCT- + REC lo anula; pararla, ya
+tap HOME
+wait 60
+expect mark 1
+press SEQ
+wait 600
+release SEQ
+wait 60
+expect pendgen 5
+expect asmark 1
+shot fm1_next.png
+press OCT-
+wait 40
+tap REC
+wait 40
+release OCT-
+wait 60
+expect pendgen 0
+expect asmark 1
+press SEQ
+wait 600
+release SEQ
+wait 60
+expect pendgen 5
+tap PLAY
+wait 60
+expect running 0
+expect pendgen 0
+expect asmark 0

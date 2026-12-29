@@ -23,7 +23,8 @@
  *   REC             the step sequencer: the editor, or EUCLID's ring, with the sixteen white keys as its steps; ARP: they are the steps to lock
  *                   the page's knobs on (stp's notes). Again, notes
  *   SEQ             a tap (as it is let go), a new line (on EUCLID's page a Euclidean one); running, at the next bar (16 steps;
- *                   NEXT until then). Held half a second, the line mutated: its rhythm, its notes, its accents and slides
+ *                   NEXT until then). Let go after half a second, the line mutated: its rhythm, its notes, its accents and slides;
+ *                   running, at the pattern's end. Held + a white key, the last step; + two, a loop between them (one ends it)
  *   OCT- + REC      undo the last of those, or an edit
  *   SELECT          the TEMPO, but where there is a list or a cursor to move. It changes no page
  *   ALGO            the WAVE (SAW, the extra layer's combinations, SQUARE), from any page
@@ -268,6 +269,10 @@ static int8_t cur_preset = -1;                 /* the one loaded (or saved) last
 #define OPT5_MAGIC 0x4F505435u
 #undef OPT_MAGIC
 #define OPT_MAGIC 0x4F505436u                  /* "OPT6", the SMK-37's: FADER CC OUT added, after KNOB CC OUT */
+#else
+#define OPT5_MAGIC 0x4F505435u
+#undef OPT_MAGIC
+#define OPT_MAGIC 0x4F505437u                  /* "OPT7", the FM-1's: PATTERN LOADS added, before SOUND MODEL */
 #endif
 #define OPT3_MAGIC 0x4F505433u                 /* "OPT3": KNOB CC OUT added, before CUTOFF MIN */
 #define OPT2_MAGIC 0x4F505432u                 /* "OPT2": CLK OFFSET added, before KNOB CC OUT */
@@ -277,13 +282,9 @@ enum { OP_COLOR, OP_MIDI_IN, OP_MIDI_OUT, OP_SEQ_OUT, OP_CLOCK_OUT, OP_CLK_OFS, 
 #endif
        OP_FINE,
        OP_FINE_END = OP_FINE + AT_NOPTS,
-#if PLAT_SMK37
        OP_PATT = OP_FINE_END,                  /* what a pattern changes: 0 the sequence alone, 1 the sound too */
        OP_MODEL,                               /* the voice's sound model: 0 A, 1 B (at_model) */
        OP_N };
-#else
-       OP_MODEL = OP_FINE_END, OP_N };
-#endif
 #define CLK_OFS_MAX 40                         /* OPTIONS > CLK OFFSET: -40 .. +40 ms, stored + 40 */
 typedef struct {
     uint32_t magic;
@@ -311,8 +312,8 @@ static void options_defaults(void)
         opt.v[OP_FINE + i] = AT_OPT_DEFAULT[i];
 #if PLAT_SMK37
     opt.volume = 80;
-    opt.v[OP_PATT] = 0;
 #endif
+    opt.v[OP_PATT] = !PLAT_SMK37;              /* (the SMK-37 has a bank of buttons for each; on the FM-1 a pattern was always its sound too) */
     opt.v[OP_MODEL] = 0;
 }
 static int opt_count(int i)                    /* how many choices item i has */
@@ -322,10 +323,8 @@ static int opt_count(int i)                    /* how many choices item i has */
                                        2,
 #endif
     };
-#if PLAT_SMK37
     if (i == OP_PATT)
         return 2;
-#endif
     if (i == OP_MODEL)
         return AT_NMODELS;
     return i == OP_COLOR ? NTHEMES : i < OP_FINE ? N[i] : AT_OPT_N[i - OP_FINE];
@@ -379,8 +378,14 @@ static void options_load(void)
         uint8_t *s = &opt.v[OP_FINE + AT_OPT_SLIDE];
         ok = *s < 3;
         *s = ok ? SLIDE[*s] : 0;
+        opt.v[OP_PATT] = 1;
         opt.v[OP_MODEL] = 0;
         opt.magic = OPT_MAGIC;
+    } else if (n == (int)((4u + OP_N - 1u + 3u) & ~3u) && opt.magic == OPT5_MAGIC) {   /* before PATTERN LOADS: SOUND MODEL was in its place */
+        opt.v[OP_MODEL] = opt.v[OP_PATT];
+        opt.v[OP_PATT] = 1;
+        opt.magic = OPT_MAGIC;
+        ok = 1;
     }
 #endif
     for (i = 0; ok && i < OP_N; i++)
@@ -807,16 +812,13 @@ static int undo_mark(const acid_pattern_t *p, uint32_t counter)   /* REC comes b
     sq.has_undo = 1;
     return 1;
 }
-#if PLAT_SMK37
-/* the loop (SEQ held + two pads): the line goes round between two of its steps. STEPS and the pattern are as they were, and
+/* the loop (SEQ held + two pads, or two white keys): the line goes round between two of its steps. STEPS and the pattern are as they were, and
  * the line goes on underneath: let go of, it is where it would be, and what waits for the pattern's end waits for its own.
  * Not kept with the pattern; another one coming in ends it */
 static volatile uint8_t loop_a, loop_e;        /* its first step, and the one after its last; 0: none */
 static uint8_t loop_in, line_step;             /* the step playing is the loop's; the line's own, meanwhile */
 static uint8_t step_jump;                      /* it did not follow the one before (into the loop, round it, out of it) */
-#endif
 static int seq_top(void) { return set.steps < 1 ? 1 : set.steps > ACID_MAX_STEPS ? ACID_MAX_STEPS : set.steps; }
-#if PLAT_SMK37
 static int loop_on(void) { return loop_e && loop_a < seq_top(); }
 static int loop_last(void) { return loop_e > seq_top() ? seq_top() - 1 : loop_e - 1; }
 static int seq_after(int n)                    /* the step that plays after this one */
@@ -825,7 +827,6 @@ static int seq_after(int n)                    /* the step that plays after this
         return sq.step < loop_a || sq.step >= loop_last() ? loop_a : sq.step + 1;
     return ((loop_in ? line_step : sq.step) + 1) % n;
 }
-#endif
 static int euc_count(void)                     /* the notes struck in the loop */
 {
     int i, k = 0;
@@ -1493,7 +1494,7 @@ static void seq_generate_now(int fresh)
     ui_event_ok = (uint8_t)((set.locked & SET_LOCK) && !fresh ? seq_mutate_all() : (seq_generate(1), 1));
     ui_event = (uint8_t)(EV_GENERATE + 1);
 }
-/* playing, a new sequence (CHORD; the FM-1's SEQ, at the bar's end) or a mutation waits for the pattern's end, the header saying NEXT; stopped it is at once. The
+/* playing, a new sequence (CHORD; the FM-1's SEQ, at the bar's end: 16 steps) or a mutation waits for the pattern's end, the header saying NEXT; stopped it is at once. The
  * last one asked for counts, and a mutation of what is about to go is nothing. In a chain they are at once: at its end
  * comes another pattern. REC's UNDO, a take, a pattern loaded or the steps cleared: what waits is off */
 #define PEND_NEW 3u                            /* pend_gen: smk_new's, ACID; + 1: EUCLID; PEND_MUT: pend_mut's layers */
@@ -1529,11 +1530,7 @@ static volatile uint8_t loaded_n;
  * until power-off. FADER BANK + pad (or BT) saves them; BT twice loads the pattern as it was saved, the draft gone.
  * With PATTERN LOADS at SEQ ONLY the sound is not the pattern's: its draft has the one it was saved with */
 #define NDRAFTS 16
-#if PLAT_SMK37
 #define PATT_SOUND opt.v[OP_PATT]
-#else
-#define PATT_SOUND 1                           /* (a pattern is its sound too) */
-#endif
 typedef struct {
     uint8_t slot;                              /* + 1; 0 free */
     uint32_t age;
@@ -1661,9 +1658,7 @@ static void preset_apply(int a, int keep)      /* a preset, whole, but the page 
     lfo = lfo_bits(&set);
     if (a == loaded_preset && !(keep & 2))     /* the one there is: as it is, with what was done to it */
         return;
-#if PLAT_SMK37
     loop_e = 0;
-#endif
     draft_keep(a);
     if (keep & 2)
         draft_drop(a);
@@ -1786,13 +1781,11 @@ static void seq_play(int on)
         sq.started = 1;
         lock_step = -1;
         tur_at = 0;
-#if PLAT_SMK37
         line_step = 0;
         loop_in = (uint8_t)loop_on();
         if (loop_in)
             sq.step = loop_a;
         step_jump = sq.step != 0;
-#endif
         tur_step(sq.step);
         sq.ticks = 0;
         sq.out_ticks = 0;
@@ -1841,18 +1834,12 @@ static void seq_next_step(uint32_t t0)         /* the next step, from tick t0 */
 {
     int len = seq_len();
     float late = sq.sn;                        /* (SWING: as late as it does start) */
-#if PLAT_SMK37
     int from = loop_in ? line_step : sq.step, end, on = (sq.step + 1) % len;
     sq.step = (uint8_t)seq_after(len);
     step_jump = sq.step != on;
     line_step = (uint8_t)((from + 1) % len);
     loop_in = (uint8_t)loop_on();
     end = line_step == 0;                      /* (the line's own end, in a loop too) */
-#else
-    int end;
-    sq.step = (uint8_t)((sq.step + 1) % len);
-    end = sq.step == 0;
-#endif
     sq.step_time -= sq.period;                 /* what the step ran over (up to a chunk) is the next one's: else the tempo drags */
     if (!sq.ext && sq.step_time > (float)CHUNK / SR)   /* SWING turned down past it: the step after is on its time all the same */
         late += 6.0f * sq.step_time / sq.t16;
@@ -1863,7 +1850,7 @@ static void seq_next_step(uint32_t t0)         /* the next step, from tick t0 */
     if (end && pend_gen && pend_preset < 0)   /* the pattern ended */
         pend_now();
 #else
-    if (sq.step % 16 == 0 && pend_gen)         /* a bar ended: the new pattern from here */
+    if (pend_gen && (pend_gen == PEND_MUT ? end : line_step % 16 == 0))   /* a bar ended: the new pattern from here; the pattern: a mutation */
         pend_now();
 #endif
     if (end && pend_preset >= 0) {    /* the pattern ended: the one waiting starts on its first step */
@@ -1873,12 +1860,10 @@ static void seq_next_step(uint32_t t0)         /* the next step, from tick t0 */
     }
     else if (end && chain.n)
         chain_to((chain.pos + 1) % chain.n);
-#if PLAT_SMK37
     if (loop_in && !loop_on()) {               /* (another pattern came in: from its start) */
         sq.step = line_step;
         loop_in = step_jump = 0;
     }
-#endif
     tur_step(sq.step);
 #if PLAT_SMK37
     live_step(sq.step);
@@ -1894,14 +1879,8 @@ static uint32_t note_attacks;
 static void seq_apply(void)
 {
     int len = seq_len(), step = sq.step >= len ? 0 : sq.step, si = set.scale;
-#if PLAT_SMK37
     /* a step the line jumps to in the middle of a held note is that note's: struck there, with its accent, slide and locks */
     int next = seq_after(len), next_cut = next != (sq.step + 1) % len, cut = step_jump, head = step;
-#else
-    int next = (step + 1) % len;
-    enum { next_cut, cut = 0 };
-    const int head = step;
-#endif
     const acid_grid_t *g = &sq.grid;
     int active = sq.started && g->gate[step], next_active = sq.started && g->gate[next];
     int next_tie = g->tie[next] && !next_cut;
@@ -1910,15 +1889,11 @@ static void seq_apply(void)
     /* a slide into another note glides; into the same note it is legato (held, no new attack), as on a 303;
      * into a rest or a tie it does nothing. (Generated patterns never slide to the same note.) */
     int slide;
-#if PLAT_SMK37
-    while (active && head > 0 && g->tie[head])   /* the end of a held note: its slide, from where it was struck */
+    while (active && (PLAT_SMK37 || cut) && head > 0 && g->tie[head])   /* the end of a held note: its slide, from where it was struck */
         head--;
-    slide = active && g->slide[head] && next_active && !next_tie;
+    slide = active && g->slide[head] && next_active && !next_tie && (PLAT_SMK37 || !tie_in);
     if (tie_in || step_locked(step))
         head = step;
-#else
-    slide = active && g->slide[step] && next_active && !tie_in && !next_tie;
-#endif
     float period = sq.period;
     float gap = fm_maxf(0.0015f, 0.03f * period);
     float normal_hold = fm_minf(set.seqk[SQ_GATE] * period, period - gap);
@@ -2612,12 +2587,13 @@ static void app_render_events(void)
             if (loaded_preset == (int8_t)a)
                 base_draft = 1;
         }
-#if PLAT_SMK37
         else if (kind == EV_LOOP) {
             loop_e = 0;
             loop_a = (uint8_t)a;
             loop_e = (uint8_t)b;
-        } else if (kind == EV_CLEAR) {
+        }
+#if PLAT_SMK37
+        else if (kind == EV_CLEAR) {
             pend_off();
             seq_clear(a == 2u ? lv.kept && sq.has_undo : (int)a);   /* (2: in a LIVE REC take) */
             lv.kept = 1;
@@ -2643,7 +2619,6 @@ static void app_render_events(void)
             else
                 seq_generate_now((int)a);
         } else if (kind == EV_MUTATE) {        /* (0: every layer, the whole pattern) */
-#if PLAT_SMK37
             if (!seq_waits())
                 smk_mutate((int)a, (int)b);
             else if (!pend_gen || pend_gen == PEND_MUT) {
@@ -2651,10 +2626,6 @@ static void app_render_events(void)
                 pend_mut |= (uint8_t)(1u << a);
                 pend_lo = (uint8_t)b;
             }
-#else
-            ui_event_ok = (uint8_t)(a ? seq_mutate((int)a, (int)b) : seq_mutate_all());
-            ui_event = (uint8_t)(EV_MUTATE + 1);
-#endif
         } else if (kind == EV_UNDO) {
             ui_event_ok = (uint8_t)seq_undo();
 #if PLAT_SMK37
@@ -2679,9 +2650,7 @@ static void app_render_events(void)
             acid_sanitize_ex(&set.pattern, set.scale, 1);
             sq.has_undo = 0;
             tur_reset();
-#if PLAT_SMK37
             loop_e = 0;
-#endif
             steps_clear();
             gen_scale = -1;
             scale_own();
@@ -2716,10 +2685,8 @@ static void app_render_events(void)
         }
         q_r++;
     }
-#if PLAT_SMK37
     if (loop_e && loop_a >= seq_top())         /* (STEPS went under it: it is no more) */
         loop_e = 0;
-#endif
     midi_in();
     fx_tempo(sq.running && sq.ext ? sq.t16 : 15.0f / (float)(set.tempo < 30u ? 30u : set.tempo));
 }
@@ -4039,9 +4006,7 @@ static const char *const OPT_LABEL[OP_N] = {"COLOR", "MIDI IN CH", "MIDI OUT CH"
 #endif
     "PULSE WIDTH", "SQUARE DROOP", "SAW RESET", "SAW DROOP", "FILTER DRIVE", "SLIDE TIME", "AUTO LEGATO",
     "OTA SATURATION", "OUT SATURATION", "ANALOG DRIFT", "UNIT", "CUTOFF MIN",
-#if PLAT_SMK37
     "PATTERN LOADS",
-#endif
     "SOUND MODEL",
 };
 static const char *const OPT_SECTION[OP_N] = {"DISPLAY", "MIDI", 0, 0, 0, 0, 0,
@@ -4049,9 +4014,7 @@ static const char *const OPT_SECTION[OP_N] = {"DISPLAY", "MIDI", 0, 0, 0, 0, 0,
     0,
 #endif
     "FINE TUNING", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-#if PLAT_SMK37
     "PATTERNS",
-#endif
     "SOUND",
 };
 static void opt_value_text(int i, char *t)
@@ -4064,12 +4027,10 @@ static void opt_value_text(int i, char *t)
         {"NONE", "SUBTLE", "MARKED", "HEAVY"}, {"1", "2", "3", "4"}, {"314 HZ", "60 HZ", "30 HZ"}};
     int v = opt.v[i];
     t[0] = 0;
-#if PLAT_SMK37
     if (i == OP_PATT) {
         text_cat(t, v ? "ALL" : "SEQ ONLY");
         return;
     }
-#endif
     if (i == OP_MODEL) {
         text_cat(t, v ? "B CIRCUIT" : "A CLASSIC");
         return;
@@ -4305,6 +4266,64 @@ static int smk_snd_off(int i)                  /* key i up: its note, to end; -1
             return -1;
     return n - 1;
 }
+#if PLAT_SMK37
+#define EUC_VIEW (ui.view == VIEW_EUCLID)
+#else
+#define EUC_VIEW (set.page == PG_EUC && !ui.edit && !ui.view)
+#endif
+static void smk_len(int n)                     /* the sequencer's steps */
+{
+    char t[4];
+    if (n == seq_len())
+        return;
+    set.steps = (uint8_t)n;
+    if (ui.cursor >= n)
+        ui.cursor = (uint8_t)(n - 1);
+    int_text(n, t);
+    app_say("STEPS", t);
+    set_dirty = 1;
+    ui.redraw = 1;
+}
+static void smk_steps_to(int n)                /* the last step's pad, and 16 more each time; on the EUCLID screen its hits are laid again in them */
+{
+    int was = EUC_VIEW ? euc_now(EUC_STEPS) : seq_len();
+    if ((was - 1) % 16 + 1 != n)               /* another pad: in the sixteen the last step is in */
+        n += (was - 1) / 16 * 16;
+    else if (was + 16 <= ACID_MAX_STEPS)       /* the same pad again: 16 more, and round */
+        n = was + 16;
+    if (EUC_VIEW) {
+        euc_put(EUC_STEPS, n);
+        return;
+    }
+    smk_len(n);
+}
+/* SEQ held + two pads (the FM-1's white keys): the loop from one to the other, on the page there is; the first one still down, another pad moves its
+ * other end. One pad alone ends it, and STEPS stay as they were; with no loop it is the last step */
+static void smk_loop(int base, int a, int b)
+{
+    int lo = base + (a < b ? a : b), hi = base + (a < b ? b : a), n = seq_len();
+    char t[12];
+    if (lo >= n) {
+        app_warn("LOOP", "PAST THE END");
+        return;
+    }
+    hi = hi < n ? hi : n - 1;
+    post(EV_LOOP, (uint32_t)lo, (uint32_t)hi + 1u);
+    int_text(lo + 1, t);
+    text_cat(t, "-");
+    int_text(hi + 1, t + (lo + 1 > 9 ? 3 : 2));
+    app_say("LOOP", t);
+    ui.redraw = 1;
+}
+static void loop_one(int p)                    /* one pad alone, the p-th from 1 */
+{
+    if (loop_e) {
+        post(EV_LOOP, 0, 0);
+        app_say("LOOP", "OFF");
+        ui.redraw = 1;
+    } else
+        smk_steps_to(p);
+}
 #if !PLAT_SMK37
 /* ------------------------------------------------ the FM-1's keys as steps --- */
 /* The sixteen white keys are the steps of a page, lit as they are; the first four black ones the pages (1-16 .. 49-64):
@@ -4454,6 +4473,61 @@ static int stp_key(int k, int down, int was)   /* key k, 0..26; 1: it was the st
         ui.cursor = (uint8_t)st;
     stp_say(st);
     return 1;
+}
+/* SEQ held, on any page but a list's: the white keys are the steps of the page on view: one, the last step; two, the loop. SEQ
+ * let go after that is nothing else */
+static uint32_t seq_down;                      /* SEQ down since (ms | 1), 0 up */
+static uint8_t seq_used, seq_said;             /* a key meanwhile; held long enough, and said */
+static struct { uint8_t key, used, base; } lp; /* the first key held (the w-th white one, from 1), a second one with it, its page */
+static int32_t view_base(void);
+static int seq_keys(void) { return !ui.opts && !ui.save && !ui.list && !patt_on(); }
+static int seq_base(void) { return stp_seq() ? stp_base() : view_base(); }
+static int seq_key(int k, uint32_t keys, int was)   /* key k; 1: it was SEQ's */
+{
+    uint32_t bit = 1u << k;
+    int w, p;
+    for (w = 0; w < 16 && WHITE_KEY[w] != k; w++)
+        ;
+    if (!(keys & bit)) {
+        if (!was || w == 16 || lp.key != w + 1)
+            return 0;
+        p = lp.key;
+        lp.key = 0;
+        stp.mine &= ~bit;
+        if (!lp.used)
+            loop_one(p);
+        return 1;
+    }
+    if (was || !(plat_buttons() >> B_SEQ & 1u) || ui.oct_hold || !seq_keys())
+        return 0;
+    seq_used = 1;
+    if (w == 16 && (stp_on() || stp_seq()))    /* (their pages) */
+        return 0;
+    stp.mine |= bit;
+    if (w == 16)
+        return 1;
+    if (lp.key && (keys >> WHITE_KEY[lp.key - 1] & 1u)) {
+        lp.used = 1;
+        smk_loop(lp.base, lp.key - 1, w);
+    } else {
+        lp.key = (uint8_t)(w + 1);
+        lp.used = 0;
+        lp.base = (uint8_t)seq_base();
+    }
+    return 1;
+}
+static uint32_t seq_lights(uint32_t *mid)      /* the keys then: the loop, or the last step, bright; the others there are dim */
+{
+    uint32_t kl = 0;
+    int w, n = seq_len();
+    for (w = 0; w < 16; w++) {
+        int st = seq_base() + w;
+        if (st < n && (loop_on() ? st >= loop_a && st <= loop_last() : st == n - 1))
+            kl |= 1u << WHITE_KEY[w];
+        else if (st < n)
+            *mid |= 1u << WHITE_KEY[w];
+    }
+    return kl;
 }
 static int stp_edit(int e_no, int32_t e)       /* REC, a key held + K1..K4: its step's note, octave, ACC / SLIDE, gate; 1: it was that */
 {
@@ -5114,33 +5188,6 @@ static void smk_step_say(const char *what)     /* "STEP 5", what */
     int_text(smk.pad_step[i] + 1, t + 5);
     app_say(t, what);
 }
-static void smk_len(int n)                     /* the sequencer's steps */
-{
-    char t[4];
-    if (n == seq_len())
-        return;
-    set.steps = (uint8_t)n;
-    if (ui.cursor >= n)
-        ui.cursor = (uint8_t)(n - 1);
-    int_text(n, t);
-    app_say("STEPS", t);
-    set_dirty = 1;
-    ui.redraw = 1;
-}
-static void smk_steps_to(int n)                /* the last step's pad, and 16 more each time; on the EUCLID screen its hits are laid again in them */
-{
-    int was = ui.view == VIEW_EUCLID ? euc_now(EUC_STEPS) : seq_len();
-    smk.seq_used = 1;
-    if ((was - 1) % 16 + 1 != n)               /* another pad: in the sixteen the last step is in */
-        n += (was - 1) / 16 * 16;
-    else if (was + 16 <= ACID_MAX_STEPS)       /* the same pad again: 16 more, and round */
-        n = was + 16;
-    if (ui.view == VIEW_EUCLID) {
-        euc_put(EUC_STEPS, n);
-        return;
-    }
-    smk_len(n);
-}
 static int smk_typing(void) { return pt.naming || ui.save == 1; }
 static void smk_type(uint64_t kp)              /* the 37 keys write the name: 26 letters, 10 digits and the space */
 {
@@ -5192,36 +5239,13 @@ static uint32_t patt_light(int i, uint32_t now)
         return 0x5A1F90u;
     return pre_at(slot)->used ? 0x10306Cu : patt_saving() ? 0x101216u : 0u;
 }
-/* SEQ held + two pads: the loop from one to the other, on the page there is; the first one still down, another pad moves its
- * other end. One pad alone ends it, and STEPS stay as they were; with no loop it is the last step */
-static void smk_loop(int a, int b)
-{
-    int lo = smk.len_base + (a < b ? a : b), hi = smk.len_base + (a < b ? b : a), n = seq_len();
-    char t[12];
-    if (lo >= n) {
-        app_warn("LOOP", "PAST THE END");
-        return;
-    }
-    hi = hi < n ? hi : n - 1;
-    post(EV_LOOP, (uint32_t)lo, (uint32_t)hi + 1u);
-    int_text(lo + 1, t);
-    text_cat(t, "-");
-    int_text(hi + 1, t + (lo + 1 > 9 ? 3 : 2));
-    app_say("LOOP", t);
-    ui.redraw = 1;
-}
 static void smk_len_pad_up(void)
 {
     int p = smk.len_pad;
     smk.len_pad = 0;
     if (smk.len_used)
         return;
-    if (loop_e) {
-        post(EV_LOOP, 0, 0);
-        app_say("LOOP", "OFF");
-        ui.redraw = 1;
-    } else
-        smk_steps_to(p);
+    loop_one(p);
 }
 /* before the keys and the knobs: the pads hit, held and let go */
 static void smk_pads(void)
@@ -5255,7 +5279,7 @@ static void smk_pads(void)
             smk.seq_used = 1;                  /* SEQ held: the pad is the pattern's length (as it is let go); two, a loop */
             if (smk.len_pad && smk.len_pad != i + 1 && (down >> (smk.len_pad - 1) & 1u)) {
                 smk.len_used = 1;
-                smk_loop(smk.len_pad - 1, i);
+                smk_loop(smk.len_base, smk.len_pad - 1, i);
             } else {
                 smk.len_pad = (uint8_t)(i + 1);
                 smk.len_used = 0;
@@ -5834,21 +5858,29 @@ static void smk_controls(void)
 #define KNOBS_OF stp_page()                    /* (the patterns: the last page of HOME's, FX's or LFO's) */
 #endif
 #if !PLAT_SMK37
-static uint32_t seq_down;                      /* SEQ down since (ms | 1), 0 up or done */
-static void seq_button(uint32_t btn)           /* each frame: SEQ let go (a new line; on EUCLID's page on a Euclidean rhythm) or held (a mutation) */
+static void seq_button(uint32_t btn)           /* each frame: SEQ let go: a new line (on EUCLID's page on a Euclidean rhythm); after half a second, a mutation; with a key meanwhile, nothing */
 {
+    int held;
     if (!seq_down)
         return;
+    held = (int32_t)(plat_ms() - seq_down) >= 500;   /* (signed: | 1 can be a millisecond ahead) */
     if (btn >> B_SEQ & 1u) {
-        if ((int32_t)(plat_ms() - seq_down) < 500)   /* (signed: | 1 can be a millisecond ahead) */
-            return;
+        if (held && !seq_used && !seq_said) {
+            seq_said = 1;
+            app_say("SEQ", "MUTATE");
+        }
+        return;
+    }
+    seq_down = 0;
+    if (seq_used)
+        return;
+    if (held)
         post(EV_MUTATE, 0, 0);
-    } else {
+    else {
         euc_t = 0;
         ui.regrow_at = regrow_what = 0;
         post(EV_CHORD, set.page == PG_EUC && !ui.edit && !ui.list && !ui.view, 0);
     }
-    seq_down = 0;
     set_dirty = 1;
 }
 #endif
@@ -5858,6 +5890,9 @@ static void input(void)
     int32_t e;
     if (ui.loaded_seen != loaded_n) {          /* a preset went in (now, or at the end of the pattern) */
         ui.loaded_seen = loaded_n;
+#if !PLAT_SMK37
+        lp.key = 0;                            /* (a key held for STEPS: not this one's) */
+#endif
         cur_preset = loaded_preset;
         set_dirty = 0;
         set_dirty = cur_preset >= 0 && draft_of(cur_preset) != 0;
@@ -5894,7 +5929,7 @@ static void input(void)
             continue;                          /* (its release: a note off for nothing, harmless) */
         }
 #if !PLAT_SMK37
-        if (patt_key((int)k, (keys & bit) != 0, (ui.keys & bit) != 0) || stp_key((int)k, (keys & bit) != 0, (ui.keys & bit) != 0))
+        if (patt_key((int)k, (keys & bit) != 0, (ui.keys & bit) != 0) || seq_key((int)k, keys, (ui.keys & bit) != 0) || stp_key((int)k, (keys & bit) != 0, (ui.keys & bit) != 0))
             continue;
 #endif
 #if PLAT_SMK37
@@ -6112,8 +6147,11 @@ static void input(void)
             stp_locks();
         else if (k == B_FX || k == B_LFO || k == B_EDIT)
             group_open(k == B_FX ? GRP_FX : k == B_LFO ? GRP_LFO : GRP_EDIT);
-        else if (k == B_SEQ)                   /* let go: a new line; held: the line, mutated (seq_button) */
+        else if (k == B_SEQ) {                 /* let go: a new line; held: the line, mutated (seq_button); + keys: seq_key */
             seq_down = plat_ms() | 1u;
+            seq_used = lp.key && (keys >> WHITE_KEY[lp.key - 1] & 1u);   /* (a key in the same frame had it first) */
+            seq_said = 0;
+        }
         else if (k == B_ENV) {                 /* the scales; again, back to the page */
             static uint8_t from;               /* (the editor, and REC's keys: back to them) */
             if (ui.view == VIEW_SCALE && !ui.edit) {
@@ -6404,6 +6442,8 @@ static void input(void)
 #if !PLAT_SMK37
         if (patt_on())
             kl = patt_lights(&km);
+        else if (seq_down && seq_keys())
+            kl = seq_lights(&km);
         else if (stp_on() || stp_seq())
             kl = stp_lights(&km);
 #endif
@@ -6465,9 +6505,9 @@ static void note_name(int32_t note, char *b)
 static int32_t view_base(void)
 {
     int32_t s = EDITING || LOOKING ? ui.cursor : sq.running ? sq.step : 0;
-#if PLAT_SMK37
     if (!sq.running && !EDITING && !LOOKING && loop_on())
         s = loop_a;
+#if PLAT_SMK37
     if (smk.held && !EDITING) {                /* a pad held: its page, though it plays another */
         int32_t i = 0;
         while (!(smk.held >> i & 1u))
@@ -6618,16 +6658,14 @@ static void draw_editor(void)
             cv_line(x + ED_W - 2, y + 3, x + ED_W + ED_W / 2, y2 + 3, SLIDE);
         }
     }
-#if PLAT_SMK37
     if (loop_on() && loop_a >= base && loop_a < base + 16) {   /* the loop: a line under its steps, and the rest darker */
         int32_t a = ED_X + (loop_a - base) * ED_W, b = ED_X + (loop_last() - base + 1) * ED_W, x, y;
         for (y = 2; y < 98; y++)
             for (x = ED_X; x < ED_X + 16 * ED_W; x++)
                 if (x < a || x >= b)
                     px_blend(x, y, C_BLACK, 150u);
-        cv_rect(a, 98, b - a, 2, RGB(0x22, 0xD3, 0xEE));
+        cv_rect(a, PLAT_SMK37 ? 98 : 97, b - a, PLAT_SMK37 ? 2 : 1, RGB(0x22, 0xD3, 0xEE));   /* (the locks are under it) */
     }
-#endif
     if (play >= 0 && play < 16)
         cv_rect(ED_X + play * ED_W, 1, ED_W, 1, C_HI);
     cv_blit(0, 32);
@@ -7663,6 +7701,13 @@ static void draw_steps(void)
             }
         }
     }
+    if (!loop && loop_on() && loop_a >= base && loop_a < base + 16) {   /* the loop: a line under its steps, and the rest darker */
+        for (y = 10; y < 79; y++)
+            for (x = 0; x < 240; x++)
+                if (x < (loop_a - base) * 15 || x >= (loop_last() - base + 1) * 15)
+                    px_blend(x, y, C_BLACK, 150u);
+        cv_rect((loop_a - base) * 15, 75, (loop_last() - loop_a + 1) * 15 - 1, 1, CYAN);
+    }
     t[0] = 0;                                  /* which sixteen, where there are more */
     if (!loop && n > 16) {
         int_text(base + 1, t);
@@ -7890,11 +7935,11 @@ static void draw_header(void)
                 c = rate_get() == RATE_16 ? C_GRAY : AK_AMBER;
                 w = text_w(&FONT_XS, "1/16T");
             }
+#endif
             if (loop_on() && !pend_gen && pend_preset < 0 && ui.view != VIEW_PATT) {
                 say = "LOOP";
                 c = RGB(0x22, 0xD3, 0xEE);
             }
-#endif
             f = 18 + text_w(&FONT_B, name) + w <= right ? &FONT_B : &FONT_XS;   /* (the same font, playing or not) */
             x = cv_text(10, f == &FONT_B ? 6 : 8, f, name, C_WHITE);
             if (x + 8 + text_w(&FONT_XS, say) <= right)
@@ -10071,8 +10116,8 @@ void app_frame(void)
     {                                          /* the main page's header: the preset, PLAY or NEXT */
         static uint32_t last_head = 0xFFFFFFFFu;
         uint32_t hd = (uint32_t)(cur_preset + 1) | (uint32_t)sq.running << 8 | (uint32_t)(pend_preset >= 0 || pend_gen) << 9;
-#if PLAT_SMK37
         hd |= (uint32_t)loop_on() << 10;
+#if PLAT_SMK37
         static uint8_t blink;
         if (smk.live && blink != (now % 500u < 250u)) {
             blink = !blink;
@@ -10275,6 +10320,8 @@ int app_expect(const char *what, int *got)
         *got = ui.edit;
     else if (!strcmp(what, "mutgt0"))
         *got = set.mutation_counter > 0;
+    else if (!strcmp(what, "optpatt"))
+        *got = opt.v[OP_PATT];
 #if PLAT_SMK37
     else if (!strcmp(what, "len"))
         *got = seq_len();
@@ -10282,8 +10329,6 @@ int app_expect(const char *what, int *got)
         *got = rec_on();
     else if (!strcmp(what, "cursor37"))
         *got = ui.cursor;
-    else if (!strcmp(what, "optpatt"))
-        *got = opt.v[OP_PATT];
     else if (!strcmp(what, "stepsn"))
         *got = seq_len();
     else if (!strcmp(what, "hitsgt1"))
@@ -10339,12 +10384,14 @@ int app_expect(const char *what, int *got)
 #if PLAT_SMK37
     else if (!strncmp(what, "tieat", 5))       /* the test's own: step N a tie of the one before */
         *got = sq.grid.tie[atoi(what + 5) & 63];
+#endif
     else if (!strcmp(what, "loopa"))           /* the loop's first step, -1 none; its last */
         *got = loop_on() ? loop_a : -1;
     else if (!strcmp(what, "loopb"))
         *got = loop_on() ? loop_last() : -1;
     else if (!strcmp(what, "lineat"))          /* where the line is, under the loop */
         *got = loop_in ? line_step : sq.step;
+#if PLAT_SMK37
     else if (!strcmp(what, "recoct"))
         *got = smk.rec_oct;
 #endif
