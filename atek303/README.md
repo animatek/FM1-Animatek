@@ -184,6 +184,9 @@ además los LFO, TURING, los pasos, las escalas, EUCLID, RATE y SWING, con el re
 - **Colores de los módulos UZZ**: OPTIONS > COLOR son los seis de la paleta de Animatek de VCV (BLUE, ORANGE, GREEN,
   PURPLE, CYAN, ROSE), cada azul de la pantalla pasado al color a la misma profundidad, como en los módulos. Los diales
   van con el tema; el ámbar queda solo para los avisos (NEXT, OVERWRITE).
+- **CONTRAST** (1.7.1), el último de OPTIONS > COLOR, para quien ve poco: negro puro, blanco y un amarillo, los valores
+  más grandes y las notas en vez del paisaje. Nada se distingue solo por el color: el acento es más alto, el slide acaba en
+  punta, la ligadura es una línea y lo elegido va relleno.
 - **Menú de páginas sin líneas**: las pestañas separadas por puntos, la página en el color del tema y «2/8» a la derecha.
 - **El SMK-37 de secuenciador externo**: todo sale a la vez por USB y por el minijack MIDI OUT. Las notas del
   secuenciador (SEQ NOTES OUT, de fábrica; un acento va a velocidad 127 y lo demás a 80; un slide se solapa con la

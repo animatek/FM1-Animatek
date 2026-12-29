@@ -1,0 +1,31 @@
+# OPTIONS > COLOR > CONTRAST (FM-1): negro, blanco y un amarillo; las notas en vez del paisaje; se guarda y se dice
+#   app/build/host/atek303_host app/tests/contrast.txt app/build/host
+wait 4000
+listen
+tap GLO
+wait 500
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+turn K1 1
+wait 40
+turn K1 1
+wait 400
+expect optval 6
+said COLOR CONTRAST
+# es el último
+turn K1 1
+wait 50
+expect optval 6
+shot contrast_options.png
+tap HOME
+wait 1500
+shot contrast_vcf.png
+tap PLAY
+wait 700
+shot contrast_play.png

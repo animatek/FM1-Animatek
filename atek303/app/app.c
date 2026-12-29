@@ -65,8 +65,21 @@
 /* the Animatek palette, as on the VCV Rack modules (UZZ-VCV-RACK src/ui/CommonWidgets.hpp, AcidEditor.hpp):
  * the screens are slate, the values in the displays' blue, the selection in the logo's blue */
 #undef C_BLACK
-#define C_BLACK RGB(0x16, 0x18, 0x1C)          /* the panels' slate */
-#define AK_AMBER RGB(0xFD, 0x9A, 0x00)          /* the Animatek amber: what waits (NEXT), OVERWRITE */
+/* COLOR > CONTRAST, for who sees little: black, white and one yellow (21 and 16 to 1 on the black; the least, the lines'
+ * grey, 5 to 1), and nothing told by its colour alone: an accent is taller, a slide pointed, a tie thin, what is chosen
+ * filled. The ride and the intro's scenery make way for the notes */
+static uint8_t hc;
+#define TC(theme, contrast) (hc ? (contrast) : (theme))
+#define HC_YELLOW RGB(0xFF, 0xE6, 0x00)
+#define HC_LINE RGB(0x80, 0x80, 0x80)
+#define C_BLACK TC(RGB(0x16, 0x18, 0x1C), RGB(0, 0, 0))   /* the panels' slate */
+#define AK_AMBER TC(RGB(0xFD, 0x9A, 0x00), HC_YELLOW)   /* the Animatek amber: what waits (NEXT), OVERWRITE */
+#define C_CYAN TC(RGB(0x22, 0xD3, 0xEE), HC_YELLOW)   /* a loop, a chain, a slide */
+#define C_LOCK TC(RGB(0xC0, 0x84, 0xFC), HC_YELLOW)   /* a step's locks */
+#define C_ROW TC(RGB(0x22, 0x25, 0x2B), HC_YELLOW)   /* a list's row chosen, the text on it, its value */
+#define C_ROW_T TC(C_WHITE, C_BLACK)
+#define C_ROW_V TC(C_HI, C_BLACK)
+#define C_ON_LOGO TC(C_WHITE, C_BLACK)         /* the text on what is filled with the colour */
 /* the colour (OPTIONS > COLOR): the Animatek palette of the UZZ modules for VCV Rack (UZZ-VCV-RACK src/ui/Palette.hpp,
  * 27/11), in its order. As on the modules (CommonWidgets.hpp tintBlue / displayBlue), each blue of the screens becomes
  * the colour at the same depth: the logo's blue is the colour, a darker blue a darker one, the displays' light blue
@@ -75,7 +88,9 @@ static const struct {
     const char *name;
     uint8_t r, g, b;
 } PALETTE[] = {{"BLUE", 0x2C, 0x7F, 0xFF},   {"ORANGE", 0xFD, 0x9A, 0x00}, {"GREEN", 0x24, 0xB9, 0x79},
-               {"PURPLE", 0xC0, 0x84, 0xFC}, {"CYAN", 0x22, 0xD3, 0xEE},   {"ROSE", 0xFB, 0x71, 0x85}};
+               {"PURPLE", 0xC0, 0x84, 0xFC}, {"CYAN", 0x22, 0xD3, 0xEE},   {"ROSE", 0xFB, 0x71, 0x85},
+               {"CONTRAST", 0xFF, 0xE6, 0x00}};
+#define THEME_CONTRAST 6
 #define NTHEMES (int)(sizeof PALETTE / sizeof PALETTE[0])
 static uint16_t c_logo, c_tie, c_accent, c_slide, c_octave;
 #define C_LOGO c_logo                          /* the dials, bars, the page selected, the cursor */
@@ -106,6 +121,15 @@ static void theme_apply(int i)                 /* over fm1-base's palette (gfx.c
     c_accent = theme_lift(i, 3, 4);            /* an accent: pale (was CFE6FF) */
     c_slide = theme_lift(i, 1, 3);             /* a slide: lighter than a note */
     c_octave = pal[3];
+    hc = i == THEME_CONTRAST;
+    if (hc) {
+        pal[0] = HC_LINE;
+        pal[1] = RGB(0xC8, 0xC8, 0xC8);
+        pal[2] = pal[3] = C_WHITE;
+        pal[4] = c_logo = c_accent = HC_YELLOW;
+        c_tie = HC_LINE;
+        c_slide = c_octave = C_WHITE;
+    }
 }
 
 #define SET_MAGIC 0x41543634u                  /* "AT64" (64 steps): another magic loads the defaults */
@@ -6577,6 +6601,8 @@ static void draw_nav(int32_t y)
             x += GAP;
         }
         x = cv_text(x, ty, &FONT_XS, NAV_TAB(k), k == cur ? C_LOGO : C_GRAY);
+        if (hc && k == cur)
+            cv_rect(x - text_w(&FONT_XS, NAV_TAB(k)), ty + 15, text_w(&FONT_XS, NAV_TAB(k)), 2, C_LOGO);
     }
     cv_text(240 - X0 - nw, ty, &FONT_XS, num, C_GRAY);
 }
@@ -6619,8 +6645,8 @@ static void draw_editor(void)
     static const char *const ROW[5] = {"UP", "DOWN", "GATE", "ACC", "SLIDE"};
     const acid_grid_t *g = &sq.grid;
     int32_t n, i, r, len = seq_len(), cur = ui.edit ? ui.cursor : roll_cursor(), base = view_base(), play = sq.running ? sq.step - base : -1;
-    const uint16_t NOTE = AK_NOTE, ACC = AK_ACCENT, TIE = AK_TIE;
-    const uint16_t SLIDE = AK_SLIDE, ROWA = RGB(0x16, 0x18, 0x1C), ROWB = RGB(0x22, 0x25, 0x2B);
+    const uint16_t NOTE = TC(AK_NOTE, C_WHITE), ACC = AK_ACCENT, TIE = AK_TIE;
+    const uint16_t SLIDE = AK_SLIDE, ROWA = C_BLACK, ROWB = TC(RGB(0x22, 0x25, 0x2B), RGB(0x30, 0x30, 0x30));
     /* the roll: 12 rows of 8 px, B at the top */
     cv_begin(240, 100, C_BLACK);
     for (r = 0; r < 12; r++) {
@@ -6641,17 +6667,22 @@ static void draw_editor(void)
         }
         if (i == cur) {                        /* the cursor's column, lit */
             for (r = 0; r < 12; r++)
-                cv_rect(x, 2 + (11 - r) * 8, ED_W, 7, BLACK[r] ? RGB(44, 50, 72) : RGB(58, 66, 92));
+                cv_rect(x, 2 + (11 - r) * 8, ED_W, 7, BLACK[r] ? TC(RGB(44, 50, 72), RGB(0x40, 0x40, 0x40)) : TC(RGB(58, 66, 92), RGB(0x58, 0x58, 0x58)));
             cv_rect(x, 0, ED_W, 1, C_WHITE);
             cv_rect(x, 99, ED_W, 1, C_WHITE);
         }
         if (!g->gate[i])
             continue;
         y = 2 + (11 - step_pc(g, i)) * 8;
-        cv_rect(x + 1, y + 1, ED_W - 2, 5, g->tie[i] ? TIE : g->accent[i] ? ACC : NOTE);
+        if (hc && g->tie[i])
+            cv_rect(x + 1, y + 3, ED_W - 2, 2, NOTE);
+        else if (hc && g->accent[i])
+            cv_rect(x + 1, y - 1, ED_W - 2, 9, ACC);
+        else
+            cv_rect(x + 1, y + 1, ED_W - 2, 5, g->tie[i] ? TIE : g->accent[i] ? ACC : NOTE);
 #if !PLAT_SMK37
         if (stp_on() && step_locked(i))
-            cv_rect(x + 1, 98, ED_W - 2, 2, RGB(0xC0, 0x84, 0xFC));
+            cv_rect(x + 1, 98, ED_W - 2, 2, C_LOCK);
 #endif
         if (g->slide[i] && i + 1 < len && g->gate[i + 1] && n < 15) {   /* the slide: a line to the next note */
             int32_t y2 = 2 + (11 - step_pc(g, i + 1)) * 8;
@@ -6664,7 +6695,7 @@ static void draw_editor(void)
             for (x = ED_X; x < ED_X + 16 * ED_W; x++)
                 if (x < a || x >= b)
                     px_blend(x, y, C_BLACK, 150u);
-        cv_rect(a, PLAT_SMK37 ? 98 : 97, b - a, PLAT_SMK37 ? 2 : 1, RGB(0x22, 0xD3, 0xEE));   /* (the locks are under it) */
+        cv_rect(a, PLAT_SMK37 ? 98 : 97, b - a, PLAT_SMK37 ? 2 : 1, C_CYAN);   /* (the locks are under it) */
     }
     if (play >= 0 && play < 16)
         cv_rect(ED_X + play * ED_W, 1, ED_W, 1, C_HI);
@@ -6677,7 +6708,8 @@ static void draw_editor(void)
         cv_text(2, y + (PLAT_SMK37 ? 1 : -1), &FONT_T, ROW[r], C_GRAY);
         for (n = 0; n < 16; n++) {
             int32_t x = ED_X + n * ED_W, i = base + n, oc = step_oct(g, i);
-            uint16_t c = RGB(28, 30, 40);
+            const uint16_t OFF = TC(RGB(28, 30, 40), HC_LINE);
+            uint16_t c = OFF;
             int on = i < len && g->gate[i];
             if (i >= len)
                 c = C_BLACK;
@@ -6691,9 +6723,11 @@ static void draw_editor(void)
                 c = ACC;
             else if (r == 4 && on && g->slide[i]) {   /* dim: set, but into a rest or a tie it does nothing */
                 int nx = (i + 1) % len;
-                c = g->gate[nx] && !g->tie[nx] ? SLIDE : RGB(0, 70, 100);
+                c = g->gate[nx] && !g->tie[nx] ? SLIDE : TC(RGB(0, 70, 100), HC_LINE);
             }
             cv_rect(x + 1, y, ED_W - 2, H, c);
+            if (hc && c == OFF)                /* (off: its outline) */
+                cv_rect(x + 2, y + 1, ED_W - 4, H - 2, C_BLACK);
             if (i == cur)
                 cv_rect(x, y + H + 1, ED_W, 1, C_WHITE);
         }
@@ -6748,15 +6782,17 @@ static void draw_list(void)
             int32_t i = top + r, y = (r - (band ? 4 : 0)) * 20 + (band ? 0 : 4);
             int cur = i == ui.list_cur;
             if (cur)
-                cv_rect(4, y, 232, 19, RGB(0x22, 0x25, 0x2B));
+                cv_rect(4, y, 232, 19, C_ROW);
             slot_text(i, t);
-            cv_text(8, y + 2, &FONT_B, t, cur ? C_WHITE : C_DIM);
+            cv_text(8, y + 2, &FONT_B, t, cur ? C_ROW_T : C_DIM);
+            if (hc && i == cur_preset)         /* (the one loaded: a bar before it) */
+                cv_rect(0, y, 3, 19, C_WHITE);
             if (pre_at(i)->used) {
-                cv_text(46, y + 2, &FONT_B, pre_at(i)->name, i == cur_preset ? C_HI : cur ? C_WHITE : C_GRAY);
+                cv_text(46, y + 2, &FONT_B, pre_at(i)->name, i == cur_preset ? (cur ? C_ROW_V : C_HI) : cur ? C_ROW_T : C_GRAY);
                 if (i == pend_preset)          /* chosen, on at the end of the pattern */
-                    cv_text(196, y + 3, &FONT_XS, "NEXT", AK_AMBER);
+                    cv_text(196, y + 3, &FONT_XS, "NEXT", TC(AK_AMBER, cur ? C_BLACK : HC_YELLOW));
             } else
-                cv_text(46, y + 3, &FONT_XS, "- EMPTY -", C_DIM);
+                cv_text(46, y + 3, &FONT_XS, "- EMPTY -", TC(C_DIM, cur ? C_BLACK : C_DIM));
         }
         if (band) {
             cv_text(4, 84, &FONT_T, PLAT_SMK37 ? "K6 MOVE   BT / WHITE KEYS LOAD NOW" : "PRESETS MOVE  SEL / WHITE KEYS LOAD NOW", C_DIM);
@@ -6781,12 +6817,12 @@ static void draw_options(void)
             int32_t i = top + r, y = (r - (band ? 4 : 0)) * 20 + (band ? 0 : 4);
             int cur = i == ui.opt_cur;
             if (cur)
-                cv_rect(4, y, 232, 19, RGB(0x22, 0x25, 0x2B));
+                cv_rect(4, y, 232, 19, C_ROW);
             if (OPT_SECTION[i])
                 cv_rect(4, y, 232, 1, C_LINE);
-            cv_text(10, y + 4, &FONT_XS, OPT_LABEL[i], cur ? C_WHITE : C_GRAY);
+            cv_text(10, y + 4, &FONT_XS, OPT_LABEL[i], cur ? C_ROW_T : C_GRAY);
             opt_value_text(i, t);
-            cv_text(230 - text_w(&FONT_XS, t), y + 4, &FONT_XS, t, cur ? C_HI : C_AMB);
+            cv_text(230 - text_w(&FONT_XS, t), y + 4, &FONT_XS, t, cur ? C_ROW_V : C_AMB);
         }
         if (band) {
             const char *sec = 0;
@@ -6858,7 +6894,7 @@ static void draw_save(void)
                 cv_rect(bx, 0, 92, 44, on ? C_LOGO : C_LINE);
                 if (!on)
                     cv_rect(bx + 2, 2, 88, 40, C_BLACK);
-                cv_text(bx + 46 - text_w(&FONT_B, w) / 2, 12, &FONT_B, w, C_WHITE);
+                cv_text(bx + 46 - text_w(&FONT_B, w) / 2, 12, &FONT_B, w, on ? C_ON_LOGO : C_WHITE);
             }
             cv_text(16, 60, &FONT_T, "TURN  NO / YES", C_GRAY);
             cv_text(130, 60, &FONT_T, PLAT_SMK37 ? "BT = OK" : "SAVE = OK", C_GRAY);
@@ -6924,7 +6960,7 @@ static float fast_atan2(float y, float x)      /* |error| < 0.002 rad: enough fo
 static void draw_dial(float cx, float cy, float R, float v, uint16_t col)
 {
     const float RIN = R - 4.0f, RB = R - 8.0f, HALF = DIAL_SWEEP * 0.5f;
-    const uint16_t CAP = RGB(0x2A, 0x2E, 0x36), RIM = RGB(0x3C, 0x42, 0x4C), PTR = RGB(0xF2, 0xF4, 0xF8);
+    const uint16_t CAP = TC(RGB(0x2A, 0x2E, 0x36), C_BLACK), RIM = TC(RGB(0x3C, 0x42, 0x4C), C_WHITE), PTR = TC(RGB(0xF2, 0xF4, 0xF8), C_WHITE);
     float tv = clamp01(v) * DIAL_SWEEP, pa = tv - HALF;
     float ux = fm_sinf(pa), uy = -fm_cosf(pa), p0 = RB * 0.30f, p1 = RB - 2.0f;
     int32_t x, y, y0 = (int32_t)(cy - R - 1.0f), y1 = (int32_t)(cy + R + 2.0f);
@@ -7000,6 +7036,11 @@ static void draw_dial(float cx, float cy, float R, float v, uint16_t col)
 static void dial_label(int32_t cx, int32_t y, const char *s, uint16_t c, const felucca_font_t *f, int32_t wmax)
 {
     int32_t w = text_w(f, s);
+    if (hc && w > wmax && f == &FONT_M) {
+        f = &FONT_B;
+        w = text_w(f, s);
+        y += 4;
+    }
     if (w > wmax && f != &FONT_XS) {
         f = &FONT_XS;
         w = text_w(f, s);
@@ -7465,7 +7506,7 @@ static void draw_ride_at(int32_t at_y, float bike_x, int with_oct)
                                                 * A note grey, a rest a dark dash, an accent yellow, a slide cyan
                                                 * reaching to the next note; a tie joins the note before */
         const acid_grid_t *g = &sq.grid;
-        const uint16_t REST = RGB(0x34, 0x37, 0x3E), CYAN = RGB(0x22, 0xD3, 0xEE);
+        const uint16_t REST = RGB(0x34, 0x37, 0x3E), CYAN = C_CYAN;
         int32_t len = seq_len(), first;
         float phase = sq.running && sq.period > 0.0f ? clamp01(sq.step_time / sq.period) : 0.0f,
               x0 = bike_x - 4.0f - phase * 8.0f;  /* where the step playing begins */
@@ -7603,35 +7644,55 @@ static void draw_lfo(void)
         off = at;
         x = 120.0f;
     }
-    cv_begin(240, ANIM_H, RGB(0x08, 0x0B, 0x12));
+    cv_begin(240, ANIM_H, TC(RGB(0x08, 0x0B, 0x12), C_BLACK));
     for (i = 0; i <= w; i += 1u) {
         uint32_t q = (uint32_t)(n0 + (int32_t)i + 1024);
         float gx = ((float)i - off) * 240.0f / (float)w;
         if (q % beat == 0u && gx >= 0.0f && gx < 240.0f)
-            cv_rect((int32_t)gx, 0, 1, ANIM_H, q % (4u * beat) ? RGB(0x16, 0x1C, 0x28) : RGB(0x2C, 0x36, 0x48));
+            cv_rect((int32_t)gx, 0, 1, ANIM_H, q % (4u * beat) ? TC(RGB(0x16, 0x1C, 0x28), RGB(0x48, 0x48, 0x48)) : TC(RGB(0x2C, 0x36, 0x48), HC_LINE));
     }
     for (i = 0; i < 240u; i += 6u)
-        cv_rect((int32_t)i, (int32_t)LFO_MID, 3, 1, RGB(0x2C, 0x36, 0x48));
+        cv_rect((int32_t)i, (int32_t)LFO_MID, 3, 1, TC(RGB(0x2C, 0x36, 0x48), HC_LINE));
     if (lfo_get(o, LFO_DEPTH))
         draw_lfo_wave(o, n0, w, off, C_DIM, 0);
     draw_lfo_wave(l, n0, w, off, C_LOGO, 1);   /* (at DEPTH 0 a flat line: it grows with it) */
     y = lfo_y(l, n, at);
     for (i = 0; i < ANIM_H; i++)
         px_blend((int32_t)x, (int32_t)i, C_HI, 60u);
-    draw_dot(x, y, 6.0f, RGB(0x08, 0x0B, 0x12));
+    draw_dot(x, y, 6.0f, TC(RGB(0x08, 0x0B, 0x12), C_BLACK));
     draw_dot(x, y, 4.2f, RGB(0xFF, 0xFF, 0xFF));
-    cv_rect(0, 0, 240, 1, RGB(0x2C, 0x36, 0x48));
-    cv_rect(0, ANIM_H - 1, 240, 1, RGB(0x2C, 0x36, 0x48));
+    cv_rect(0, 0, 240, 1, TC(RGB(0x2C, 0x36, 0x48), HC_LINE));
+    cv_rect(0, ANIM_H - 1, 240, 1, TC(RGB(0x2C, 0x36, 0x48), HC_LINE));
     cv_blit(0, ANIM_Y);
 }
+/* CONTRAST's note, 13 wide: white; an accent yellow and taller, a slide pointed at its right */
+static void hc_note(int32_t x, int32_t y, int accent, int slide)
+{
+    int32_t j, h = accent ? 7 : 4;
+    for (j = -h; j <= h; j++)
+        cv_rect(x, y + j, slide ? 13 - (j < 0 ? -j : j) * 10 / h : 13, 1, accent ? HC_YELLOW : C_WHITE);
+}
+static void hc_play(int32_t x, int32_t y0, int32_t y1)   /* the step playing: a frame round its column */
+{
+    cv_rect(x - 1, y0, 15, 3, C_WHITE);
+    cv_rect(x - 1, y0, 1, y1 - y0, C_WHITE);
+    cv_rect(x + 13, y0, 1, y1 - y0, C_WHITE);
+}
 #if PLAT_SMK37
-static int band_steps(void) { return 0; }
+static int band_steps(void) { return hc && set.page < PG_LFO; }
+#define BAND_TUR 0
+#define BAND_LOCKS 0
+static int band_held(int i, int st) { return (smk.held >> i & 1u) && smk.pad_step[i] == st; }
 #else
+#define BAND_TUR (set.page == PG_TUR)
+#define BAND_LOCKS stp_on()
+static int band_held(int i, int st) { return (stp.held >> i & 1u) && stp.step[i] == st; }
 /* the FM-1's band of steps: TURING's page, and with the step locks every page but the LFOs' (EUCLID's has its ring). The page of sixteen, each
  * note as high as it sounds over its column: blue, accented amber, sliding cyan, a tie a thin line on, a rest a dot. What
  * TURING has just changed lights up white and goes back; the one playing has a light behind; the steps held are violet,
  * and a violet dot at the foot is a step with locks. With NOTES (TURING's page), the loop's notes instead */
-static int band_steps(void) { return set.page == PG_TUR || set.page == PG_EUC || (stp_on() && set.page < PG_LFO); }
+static int band_steps(void) { return set.page == PG_TUR || set.page == PG_EUC || ((hc || stp_on()) && set.page < PG_LFO); }
+#endif
 static int32_t band_y(int semi)
 {
     int32_t y = 43 - semi * 5 / 4;
@@ -7639,10 +7700,10 @@ static int32_t band_y(int semi)
 }
 static void draw_steps(void)
 {
-    const uint16_t OFF = RGB(0x33, 0x41, 0x55), LINE = RGB(0x1E, 0x29, 0x37), CYAN = RGB(0x22, 0xD3, 0xEE), VIOLET = RGB(0xC0, 0x84, 0xFC);
+    const uint16_t OFF = TC(RGB(0x33, 0x41, 0x55), RGB(0xC8, 0xC8, 0xC8)), LINE = TC(RGB(0x1E, 0x29, 0x37), HC_LINE), CYAN = C_CYAN, VIOLET = C_LOCK;
     const acid_grid_t *g = &sq.grid;
     int32_t i, k, x, y, j, n = seq_len(), base = view_base(), play = sq.running ? sq.step : -1;
-    int32_t loop = set.page != PG_TUR || tur[TUR_NOTES] == TUR_ALL ? 0 : tur[TUR_NOTES];
+    int32_t loop = !BAND_TUR || tur[TUR_NOTES] == TUR_ALL ? 0 : tur[TUR_NOTES];
     int8_t deg[TUR_MAX], oct[TUR_MAX];
     uint32_t now = plat_ms();
     char t[8], a[4];
@@ -7666,28 +7727,36 @@ static void draw_steps(void)
     for (i = 0; i < (loop ? loop : 16); i++) {
         int32_t st = loop ? i : base + i;
         uint32_t age = (uint16_t)((uint16_t)now - tur_new[st]);
-        int held = !loop && (stp.held >> i & 1u) && stp.step[i] == st, semi;
+        int held = !loop && band_held((int)i, (int)st), semi;
         uint16_t c;
         x = (loop ? 120 - 15 * loop / 2 : 0) + i * 15 + 1;
         if (!loop && st >= n)
             break;
         if (loop ? play >= 0 && tur_has && i == (tur_at + loop - 1) % loop : st == play)
-            for (y = 10; y < 74; y++)
+            for (y = 10; y < 74 && !hc; y++)
                 for (k = 0; k < 13; k++)
                     px_blend(x + k, y, C_WHITE, 40u);
+        if (hc && (loop ? play >= 0 && tur_has && i == (tur_at + loop - 1) % loop : st == play))
+            hc_play(x, 10, 74);
         if (held)
             cv_rect(x, 77, 13, 3, VIOLET);
         else if (!loop && step_locked(st))
             draw_dot((float)x + 6.5f, 77.0f, 1.8f, VIOLET);
         if (!loop && !g->gate[st]) {
-            draw_dot((float)x + 6.5f, (float)band_y(0), 1.6f, held ? VIOLET : OFF);
+            draw_dot((float)x + 6.5f, (float)band_y(0), TC(1.6f, 2.4f), held ? VIOLET : OFF);
             continue;
         }
         semi = loop ? acid_semi_of(deg[i], oct[i], set.scale) : acid_semi_of(g->deg[st], g->oct[st], set.scale);
         y = band_y(semi);
         if (!loop && g->tie[st]) {             /* held: a thin line on from its note */
             for (k = -2; k < 13; k++)
-                px_blend(x + k, y, held ? VIOLET : C_LOGO, 160u);
+                px_blend(x + k, y, held ? VIOLET : TC(C_LOGO, C_WHITE), TC(160u, 255u));
+            if (hc)
+                cv_rect(x - 2, y + 1, 15, 1, C_WHITE);
+            continue;
+        }
+        if (hc) {
+            hc_note(x, y, !loop && g->accent[st], !loop && g->slide[st]);
             continue;
         }
         c = held ? VIOLET : loop ? C_LOGO : g->slide[st] ? CYAN : g->accent[st] ? AK_AMBER : C_LOGO;
@@ -7716,10 +7785,9 @@ static void draw_steps(void)
         text_cat(t, a);
     }
     cv_text(236 - text_w(&FONT_T, t), 0, &FONT_T, t, C_GRAY);
-    cv_text(4, 0, &FONT_T, set.page != PG_TUR ? "STEP LOCKS" : tur[TUR_LOCK] >= 100 ? "LOCKED" : "CHANGING", set.page == PG_TUR && tur[TUR_LOCK] < 100 ? AK_AMBER : C_GRAY);
+    cv_text(4, 0, &FONT_T, !BAND_TUR ? (hc && !BAND_LOCKS ? "" : "STEP LOCKS") : tur[TUR_LOCK] >= 100 ? "LOCKED" : "CHANGING", BAND_TUR && tur[TUR_LOCK] < 100 ? AK_AMBER : C_GRAY);
     cv_blit(0, ANIM_Y);
 }
-#endif
 #if !PLAT_SMK37
 static void draw_euclid(void);
 static uint32_t ring_sig;                      /* what the ring on the screen was drawn from */
@@ -7736,11 +7804,11 @@ static void draw_band(void)
             draw_euclid();
         return;
     }
+#endif
     if (band_steps()) {
         draw_steps();
         return;
     }
-#endif
     if (set.page >= PG_LFO) {
         draw_lfo();
         return;
@@ -7798,6 +7866,13 @@ static void draw_intro(uint32_t ms)
                                              RGB(0x6C, 0xB0, 0x40), RGB(0xC8, 0xA8, 0x6C), RGB(0xE8, 0xB8, 0x72), RGB(0xD8, 0xA8, 0x48),
                                              RGB(0x2A, 0x84, 0x36), RGB(0x4A, 0xA0, 0x40), RGB(0xF0, 0xDC, 0xA0), RGB(0x3A, 0x3C, 0x48)};
     const int32_t TOP = ANIM_Y, BOT = 240 - (ANIM_Y + ANIM_H);
+    if (hc) {                                  /* (CONTRAST: the name, still) */
+        cv_begin(240, 80, C_BLACK);
+        cv_text((240 - text_w(&FONT_L, APP_NAME)) / 2, 10, &FONT_L, APP_NAME, C_WHITE);
+        cv_text((240 - text_w(&FONT_B, "ANIMATEK")) / 2, 54, &FONT_B, "ANIMATEK", C_LOGO);
+        cv_blit(0, 80);
+        return;
+    }
     float e = ease3((float)ms / (float)INTRO_RIDE_MS), eb = ease3((float)ms / (float)(INTRO_RIDE_MS * 7u / 10u)),
           c = ease3(((float)ms - (float)INTRO_SHRINK_AT) / (float)(INTRO_END_MS - INTRO_SHRINK_AT)),
           k = clamp01(((float)ms - 1300.0f) / 700.0f) * (1.0f - clamp01(((float)ms - (float)INTRO_SHRINK_AT) / 150.0f)),
@@ -7862,7 +7937,7 @@ static int32_t draw_place(int32_t right, const char *name)
     uint16_t c = C_LOGO;
 #if PLAT_SMK37
     if (smk.live)                              /* LIVE REC, wherever one is: red, blinking */
-        c = plat_ms() % 500u < 250u ? RGB(0xFF, 0x40, 0x40) : RGB(0x80, 0x20, 0x20);
+        c = plat_ms() % 500u < 250u ? TC(RGB(0xFF, 0x40, 0x40), C_WHITE) : TC(RGB(0x80, 0x20, 0x20), HC_YELLOW);
 #endif
     cv_rect(right - w, 7, w, 18, c);
     cv_text(right - w + 5, 8, &FONT_XS, name, C_BLACK);
@@ -7938,7 +8013,7 @@ static void draw_header(void)
 #endif
             if (loop_on() && !pend_gen && pend_preset < 0 && ui.view != VIEW_PATT) {
                 say = "LOOP";
-                c = RGB(0x22, 0xD3, 0xEE);
+                c = C_CYAN;
             }
             f = 18 + text_w(&FONT_B, name) + w <= right ? &FONT_B : &FONT_XS;   /* (the same font, playing or not) */
             x = cv_text(10, f == &FONT_B ? 6 : 8, f, name, C_WHITE);
@@ -7963,20 +8038,25 @@ static void draw_lower(void)
         int32_t cx = i * 60 + 30;
         if (kn == K_NONE)
             continue;
-        dial_label(cx, 4, PAGE_NAME[pg][i], C_GRAY, &FONT_XS, 58);
+        dial_label(cx, 4, PAGE_NAME[pg][i], C_GRAY, hc ? &FONT_B : &FONT_XS, 58);
         if (lock_seen(kn) >= 0) {              /* a pad held: its step's lock, in violet; a white dot where the knob is */
             float x = (float)lock_seen(kn) / 200.0f, a = (clamp01(knob_value(kn)) - 0.5f) * DIAL_SWEEP;
-            const uint16_t LOCKED = RGB(0xC0, 0x84, 0xFC);
+            const uint16_t LOCKED = C_LOCK;
             draw_dial((float)cx, 46.0f, 24.0f, x, LOCKED);
             draw_dot((float)cx + 22.0f * fm_sinf(a), 46.0f - 22.0f * fm_cosf(a), 3.2f, C_BLACK);
             draw_dot((float)cx + 22.0f * fm_sinf(a), 46.0f - 22.0f * fm_cosf(a), 2.2f, C_WHITE);
             knob_text_of(kn, x, t);
-            dial_label(cx, 76, t, LOCKED, &FONT_B, 58);
+            if (hc)                            /* (its value on a filled box) */
+                cv_rect(cx - 29, 74, 58, 20, LOCKED);
+            dial_label(cx, 76, t, TC(LOCKED, C_BLACK), &FONT_B, 58);
             continue;
         }
         draw_dial((float)cx, 46.0f, 24.0f, knob_value(kn), C_LOGO);
         knob_text(kn, t);
-        dial_label(cx, 76, t, C_HI, &FONT_B, 58);
+        if (hc)                                /* (as large as it fits) */
+            dial_label(cx, 72, t, C_HI, &FONT_M, 58);
+        else
+            dial_label(cx, 76, t, C_HI, &FONT_B, 58);
     }
     draw_nav(104);
 }
@@ -8037,7 +8117,7 @@ static void draw_scales(void)
 {
     /* half a key each: C 0, C# 1, D 2 ... E 4, F 6 ... B 12 */
     static const uint8_t PLACE[12] = {0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12};
-    const uint16_t ROW = RGB(0x22, 0x25, 0x2B), OUT = RGB(0x1E, 0x29, 0x3B), LILAC = RGB(0xC4, 0xB5, 0xFD), INK = RGB(0x0B, 0x12, 0x20);
+    const uint16_t ROW = C_ROW, OUT = TC(RGB(0x1E, 0x29, 0x3B), HC_LINE), LILAC = TC(RGB(0xC4, 0xB5, 0xFD), HC_YELLOW), INK = RGB(0x0B, 0x12, 0x20);
     int v = scale_now(), cur = scale_pos(v), top = cur - 1, i, k, x, y, low = -99, root = set.root + sq_xpose;
     const acid_scale_t *sc = &ACID_SCALES[v];
 #if PLAT_SMK37
@@ -8071,8 +8151,8 @@ static void draw_scales(void)
         } else
 #endif
             name = SCALE_NAME[SCALE_ORDER[p]];
-        cv_text(10, y + 1, &FONT_B, name, c ? C_HI : C_GRAY);
-        cv_text(232 - text_w(&FONT_XS, group), y + 2, &FONT_XS, group, c ? C_WHITE : C_DIM);
+        cv_text(10, y + 1, &FONT_B, name, c ? C_ROW_V : C_GRAY);
+        cv_text(232 - text_w(&FONT_XS, group), y + 2, &FONT_XS, group, c ? C_ROW_T : C_DIM);
     }
     cv_blit(0, 32);
     for (i = 0; i < 12; i++)
@@ -8094,8 +8174,13 @@ static void draw_scales(void)
         x = 7 + PLACE[i] * 33 / 2;
         y = 0x54A >> i & 1 ? 0 : 49;           /* the black ones' row */
         draw_pill(x, y, 28, 47, held_now ? LILAC : play ? C_WHITE : in ? C_LOGO : OUT);
+        if (hc && (held_now || play || !in)) {   /* (out of the scale: a thin outline; sounding: a thick one, open) */
+            int32_t e = held_now || play ? 4 : 1;
+            draw_pill(x + e, y + e, 28 - 2 * e, 47 - 2 * e, C_BLACK);
+            ink = C_WHITE;
+        }
         if (in && deg[i] == 0)
-            draw_dot((float)x + 14.0f, (float)y + 8.0f, 3.5f, INK);
+            draw_dot((float)x + 14.0f, (float)y + 8.0f, 3.5f, TC(INK, held_now || play ? C_WHITE : C_BLACK));
         cv_text(x + (28 - text_w(&FONT_XS, ACID_NOTE_NAMES[i])) / 2, y + 14, &FONT_XS, ACID_NOTE_NAMES[i], ink);
         if (c) {                               /* tuned away from the semitone: its cents */
             t[0] = c < 0 ? '-' : '+';
@@ -8168,7 +8253,7 @@ static void draw_values(int32_t y, int two)
     for (i = 0; i < 4; i++) {
         int kn = PAGE_KNOB[stp_page()][i], l = lock_seen(kn);
         const char *name = rec ? STEP_KNOB[i] : PAGE_NAME[stp_page()][i];
-        uint16_t c = l >= 0 ? RGB(0xC0, 0x84, 0xFC) : C_HI;
+        uint16_t c = l >= 0 ? C_LOCK : C_HI;
         t[0] = 0;
         if (rec) {
             if (!g->gate[st])
@@ -8200,7 +8285,7 @@ static void draw_values(int32_t y, int two)
  * ringed in white. The faders' values in the corners; on the FM-1 the knobs' in a row over them, and the pages */
 static void draw_euclid(void)
 {
-    const uint16_t OFF = RGB(0x33, 0x41, 0x55), LINE = RGB(0x1E, 0x29, 0x37), HELD = RGB(0x1D, 0x3F, 0x7A), CYAN = RGB(0x22, 0xD3, 0xEE);
+    const uint16_t OFF = TC(RGB(0x33, 0x41, 0x55), RGB(0xC8, 0xC8, 0xC8)), LINE = TC(RGB(0x1E, 0x29, 0x37), HC_LINE), HELD = TC(RGB(0x1D, 0x3F, 0x7A), C_WHITE), CYAN = C_CYAN;
     const float R = PLAT_SMK37 ? 82.0f : 62.0f, CY = PLAT_SMK37 ? 104.0f : 74.0f;
     int32_t i, band, n = seq_top(), hits = euc_count(), play = sq.running ? sq.step : -1;
     float fit = 6.2831853f * R / (float)n * 0.42f, on = fit < 10.5f ? fit : 10.5f, off = fit < 4.5f ? fit * 0.7f : 4.5f;
@@ -8210,7 +8295,7 @@ static void draw_euclid(void)
     ring_sig = ring_now();
 #endif
 #if !PLAT_SMK37
-    const uint16_t VIOLET = RGB(0xC0, 0x84, 0xFC);
+    const uint16_t VIOLET = C_LOCK;
 #endif
     for (band = 0; band < 2; band++) {
         float cy = CY - (float)(band * 104);
@@ -8219,7 +8304,7 @@ static void draw_euclid(void)
         for (i = 0; i < n; i++) {
             float a = 6.2831853f * (float)i / (float)n, x = 120.0f + R * fm_sinf(a), y = cy - R * fm_cosf(a);
             int note = g->gate[i];
-            uint16_t c = !note ? OFF : g->tie[i] ? HELD : g->slide[i] ? CYAN : g->accent[i] ? AK_AMBER : C_LOGO;
+            uint16_t c = !note ? OFF : g->tie[i] ? HELD : hc ? (g->accent[i] ? HC_YELLOW : C_WHITE) : g->slide[i] ? CYAN : g->accent[i] ? AK_AMBER : C_LOGO;
             if (y < -15.0f || y > 119.0f)
                 continue;                      /* (the other half's) */
 #if PLAT_SMK37
@@ -8239,8 +8324,20 @@ static void draw_euclid(void)
             }
 #endif
             if (i == play)
-                draw_dot(x, y, (note ? on : off) + 3.0f, C_WHITE);
+                draw_dot(x, y, (note ? on : off) + TC(3.0f, 5.0f), C_WHITE);
+            if (hc && i == play)               /* (a ring apart from the step) */
+                draw_dot(x, y, (note ? on : off) + 2.5f, C_BLACK);
             draw_dot(x, y, note ? on : off, c);
+            if (hc && note) {                  /* a tie open, an accent with a ring in it, a slide pointed */
+                if (g->tie[i])
+                    draw_dot(x, y, on - 2.0f, C_BLACK);
+                else if (g->accent[i]) {
+                    draw_dot(x, y, on * 0.66f, C_BLACK);
+                    draw_dot(x, y, on * 0.36f, c);
+                }
+                if (g->slide[i] && !g->tie[i])
+                    cv_rect((int32_t)x, (int32_t)y - 1, (int32_t)on + 5, 3, c), cv_rect((int32_t)(x + on) + 4, (int32_t)y - 4, 2, 9, c);
+            }
 #if !PLAT_SMK37
             if (stp_on() && step_locked(i))
                 draw_dot(x, y, on * 0.45f, VIOLET);
@@ -8280,7 +8377,7 @@ static void draw_euclid(void)
  * loop's notes instead. One that has just changed lights up white and goes back. The faders' values in the corners */
 static void draw_turing(void)
 {
-    const uint16_t OFF = RGB(0x33, 0x41, 0x55), LINE = RGB(0x1E, 0x29, 0x37), CYAN = RGB(0x22, 0xD3, 0xEE);
+    const uint16_t OFF = TC(RGB(0x33, 0x41, 0x55), RGB(0xC8, 0xC8, 0xC8)), LINE = TC(RGB(0x1E, 0x29, 0x37), HC_LINE), CYAN = C_CYAN;
     int32_t i, k, band, n = seq_len(), base = view_base(), play = sq.running ? sq.step : -1;
     const acid_grid_t *g = &sq.grid;
     uint32_t now = plat_ms();
@@ -8309,13 +8406,17 @@ static void draw_turing(void)
             for (i = 0; i < loop; i++) {
                 int32_t x = x0 + i * 15 + 1;
                 uint32_t age = (uint16_t)((uint16_t)now - tur_new[i]);
-                if (i == at)
+                if (i == at && hc)
+                    hc_play(x, oy + 34, oy + 172);
+                else if (i == at)
                     for (y = 34; y < 172; y++)
                         for (k = 0; k < 13; k++)
                             px_blend(x + k, oy + y, C_WHITE, 34u);
                 y = 128 - 3 * acid_semi_of(deg[i], oct[i], set.scale);
                 y = oy + (y < 38 ? 38 : y > 166 ? 166 : y);
-                for (k = 0; k < 13; k++)
+                if (hc)
+                    hc_note(x, y, 0, 0);
+                for (k = hc ? 13 : 0; k < 13; k++)
                     for (j = -4; j < 5; j++) {
                         px_blend(x + k, y + j, C_LOGO, 255u);
                         if (tur_new[i] && age < 500u)   /* (one from after `now` is none yet) */
@@ -8328,12 +8429,14 @@ static void draw_turing(void)
             uint16_t c;
             if (st >= n)
                 break;
-            if (st == play)
+            if (st == play && hc)
+                hc_play(x, oy + 34, oy + 172);
+            else if (st == play)
                 for (y = 34; y < 172; y++)
                     for (k = 0; k < 13; k++)
                         px_blend(x + k, oy + y, C_WHITE, 34u);
             if (!g->gate[st]) {
-                draw_dot((float)x + 6.5f, (float)(oy + 128), 1.6f, OFF);
+                draw_dot((float)x + 6.5f, (float)(oy + 128), TC(1.6f, 2.4f), OFF);
                 continue;
             }
             y = 128 - 3 * acid_semi_of(g->deg[st], g->oct[st], set.scale);
@@ -8341,7 +8444,13 @@ static void draw_turing(void)
             c = g->slide[st] ? CYAN : g->accent[st] ? AK_AMBER : C_LOGO;
             if (g->tie[st]) {                  /* held: a thin line on from its note */
                 for (k = -2; k < 13; k++)
-                    px_blend(x + k, y, C_LOGO, 160u);
+                    px_blend(x + k, y, TC(C_LOGO, C_WHITE), TC(160u, 255u));
+                if (hc)
+                    cv_rect(x - 2, y + 1, 15, 1, C_WHITE);
+                continue;
+            }
+            if (hc) {
+                hc_note(x, y, g->accent[st], g->slide[st]);
                 continue;
             }
             for (k = 0; k < 13; k++) {
@@ -8381,7 +8490,8 @@ static void draw_turing(void)
 static void draw_patterns(void)
 {
     static const char *const PATT_YES = PLAT_SMK37 ? "SAME PAD = YES    ANOTHER = NO" : "SAME KEY = YES    ANOTHER = NO";
-    const uint16_t USED = RGB(0x1D, 0x3F, 0x7A), CYAN = RGB(0x22, 0xD3, 0xEE), RED = RGB(0xE0, 0x30, 0x30), VIOLET = RGB(0x7E, 0x22, 0xCE);
+    const uint16_t USED = TC(RGB(0x1D, 0x3F, 0x7A), RGB(0x50, 0x50, 0x50)), CYAN = C_CYAN, RED = TC(RGB(0xE0, 0x30, 0x30), HC_YELLOW),
+                   VIOLET = TC(RGB(0x7E, 0x22, 0xCE), RGB(0x50, 0x58, 0x50));
     int32_t i, k, x, n = pt.chain_n ? pt.chain_n : chain.n, pend = pend_preset;
     const uint8_t *c = pt.chain_n ? chain_new : chain.slot;
     char t[24];
@@ -8391,7 +8501,7 @@ static void draw_patterns(void)
         t[1] = 0;
         if (i == pt.bank / 4)
             cv_rect(4 + i * 20, 0, 18, 20, C_LOGO);
-        cv_text(13 + i * 20 - text_w(&FONT_B, t) / 2, 2, &FONT_B, t, i == pt.bank / 4 ? C_WHITE : C_DIM);
+        cv_text(13 + i * 20 - text_w(&FONT_B, t) / 2, 2, &FONT_B, t, i == pt.bank / 4 ? C_ON_LOGO : C_DIM);
     }
     for (i = 0; i < 4; i++) {
         x = 71 + i * 48;
@@ -8411,10 +8521,14 @@ static void draw_patterns(void)
         if (f == C_DIM) {                      /* empty: an outline */
             cv_rect(x + 1, y + 1, 25, 32, C_BLACK);
             w = C_GRAY;
-        } else if (f != USED && f != RED && f != VIOLET)
+        } else if (f != USED && (hc || f != RED) && f != VIOLET)
             w = C_BLACK;
         if (pre_at(slot)->used && f != VIOLET && (slot == cur_preset ? pt.cur_dirty : draft_of(slot) != 0))
-            cv_rect(x, y + 29, 27, 5, VIOLET);
+            cv_rect(x, y + TC(29, 27), 27, 5, TC(VIOLET, C_BLACK)), cv_rect(x, y + 29, 27, TC(5, 3), TC(VIOLET, C_WHITE));
+        if (hc && f != C_WHITE && in) {        /* (in the chain: outlined, not filled) */
+            cv_rect(x + 3, y + 3, 21, 28, C_BLACK);
+            w = C_WHITE;
+        }
         int_text(slot % NPRESETS + 1, t);
         cv_text(x + 14 - text_w(&FONT_XS, t) / 2, y + 9, &FONT_XS, t, w);
     }
@@ -8439,7 +8553,7 @@ static void draw_patterns(void)
         cv_text(6, 4, &FONT_T, sq.running ? "PLAYING" : "PATTERN", C_GRAY);
         cv_text(66, 0, &FONT_B, cur_preset >= 0 ? pre_at(cur_preset)->name : "-", C_WHITE);
         if (pt.cur_dirty)
-            cv_text(66, 46, &FONT_T, "NOT SAVED", RGB(0xC0, 0x84, 0xFC));
+            cv_text(66, 46, &FONT_T, "NOT SAVED", C_LOCK);
         if (pend >= 0) {
             cv_text(6, 28, &FONT_T, "NEXT", C_GRAY);
             cv_text(66, 24, &FONT_B, pre_at(pend)->name, AK_AMBER);
