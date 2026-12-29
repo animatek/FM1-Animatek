@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-29
+
+- **ATEK303 1.7: rama limpia y preparada para los dos aparatos (rama `atek303-1.7`; sin publicar)**. Una sola release en este repo, con un paquete para el FM-1 y otro para el SMK-37 PRO. El código es idéntico al de `atek303-smk37-pantalla`, sin datos de terceros en el historial. `fmhub.json` lleva el apartado `smk37`, sin instalador ni guía hasta que existan. 73 de 73 pruebas, y la 1.7 instalada en el FM-1 real (identidad `FM-1_330010700`, CRC32 verificado): arranca con los presets guardados, suena por USB y sin errores en el registro.
+
 ## 2026-12-28
 
 - **ATEK303 en el SMK-37: la pantalla en OBS, fluida (rama `atek303-smk37-pantalla`, con los arreglos de la revisión; sin publicar)**, pedido por Javier. La franja animada era casi todo lo que se mandaba; ahora el teclado manda solo de qué se dibuja (SysEx 44 a 46) y la dibuja el ordenador con el mismo código (`atek303/tools/banda`). En el simulador, 30 cuadros por segundo y 0,6 KB/s en vez de 41,7, y un mando girado se ve a los 70 ms en vez de a los 760. Sin nadie pidiéndolo, sonido y pantallas idénticos a los de antes. 1,6 KB de flash. Falta probarla en el teclado.
