@@ -125,7 +125,7 @@ FM1 = dict(
              ("`FX`", "DRIVE · LOW CUT · CHORUS · DELAY · REVERB"), ("`LFO`", "LFO 1 · LFO 2"),
              ("`EDIT`", "step editor · EUCLID · TURING · PATTERN · SEQ"), ("`ENV`", "scales: K1 the scale, K2 the root"),
              ("`REC`", "step sequencer on the white keys"), ("`ARP`", "step locks"), ("`SEL` `SAVE`", "load · save patterns"),
-             ("`ALGO`", "wave, from any page (14 oscillators)"), ("`GLO`", "OPTIONS (COLOR, CONTRAST, SCENE)"),
+             ("`ALGO`", "wave, from any page (14 oscillators)"), ("`GLO`", "OPTIONS (COLOR, CONTRAST, SCENE, SEQUENCER)"),
              ("`OCT−` + `REC`", "UNDO; calls off what is waiting (NEXT)")],
     pages_title="Pages: K1–K4",
     pages=[("VCF", "HOME", "CUTOFF|RESO|ENV MOD|DECAY"), ("VOICE", "HOME", "ACCENT|TUNE|GATE|–"),
@@ -150,7 +150,7 @@ FM1 = dict(
             ("`SAVE`, a white key", "save there. In use: the same key again to confirm"),
             ("`ENV` twice", "delete")]) +
             paras("A pattern keeps its sound, effects, LFOs and scale. Step locks, loops and chains are not saved. Bank B comes with 34 lines after acid classics. Unsaved changes stay until you switch off.")),
-        section("MIDI", paras("Notes play (stopped) or transpose (running); clock drives the sequencer. Out by USB: notes (accent 127), clock and knobs, as OPTIONS say. And the sound: it records on the computer.") + ccs(CC)),
+        section("MIDI", paras("Notes play (stopped) or transpose (running); clock drives the sequencer. Out by USB: notes (accent 127), clock and knobs, as OPTIONS say. And the sound: it records on the computer. *SEQUENCER OFF*: a sound module; notes always play, the clock drives only the delay and LFOs.") + ccs(CC)),
     ], [
         section("Web editor", paras("The sound, the steps, the patterns and the screen, over USB in Chrome or Edge.", f"*{SITE}/atek303/editor*")),
         section("Install, leave, rescue", paras(f"Install from *thefirmwarehub.com* or *{SITE}* (Chrome or Edge): battery charged, no USB hub.",
@@ -171,7 +171,7 @@ SMK = dict(
              ("`SCALE`", "scales: F1 the scale, F2 the root"), ("`<` `>`", "page before / after"),
              ("`NOTE REPEAT`", "mutate the notes"), ("`OCT−` + `ARP`", "mutate slides and accents"),
              ("`OCT−` + `SEQ REC`", "UNDO; calls off what is waiting (NEXT)"),
-             ("`BT`", "list of patterns; again: load it now"), ("`GLOBE`", "OPTIONS (COLOR, CONTRAST, SCENE)")],
+             ("`BT`", "list of patterns; again: load it now"), ("`GLOBE`", "OPTIONS (COLOR, CONTRAST, SCENE, SEQUENCER)")],
     pages_title="Pages: faders F1–F4",
     pages=[("VCF", "PATCH", "CUTOFF|RESO|ENV MOD|DECAY"), ("VOICE", "PATCH", "ACCENT|TUNE|WAVE|GATE"),
            ("SEQ", "PARA", "STEPS|SCALE|TEMPO|ROOT"), ("PATTERN", "PARA", "DENSITY|RANGE|ACCENTS|SLIDES"),
@@ -201,7 +201,7 @@ SMK = dict(
             paras("Bank B comes with 34 lines after acid classics. Step locks, loops and chains are not saved.")),
     ], [
         section("Wheels and MIDI", paras("*PITCH* bends two semitones. *MOD* opens the filter, and walks the lists.",
-                "Notes, clock, knobs and LFOs go out by USB and *MIDI OUT* together, as OPTIONS say.") + ccs(CC + [(1, "mod")])),
+                "Notes, clock, knobs, LFOs: out by USB and *MIDI OUT* (OPTIONS). CLOCK OUT also passes on the computer's.") + ccs(CC + [(1, "mod")])),
         section("Web editor", paras("The sound, the steps, the patterns, your tunings and the screen, over USB in Chrome or Edge.", f"*{SITE}/atek303/editor*")),
         section("Install, rescue", paras("*SMK-37 Pro only*, not the Elite or the MKE-P37. Copy the whole memory with M-Flasher first: it holds your keyboard's calibration.",
                 f"Then install from *{SITE}* (Chrome or Edge).", "If it fails twice at start: safe mode. `SEQ PLAY` retries, `SEQ REC` updates.")),
