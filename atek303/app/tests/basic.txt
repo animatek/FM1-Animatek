@@ -38,9 +38,12 @@ shot seq_next.png
 wait 2000
 expect pendgen 0
 expect mutations 0
-# ENV: muta la línea, las tres capas; OCT- + REC la devuelve
+# SEQ mantenido: muta la línea, las tres capas; OCT- + REC la devuelve
 expect mark 1
-tap ENV
+press SEQ
+wait 600
+release SEQ
+wait 60
 wait 60
 expect mutations 7
 expect asmark 0
@@ -63,7 +66,10 @@ wait 40
 release OCT-
 wait 60
 expect pendgen 0
-tap ENV
+press SEQ
+wait 600
+release SEQ
+wait 60
 wait 60
 expect mutations 7
 # transportar con una tecla mientras suena (tecla 9 = D en octava -1)
@@ -122,12 +128,17 @@ expect page 6
 tap HOME
 wait 30
 expect page 0
-# SAVE abre su pantalla; SAVE otra vez guarda (hueco libre)
+# SAVE y una tecla blanca: ahí se guarda (la 9.ª, un hueco libre); SAVE otra vez deja el nombre
 tap SAVE
-wait 30
-expect save 1
+wait 60
+expect view 3
+key 14 down 60
+wait 60
+key 14 up
+wait 60
 tap SAVE
-wait 30
+wait 60
+expect preset 8
 expect dirty 0
 reboot
 wait 600

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Compila banda.c con las mismas opciones que el simulador (base/tools/build.py --host).
 
-    FM1B_BOARD=smk37 FM1B_MODEL=pro python3 tools/banda/build.py SALIDA
+    FM1B_BOARD=smk37 FM1B_MODEL=pro python3 tools/banda/build.py SALIDA     (el servidor la busca como `banda`)
+    FM1B_BOARD=fm1 python3 tools/banda/build.py SALIDA                      (la del FM-1: `banda-fm1`)
     ... build.py --simulador SALIDA     el simulador, con el SysEx de la app en --serve (para probar.py)
 """
 import runpy

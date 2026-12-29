@@ -116,7 +116,7 @@ percusión con los bombos, cajas y charles de Plaits y otras voces, como una caj
 ## Lo que tiene el SMK-37 y el FM-1 no (29/12)
 
 Ya llevado al FM-1 en la rama `atek303-1.7`, probado en el simulador y el emulador: los dos LFO, TURING, los pasos en las
-16 teclas blancas, los step locks, las 46 escalas (SEL) con las teclas ajustadas, EUCLID con su anillo, RATE y SWING.
+16 teclas blancas, los step locks, las 46 escalas (ENV) con las teclas ajustadas, EUCLID con su anillo, RATE y SWING, los dos bancos de 64 (SEL y SAVE), las cadenas y los cambios sin guardar.
 Reparto decidido por Javier: cada botón abre lo suyo y SELECT no cambia de página; REC, los pasos; ARP, los step locks; fuera, el teclado transporta.
 
 | Del SMK-37 | ¿Al FM-1? | Dónde iría (propuesta) |
@@ -126,7 +126,7 @@ Reparto decidido por Javier: cada botón abre lo suyo y SELECT no cambia de pág
 | PATTERN LOADS (cargar solo la secuencia) | Sí | OPTIONS |
 | LIVE REC | Después | REC + PLAY, en el teclado de notas |
 | Afinaciones USER (`.scl`, `.tun`) | Después | Falta mirar el sitio en la flash |
-| Dos bancos de 64, cadenas y cambios sin guardar | No por ahora | Tiene 32 huecos; sin pads pierde la gracia |
+| Canciones guardadas (la cadena se pierde al apagar) | Idea, para los dos | Sin decidir |
 | MIDI por el jack, faders y ruedas | No se puede | No tiene salida de jack, faders ni ruedas |
 
 ## Recomendación

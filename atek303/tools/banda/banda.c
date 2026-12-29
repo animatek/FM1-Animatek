@@ -24,12 +24,10 @@ static void fix(const uint8_t *b)
     set.octave = (int8_t)b[3];
     sq_xpose = (int8_t)b[4];
     set.locked = b[5];
-#if PLAT_SMK37
     set.pattern.rate = b[6];
     set.lfo[0] = b[7];
     set.lfo[1] = b[8];
     set.lfo[2] = b[9];
-#endif
     for (i = 0; i < ACID_MAX_STEPS; i++) {
         int v = b[13 + i / 2] >> (i % 2 * 4);
         g->gate[i] = v & 1;
@@ -61,10 +59,8 @@ int main(void)
             memcpy(&sq.step_time, b + 4, 4);
             memcpy(&anim_beats, b + 8, 4);
             memcpy(&at, b + 16, 4);
-#if PLAT_SMK37
             memcpy(&lfo_n, b + 12, 4);
             lfo_at = at;
-#endif
             draw_band();
             fwrite(fb + 240 * ANIM_Y, 2, 240 * ANIM_H, stdout);
         } else

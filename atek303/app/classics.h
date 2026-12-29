@@ -12,11 +12,7 @@ typedef struct {
     uint8_t v[7];                              /* %: TUNE, CUTOFF, RESO, ENV MOD, DECAY, ACCENT, WAVE (0 saw, 100 square) */
     uint8_t drive, amount, dly, rev;           /* DRIVE's type and %, the DELAY's and the REVERB's MIX in % */
 } classic_t;
-#if PLAT_SMK37
 #define NCLASSICS 34                           /* (BANK B's 1..34, in this order) */
-#else
-#define NCLASSICS 16
-#endif
 static const classic_t CLASSICS[NCLASSICS] = {   /* a winking name each, and whose line it is; "A" and "B" play together */
     /* Emmanuel Top, Turkish Bazar: Javier's own, by ear, on his SMK-37 */
     {"GRAND BAZAR", "F F F F# F F F F#+s F F F F# F F F F#+as", 7, 118, {48, 0, 100, 47, 54, 86, 0}, 0, 50, 36, 10},
@@ -40,7 +36,6 @@ static const classic_t CLASSICS[NCLASSICS] = {   /* a winking name each, and who
      {50, 60, 80, 50, 77, 40, 0}, 0, 50, 8, 8},
     {"ANDROID 88", "D D B- = B- B- = B- D = B- D = B- F =", 2, 126, {50, 30, 85, 60, 35, 65, 0}, 0, 50, 10, 8},   /* Stakker Humanoid */
     {"FAST STORM", "D# = F#a E = = Ga = = C+ = B D = D# =", 3, 122, {50, 25, 82, 55, 45, 65, 0}, 0, 50, 0, 8},    /* Fast Eddie, Acid Thunder */
-#if PLAT_SMK37
     {"SILVER CASE A", "E+ E+ G+s Eas E G+ E-s D-s", 4, 130, {50, 28, 90, 58, 40, 70, 0}, 1, 50, 18, 10},          /* Hardfloor, Lost In The Silverbox */
     {"SILVER CASE B", "Ea E A A A Aa A G Bs E Gs E E E E B", 4, 130, {50, 36, 90, 55, 35, 65, 0}, 1, 50, 15, 10},
     {"BOUNCY ROO A", "G#- = = = = = = = G#s G#-s G#s G#-s G#s G#- F#a F#+", 8, 143, {50, 28, 88, 55, 60, 65, 0}, 2, 55, 12, 8},   /* Hardfloor, Kangaroos & Bubbles */
@@ -64,7 +59,6 @@ static const classic_t CLASSICS[NCLASSICS] = {   /* a winking name each, and who
     {"MODELLING CLAY", "E+ E+s C++s C++s E+s E+s E+ A+a F+s F+s F+s E+ F+s E+ C++ E++as", 4, 122, {50, 22, 92, 45, 45, 60, 0}, 0, 50, 25, 25},
     {"BENDY PLASTIC", "F#+a Fas Fs F F#++s F#++ C+as D+s D+ F++ F#a F+as F+s D++s G+s G+", 6, 126, {50, 24, 90, 48, 45, 60, 0}, 0, 50, 20, 25},
     {"PLASTIC BOOM", "B+a A+as A+ A+as A+ B+as A+s G#+ B+as B+s G#+s G#+s G#+s A+s A+s A+", 9, 107, {50, 24, 88, 45, 45, 65, 0}, 0, 50, 20, 25},
-#endif
 };
 static int classic_steps(const char *t, int root, acid_grid_t *g)   /* the text into a grid of degrees on the chromatic scale: its length */
 {
@@ -136,11 +130,3 @@ static int classic_make(int i, preset_t *p)    /* the i-th as a preset; 0: there
     set = keep;
     return 1;
 }
-#if !PLAT_SMK37
-static void classics_bank(int b)               /* the eight of an empty bank, where it is one of theirs: 17..32 */
-{
-    int i;
-    for (i = 0; b >= 2 && i < PRESETS_PER_OBJ; i++)
-        (void)classic_make((b - 2) * PRESETS_PER_OBJ + i, &presets[b * PRESETS_PER_OBJ + i]);
-}
-#endif

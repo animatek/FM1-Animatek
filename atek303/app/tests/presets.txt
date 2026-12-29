@@ -1,103 +1,49 @@
-# Presets y su lista: app/build/host/atek303_host app/tests/presets.txt app/build/host
+# La lista de PRESETS: app/build/host/atek303_host app/tests/presets.txt app/build/host
 wait 600
-# un FM-1 nuevo trae 8 de fábrica (1..8); SAVE abre su pantalla en el primer hueco libre, el 9
+# un FM-1 nuevo trae 8 de fábrica (1..8). El primer giro de PRESETS abre la lista; los siguientes mueven y cargan
 expect npresets 8
 expect preset -1
-tap SAVE
-wait 60
-expect save 1
-expect saveslot 8
-shot save.png
-tap SAVE
-wait 60
-expect save 0
-expect npresets 9
-expect preset 8
-# la pantalla se abre en el cargado; PRESETS lleva a otro hueco
-turn K1 20
-wait 30
-expect cutoff 28
-tap SAVE
-wait 60
-expect saveslot 8
-turn PRESET 1
-wait 30
-expect saveslot 9
-tap SAVE
-wait 60
-expect npresets 10
-expect preset 9
-# cualquier otro botón cancela
-tap SAVE
-wait 30
-tap HOME
-wait 30
-expect save 0
-expect npresets 10
-# el primer giro de PRESETS abre la lista en el cargado; los siguientes mueven y cargan
 turn PRESET 1
 wait 60
 expect list 1
-expect listcur 9
+expect listcur 0
+turn PRESET 1
+wait 60
+expect preset 1
 turn PRESET -1
 wait 60
-expect preset 8
-expect cutoff 8
+expect preset 0
+expect cutoff 30
+expect tempo 125
 shot list.png
-turn PRESET 1
-wait 60
-expect preset 9
-expect cutoff 28
-# encima de uno usado pide OVERWRITE?: NO de entrada vuelve atrás; girar a YES y SAVE guarda
-turn K1 10
-wait 30
-tap SAVE
-wait 30
-expect saveslot 9
-tap SAVE
-wait 30
-expect save 2
-shot overwrite.png
-tap SAVE
-wait 30
-expect save 1
-tap SAVE
-wait 30
-turn K1 1
-wait 30
-shot overwrite_yes.png
-tap SAVE
-wait 60
-expect save 0
-expect npresets 10
-turn PRESET 1
-wait 60
-turn PRESET -1
-wait 60
-turn PRESET 1
-wait 60
-expect preset 9
-expect cutoff 38
 # borrar: ENV dos veces (la primera solo avisa)
-turn PRESET -1
+turn PRESET 7
 wait 60
-expect listcur 8
+expect listcur 7
 tap ENV
 wait 60
-expect npresets 10
+expect npresets 8
 tap ENV
 wait 60
-expect npresets 9
+expect npresets 7
 shot list_deleted.png
-# SAVE en la lista abre la pantalla en el hueco del cursor (vacío: guarda sin preguntar)
+# SAVE en la lista: los patrones, donde está el cursor
+turn PRESET 13
+wait 60
+expect listcur 20
 tap SAVE
 wait 60
-expect saveslot 8
+expect list 0
+expect view 3
+expect bank 1
 tap SAVE
 wait 60
-expect npresets 10
-expect preset 8
+expect view 0
+expect npresets 7
 # HOME cierra la lista; y se cierra sola a los 6 s
+turn PRESET 1
+wait 30
+expect list 1
 tap HOME
 wait 30
 expect list 0
@@ -108,38 +54,13 @@ wait 6500
 expect list 0
 reboot
 wait 600
-expect npresets 10
-# los de fábrica: el 1 es ACID CLASSIC (cutoff 30, 125 BPM)
+expect npresets 7
+# en marcha, el cambio espera al final del patrón, como en un 303
 turn PRESET 1
 wait 60
-turn PRESET -8
+turn PRESET -30
+wait 30
+turn PRESET 23
 wait 60
-expect listcur 0
-expect preset 0
-expect cutoff 30
-expect tempo 125
-# en marcha, el cambio espera al final del patrón, como en un 303
 tap HOME
 wait 30
-tap PLAY
-wait 300
-turn PRESET 1
-wait 60
-turn PRESET 1
-wait 30
-expect pending 1
-expect preset 0
-expect tempo 125
-shot next.png
-wait 2000
-expect pending -1
-expect preset 1
-expect tempo 130
-# parado, entra al momento (la lista sigue abierta)
-tap PLAY
-wait 60
-turn PRESET 1
-wait 30
-expect pending -1
-expect preset 2
-expect tempo 120

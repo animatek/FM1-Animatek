@@ -1,9 +1,9 @@
-# Las 46 escalas en el FM-1: SEL abre la lista, SELECT o K1 la recorren, K2 la tónica; las teclas, en la escala
+# Las 46 escalas en el FM-1: ENV abre la lista, SELECT o K1 la recorren, K2 la tónica; las teclas, en la escala
 #   app/build/host/atek303_host app/tests/fm1_scales.txt app/build/host
 wait 4000
 expect scale 0
 expect octave -1
-tap SEL
+tap ENV
 wait 60
 expect view 5
 shot fm1_scales.png
@@ -71,8 +71,8 @@ wait 60
 expect note -1
 tap OCT-
 wait 60
-# SEL cierra; con PLAY una tecla es la tónica, las doce
-tap SEL
+# ENV cierra; con PLAY una tecla es la tónica, las doce
+tap ENV
 wait 60
 expect view 0
 tap PLAY
@@ -84,7 +84,7 @@ key 1 up
 wait 60
 # el patrón, al pasar por CHROMATIC y volver, es el mismo
 expect mark 1
-tap SEL
+tap ENV
 wait 60
 turn K1 -1
 wait 200
@@ -97,23 +97,23 @@ expect asmark 1
 turn K1 6
 wait 200
 expect samerhythm 1
-# desde los pasos (REC), SEL vuelve a ellos
-tap SEL
+# desde los pasos (REC), ENV vuelve a ellos
+tap ENV
 wait 60
 tap REC
 wait 60
 expect view 0
 expect stepkeys 1
-tap SEL
+tap ENV
 wait 60
 expect view 5
 expect stepkeys 0
-tap SEL
+tap ENV
 wait 60
 expect view 0
 expect edit 1
 expect stepkeys 1
-tap SEL
+tap ENV
 wait 60
 tap HOME
 wait 60

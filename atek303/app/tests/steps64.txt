@@ -22,11 +22,14 @@ wait 2500
 expect running 1
 expect stepgt15 1
 shot steps64_p2.png
-# ENV muta los 64 pasos
+# SEQ mantenido muta los 64 pasos
 tap PLAY
 wait 30
 expect running 0
-tap ENV
+press SEQ
+wait 600
+release SEQ
+wait 60
 wait 60
 expect samepage1 0
 expect mutgt0 1
@@ -78,16 +81,19 @@ wait 30
 expect steps 64
 tap HOME
 wait 30
-# un preset de 64 pasos en el último hueco (objeto D) vuelve tras reiniciar
-tap SAVE
-wait 30
-expect saveslot 8
-turn PRESET -9
-wait 30
-expect saveslot 31
+# un patrón de 64 pasos en el último hueco de A (objeto H) vuelve tras reiniciar
 tap SAVE
 wait 60
-expect preset 31
+turn SELECT 3
+wait 60
+expect bank 3
+key 26 down 60
+wait 60
+key 26 up
+wait 60
+tap SAVE
+wait 60
+expect preset 63
 reboot
 wait 600
 expect npresets 9
@@ -95,5 +101,5 @@ turn PRESET 1
 wait 30
 turn PRESET -1
 wait 60
-expect preset 31
+expect preset 63
 expect steps 64

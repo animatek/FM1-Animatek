@@ -36,8 +36,16 @@ además los LFO, TURING, los pasos, las escalas, EUCLID, RATE y SWING, con el re
   cuando acaba. Como los demás locks, no se guardan con el patrón. Prueba `app/tests/smk37_locks_fx.txt`.
 - **Octava al grabar** (solo SMK-37): en SEQ REC y LIVE REC, OCT- y OCT+ mueven las teclas y no la línea. Prueba `app/tests/smk37_rec_oct.txt`.
 - **FM-1: cada botón abre lo suyo** (29/12): HOME (VCF, VOICE), FX (DRIVE, LOW CUT, CHORUS, DELAY, REVERB), LFO (LFO 1, LFO 2),
-  EDIT (editor, EUCLID, TURING, PATTERN, SEQ) y SEL (escalas); otro toque, la siguiente pestaña. FX y LFO recuerdan la última. **SELECT ya
-  no cambia de página: es el TEMPO** (en el editor el paso, y en las listas la lista). WAVE queda solo en ALGO, y SCALE y ROOT, en SEL.
+  EDIT (editor, EUCLID, TURING, PATTERN, SEQ), SEL (patrones) y ENV (escalas); otro toque, la siguiente pestaña. FX y LFO recuerdan la última. **SELECT ya
+  no cambia de página: es el TEMPO** (en el editor el paso, y en las listas la lista). WAVE queda solo en ALGO, y SCALE y ROOT, en ENV.
+- **FM-1: los patrones en las teclas** (29/12), como los bancos del SMK-37: dos bancos de 64. **SEL** los abre y una blanca carga (sonando,
+  al acabar el que suena y sin cambiar el tempo); **SELECT** o las cuatro primeras negras, los 16 a la vista; **PRESETS**, banco A o B; **SEL
+  mantenido + teclas**, una cadena de hasta 32 en bucle (no se guarda); **ENV dos veces** borra. **SAVE + una blanca** guarda ahí; si está
+  ocupada, la misma tecla otra vez es que sí, y después SELECT da otro nombre. Cada patrón lleva también su sonido. Lo cambiado sin guardar
+  vuelve al volver a él, hasta apagar. K1–K4 ahí son los de la última página de HOME, FX o LFO. Prueba `fm1_patterns.txt`.
+- **FM-1: SEQ** hace una línea nueva al soltarlo; mantenido medio segundo, **muta** la que hay (antes, ENV).
+- **La pantalla en el ordenador, en los dos**: pestaña SCREEN del editor web (Chrome o Edge) y, en OBS, con la franja animada dibujada en el
+  ordenador (`tools/banda`, un programa por aparato), ahora también la del FM-1 con sus LFO.
 - **FM-1, REC: el secuenciador por pasos.** En EUCLID se queda en su anillo; desde lo demás abre el editor. Las 16 teclas blancas son los pasos: un toque pone la nota
   (fuerte: con acento) y otro la quita; mantenida más de 0,4 s, solo se va a ese paso y K1–K4 lo cambian (en EUCLID, con la tecla mantenida; suelta, son los mandos de EUCLID). Prueba `fm1_steps.txt`. **Deshacer pasa de REC a OCT− + REC.**
 - **FM-1, ARP: los step locks.** Una tecla blanca mantenida + K1–K4 bloquea el mando de la página para ese paso (ALGO, la onda); HOME, FX y LFO
@@ -65,7 +73,7 @@ además los LFO, TURING, los pasos, las escalas, EUCLID, RATE y SWING, con el re
 - **Botones con otro reparto** (solo SMK-37): **PATCH** alterna VCF y VOICE; **PARA**, SEQ y PATTERN (el editor de pasos, con
   OCT− + PARA); **BT** abre la lista de presets y, dentro, carga el que esté marcado (guardar preset, con OCT− + BT, o FADER BANK +
   pad); **SCALE** abre las escalas.
-- **SCALE: 46 escalas**. En el FM-1, **SEL** abre y cierra la pantalla: SELECT o K1 recorren la lista y K2 cambia la ROOT (prueba `fm1_scales.txt`). En el SMK-37, botón SCALE. CHROMATIC la primera y detrás siete grupos: ACID, MODES, MINOR, MAJOR, EAST, TENSE y MICRO.
+- **SCALE: 46 escalas**. En el FM-1, **ENV** abre y cierra la pantalla: SELECT o K1 recorren la lista y K2 cambia la ROOT (prueba `fm1_scales.txt`). En el SMK-37, botón SCALE. CHROMATIC la primera y detrás siete grupos: ACID, MODES, MINOR, MAJOR, EAST, TENSE y MICRO.
   `<` `>`, F1 o la rueda MOD (en los dos, arriba es el principio) recorren la lista y F2 cambia la ROOT (K6 sigue siendo DENSITY); SCALE otra vez vuelve. Debajo, una octava como la del
   sistema original: en azul la escala, un punto en la tónica, en blanco lo que toca la secuencia y en lila lo que se toca, con el
   nombre de la nota o del acorde. La voz es de una nota: el acorde se ve y sale por MIDI, pero suena la última tecla.
@@ -309,17 +317,17 @@ hace la voz). La resolución es de 32 muestras (0,7 ms).
 | FX | DRIVE, LOW CUT, CHORUS, DELAY y REVERB |
 | LFO | LFO 1 y LFO 2: DEPTH, WAVE, RATE, DEST |
 | EDIT | **editor** (NOTE, OCTAVE, ACC/SLIDE, GATE), **EUCLID** (HITS, STEPS, ROTATE, ACCENTS), **TURING** (LOCK, NOTES, RANGE, ACCENTS), **PATTERN** (DENSITY, RANGE, ACCENTS, SLIDES) y **SEQ** (STEPS, TEMPO, RATE, SWING) |
-| SEL | las escalas (SELECT o K1 la escala, K2 la tónica); otra vez, vuelve. En la lista de presets, carga |
+| SEL | los **patrones**: las blancas cargan, SELECT los 16 a la vista, PRESETS el banco, SEL mantenido + teclas la cadena; otra vez, vuelve. En la lista de presets, carga |
 | REC | el secuenciador por pasos, en el editor o en EUCLID: las 16 blancas ponen y quitan la nota de su paso; mantenida, K1–K4 lo cambian |
 | ARP | step locks, en cualquier página: blanca mantenida + K1–K4. ARP con ella, fuera sus locks |
-| SEQ | una línea nueva (en EUCLID, euclídea). Sonando, **espera al siguiente compás** (16 pasos; NEXT en ámbar mientras) |
-| ENV | muta la línea: ritmo, notas, acentos y slides |
+| SEQ | al soltarlo, una línea nueva (en EUCLID, euclídea). Sonando, **espera al siguiente compás** (16 pasos; NEXT en ámbar mientras). Mantenido, muta la línea: ritmo, notas, acentos y slides |
+| ENV | las escalas (SELECT o K1 la escala, K2 la tónica); otra vez, vuelve. En los patrones y en la lista, dos veces borra |
 | OCT− + REC | deshace la última línea mutada o edición |
 | SELECT | el **TEMPO** en cualquier página; en el editor mueve el paso, y en una lista, la lista |
 | GLO | **OPTIONS** (color, MIDI, ajuste fino); GLO otra vez, o cualquier botón menos OCT−, las cierra |
 | ALGO | **WAVE** desde cualquier página: SAW, las combinaciones de la capa extra, SQUARE |
 | teclas | parado: tocan la voz. Sonando: **transportan** (la tecla es la nueva raíz, como en un 303) |
-| SAVE | guarda knobs, patrón, semilla, mutaciones, tempo, raíz y octava |
+| SAVE | + una blanca: guarda ahí knobs, patrón, semilla, mutaciones, tempo, raíz y octava |
 
 Abajo, siempre, una tira de 16 pasos con los colores del editor acid de VCV y el paso en curso
 enmarcado.
@@ -427,26 +435,26 @@ y hay flechas cuando quedan páginas a un lado. La tira de pasos queda justo enc
 
 ## Presets (2026-11-06)
 
-32 presets, 16 en cada uno de dos objetos de la memoria de fm1-base (con copia A/B y CRC: un corte de
+Desde la 1.7, 128 en dos bancos de 64 en los dos aparatos (los 32 del FM-1 de antes son A01–A32), 8 en cada objeto de la memoria de fm1-base (con copia A/B y CRC: un corte de
 luz a mitad de una escritura no los pierde). Cada preset guarda todo menos la página: patrón (con su
 semilla y mutaciones), voz, efectos, pasos, escala, raíz, tempo, octava y LOCK.
 
-- **SAVE** abre la **pantalla de guardar** (como la del FMini-1): el hueco (de 32) con EMPTY u
+- **SAVE**: en la 1.7, los patrones y una tecla (arriba). Hasta la 1.6.1 abría la **pantalla de guardar** (como la del FMini-1): el hueco (de 32) con EMPTY u
   OVERWRITE y el nombre. Se abre en el preset cargado (en la lista, en el hueco del cursor; sin
   ninguno cargado, en el primer libre). **PRESETS** cambia de hueco (el nombre sigue al del hueco),
   **SELECT** da otro nombre acid aleatorio de dos palabras («SQUELCH TRIP», «SNAKE LOOP»…), **SAVE**
   guarda y **cualquier otro botón cancela**. En un hueco ocupado pregunta **OVERWRITE?** con NO / YES
   (NO de entrada; se cambia girando cualquier encoder; SAVE confirma, y con NO vuelve atrás). También
   guarda el estado con el que arranca.
-- **Encoder PRESETS**: el primer giro abre la **lista de presets** (los 32 huecos, 8 a la vista) en el
+- **Encoder PRESETS**: el primer giro abre la **lista de presets** (los 128 huecos, 8 a la vista) en el
   cargado; los siguientes mueven el cursor y cargan el preset que pisan: **parado, al momento;
   en marcha, al acabar el patrón**, como en un 303 (pasa al paso 1 del nuevo; mientras espera, la
   lista y la cabecera dicen **NEXT** en ámbar). Si se elige otro antes, entra el último. En la lista
   (SEL encendido): **SEL** carga el del cursor **al momento**, también sonando; las **16 teclas
-  blancas** son los presets de la mitad del cursor (1–16 o 17–32), con el cargado encendido y los
+  blancas** son los 16 presets donde está el cursor, con el cargado encendido y los
   guardados a media luz, y una pulsación lo carga al momento.
-  **ENV dos veces** (en 2 s) borra el seleccionado, porque la primera solo avisa; **SAVE** abre la
-  pantalla de guardar en ese hueco; **HOME** la cierra. Si no se toca, se cierra sola a los 6 s.
+  **ENV dos veces** (en 2 s) borra el seleccionado, porque la primera solo avisa; **SAVE** abre los
+  patrones ahí, para guardar; **HOME** la cierra. Si no se toca, se cierra sola a los 6 s.
 
 **De fábrica (2026-11-07)**: un FM-1 sin presets guardados arranca con 8 en los huecos 1–8 (tabla
 `FACTORY` en `app.c`; el patrón sale de una semilla fija con los knobs del preset, igual en todos los
@@ -465,7 +473,7 @@ uno borrado no vuelve.
 3. `python3 tools/factory_from_backup.py mis-presets.bak` escribe `app/factory_presets.h` (lista los
    presets que lleva). También lee una imagen de flash de 1 MiB (la del simulador, `flash_dump`).
    `--drop 19` deja fuera un hueco guardado sin querer (vacío en un FM-1 nuevo).
-4. `./build.sh` (y `--web`): con esa cabecera, los 32 huecos y el arranque salen de ahí y la tabla
+4. `./build.sh` (y `--web`): con esa cabecera, los huecos y el arranque salen de ahí y la tabla
    `FACTORY` deja de usarse. Borrar la cabecera vuelve a la tabla.
 
 Probado en el simulador: presets hechos y uno borrado → `flash_dump` → cabecera → un FM-1 nuevo

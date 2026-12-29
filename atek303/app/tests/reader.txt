@@ -46,7 +46,7 @@ wait 500
 said PRESETS. PRESET
 turn PRESET 1
 wait 500
-said OF 32
+said OF 128
 tap HOME
 wait 500
 # OPTIONS: el elemento con su sitio, y su valor al cambiar
@@ -63,16 +63,21 @@ said MIDI IN CH 1
 tap HOME
 wait 500
 said OPTIONS SAVED
-# SAVE: la pantalla, el hueco al moverlo, y cancelar es un aviso que dice qué no pasó
-tap SAVE
+# SEL: los patrones; el que se elige se dice con su nombre
+tap SEL
 wait 500
-said SAVE PRESET. SLOT
-turn PRESET 1
-wait 400
-said SLOT
-tap HOME
+said PATTERNS. BANK A
+key 0 down 60
+wait 60
+key 0 up
+wait 60
 wait 500
-said SAVE CANCELLED NOT SAVED
+said PATTERN A01
+turn SELECT 1
+wait 500
+said 17-32
+tap SEL
+wait 500
 # el lector pide la pantalla entera (WHERE)
 where
 wait 400

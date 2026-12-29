@@ -196,6 +196,9 @@ main { max-width: 1240px; margin: 0 auto; padding: 18px 16px 40px; }
 .sheet .hd.play-h { color: var(--text); }
 .sheet .hd.play-h::after { background: var(--hi); }
 .sheet.painting, .sheet.painting .c { cursor: crosshair; }
+.live { display: grid; place-items: center; margin: 0 0 12px; }
+.live canvas { width: min(480px, 100%); aspect-ratio: 1; image-rendering: pixelated; background: #000; border-radius: 6px; }
+.live canvas:fullscreen { width: 100vmin; height: 100vmin; margin: auto; border-radius: 0; }
 .seqnote { margin: 8px 0 0; color: var(--dim); font-size: 13px; }
 
 /* ---- PRESETS ---- */
@@ -353,6 +356,12 @@ footer a { color: var(--gray); }
         <div class="opts" id="optlist"></div>
       </section>
 
+      <section id="screen" class="page" hidden>
+        <div class="live"><canvas id="live" width="240" height="240" role="img" aria-label="The keyboard's screen, live"></canvas></div>
+        <div class="tools"><button class="btn" id="liveFull">Full screen</button><button class="btn" id="liveSave">Save a picture</button>
+          <p id="liveNote">The keyboard's own screen, live over USB while this tab is open.</p></div>
+      </section>
+
       <section id="tunings" class="page" hidden>
         <div class="tun">
           <div class="slots" id="tuneslots"></div>
@@ -376,6 +385,7 @@ footer a { color: var(--gray); }
         <button class="tab" role="tab" data-tab="presets" aria-selected="false">PRESETS</button>
         <button class="tab" role="tab" data-tab="options" id="tabOptions" aria-selected="false" hidden>OPTIONS</button>
         <button class="tab" role="tab" data-tab="tunings" id="tabTunings" aria-selected="false" hidden>TUNINGS</button>
+        <button class="tab" role="tab" data-tab="screen" id="tabScreen" aria-selected="false" hidden>SCREEN</button>
       </nav>
       <div class="colors" id="colors"><span>COLOUR</span></div>
     </div>
@@ -456,7 +466,8 @@ const link = {
   },
   onmessage(ev) {
     const d = Array.from(ev.data);
-    if (d.length < 6 || d.at(-1) !== 0xF7 || HDR.some((byte, i) => byte !== d[i])) return;
+    if (d.length < 6 || d.at(-1) !== 0xF7) return;
+    if (HDR.some((byte, i) => byte !== d[i])) return live.feed(d);
     const cmd = d[4], body = d.slice(5, -1);
     if (cmd === 8) return ui.pushed(body);
     if (cmd === 9) return ui.reload();
@@ -521,6 +532,92 @@ const engine = {
     if (this.node) { try { this.node.disconnect(); } catch { /* gone */ } this.node = null; }
     if (this.ac) { this.ac.close().catch(() => {}); this.ac = null; }
   },
+};
+
+// ---- the keyboard's screen, live: fm1-base's mirror (device/mirror.c, SysEx 00 59), only while its tab is open. The
+// keyboard sends what changes; it stops by itself 6 s after the last request ----
+const live = {
+  on: false, seq: -1, full: 0, heard: 0, timer: 0, late: 0, row: -1, img: null, px: null,
+  send(op) {                                     // 0 stop, 1 go on, 2 the whole screen
+    const m = [0, 0x59, 0x50, 1, 0, 0, op, ~op & 0xFF], out = [];
+    let acc = 0, nb = 0;
+    for (const b of m) { acc |= b << nb; nb += 8; while (nb >= 7) { out.push(acc & 0x7F); acc >>= 7; nb -= 7; } }
+    if (nb) out.push(acc & 0x7F);
+    try { link.out?.send([0xF0, ...out, 0xF7]); } catch { /* gone: the link's own ping says so */ }
+  },
+  ctx() { return $('#live').getContext('2d'); },
+  show(on) {
+    if (on === this.on) return;
+    this.on = on;
+    clearInterval(this.timer);
+    if (!on) { clearTimeout(this.late); this.send(0); return; }
+    this.img ??= this.ctx().createImageData(240, 240);
+    this.px ??= new Uint32Array(this.img.data.buffer);
+    this.px.fill(0xFF000000);
+    this.row = -1;
+    this.paint();
+    this.heard = 0;
+    this.whole();
+    const t0 = performance.now();
+    this.note();
+    this.timer = setInterval(() => {
+      this.send(1);
+      if (!this.heard && performance.now() - t0 > 3000) this.note('No picture yet. Close whatever else shows this screen (OBS, another tab) and open this one again.');
+    }, 2000);
+  },
+  note(t) { $('#liveNote').textContent = t || "The keyboard's own screen, live over USB while this tab is open."; },
+  whole() {                                      // (not more than twice a second)
+    const t = performance.now();
+    if (t - this.full < 500) return;
+    this.full = t;
+    this.seq = -1;
+    this.send(2);
+  },
+  feed(d) {
+    if (!this.on) return;
+    const u = [];
+    let acc = 0, nb = 0;
+    for (let i = 1; i < d.length - 1; i++) { acc |= d[i] << nb; nb += 7; if (nb >= 8) { u.push(acc & 0xFF); acc >>= 8; nb -= 8; } }
+    if (u[0] !== 0 || u[1] !== 0x59) return;
+    const n = u[3] | u[4] << 8 | u[5] << 16, b = u.slice(6, 6 + n);
+    if (u.length !== n + 7 || (~b.reduce((x, v) => x + v, 0) & 0xFF) !== u[6 + n]) return this.whole();   // damaged
+    if ((u[2] !== 0x51 && u[2] !== 0x52) || n < 6) return;
+    if (this.seq >= 0 && b[4] !== this.seq) this.whole();      // one was lost
+    this.seq = b[4] + 1 & 0xFF;
+    if (!this.heard) { this.heard = 1; this.note(); }
+    if (b[1] <= this.row) this.paint();                        // the next picture begins: the one before, whole
+    this.row = b[1];
+    clearTimeout(this.late);
+    this.late = setTimeout(() => this.paint(), 40);
+    this.rect(u[2], b);
+  },
+  color(c) {
+    const r = c >> 11, g = c >> 5 & 63, b = c & 31;
+    return (255 << 24 | Math.round(b * 255 / 31) << 16 | Math.round(g * 255 / 63) << 8 | Math.round(r * 255 / 31)) >>> 0;
+  },
+  rect(op, b) {
+    const [x, y, w, h] = b, total = w * h, cache = new Uint16Array(64);
+    if (!total || x + w > 240 || y + h > 240) return;
+    if (op === 0x52) {
+      const v = this.color(b[5] << 8 | b[6]);
+      for (let r = y; r < y + h; r++) this.px.fill(v, r * 240 + x, r * 240 + x + w);
+      return;
+    }
+    for (let i = 5, p = 0, c = 0; i < b.length && p < total;) {  // mirror.c's code: runs and a cache of 64 colours
+      const o = b[i++];
+      let n = 1;
+      if (o < 0x80) n = o + 1;
+      else if (o < 0xC0) c = cache[o & 63];
+      else {
+        c = b[i] << 8 | b[i + 1];
+        i += 2;
+        cache[Math.imul(c, 40503) >>> 10 & 63] = c;
+        n = (o & 63) + 1;
+      }
+      for (const v = this.color(c); n-- && p < total; p++) this.px[(y + (p / w | 0)) * 240 + x + p % w] = v;
+    }
+  },
+  paint() { clearTimeout(this.late); this.row = -1; this.ctx().putImageData(this.img, 0, 0); },
 };
 
 // ---- what the FM-1 told us ----
@@ -623,8 +720,9 @@ const GROUPS = [
   { page: 6, row: 'rowFx', tier: 's', name: 'Drive' }, { page: 7, row: 'rowFx', tier: 's', name: 'Reverb' },
   { page: 12, row: 'rowPat', tier: 's', name: 'Euclid', dark: true }, { page: 13, row: 'rowPat', tier: 's', name: 'Turing', dark: true }];   // dark: no page of its own on the keyboard
 const groupOf = (id) => GROUPS.find((g) => g.page === Math.floor(id / 4));
-// a slot as the keyboard counts it: 1..32, or on the SMK-37 1..64 of BANK A and BANK B
-const slotName = (slot) => (dev.more?.smk ? (slot < 64 ? 'A' : 'B') : '') + String(dev.more?.smk ? slot % 64 + 1 : slot + 1).padStart(2, '0');
+// a slot as the keyboard counts it: 1..64 of BANK A and BANK B, or 1..32 (the FM-1 before 1.7)
+const twoBanks = () => dev.more?.presets > 64;
+const slotName = (slot) => (twoBanks() ? (slot < 64 ? 'A' : 'B') : '') + String(twoBanks() ? slot % 64 + 1 : slot + 1).padStart(2, '0');
 function arcPath(a0, a1, r) {                  // degrees from the top, clockwise
   const p = (a) => [CX + r * Math.sin(a * Math.PI / 180), CY - r * Math.cos(a * Math.PI / 180)];
   const [x0, y0] = p(a0), [x1, y1] = p(a1);
@@ -654,6 +752,7 @@ const ui = {
     clearInterval(this.ping);
     this.ready = this.reloadPending = false;
     this.pending.clear();
+    live.show(false);
     link.close();
     engine.stop();
     seq.ok = false;
@@ -693,6 +792,8 @@ const ui = {
     $('#seq').hidden = name !== 'seq';
     $('#tunings').hidden = name !== 'tunings';
     $('#options').hidden = name !== 'options';
+    $('#screen').hidden = name !== 'screen';
+    live.show(name === 'screen');
   },
   build() {
     GROUPS.forEach((g) => { $('#' + g.row).innerHTML = ''; });
@@ -975,7 +1076,7 @@ const ui = {
   },
   slots() {
     const box = $('#slots');
-    const two = dev.presets.length > 64;           // the SMK-37's two banks, one at a time
+    const two = dev.presets.length > 64;           // the two banks, one at a time
     if (this.bankOf !== dev.dump?.preset) { this.bankOf = dev.dump?.preset; if (this.bankOf) this.bank = this.bankOf > 64 ? 1 : 0; }
     $('#banks').hidden = !two;
     $('#banks').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', i === (this.bank || 0)));
@@ -1725,6 +1826,7 @@ async function talkTo(out, inp, where) {
     $('#connect').textContent = where === 'browser' ? 'Connect' : 'Reconnect';
     $('#tabTunings').hidden = !tune.here();
     $('#tabOptions').hidden = !dev.more;
+    $('#tabScreen').hidden = where === 'browser' || !dev.more;      // (1.7 on: before, no mirror)
     $('#model').textContent = `ACID BASS LINE · ${dev.name}`;
     ui.tab($('.tab[aria-selected="true"]:not([hidden])')?.dataset.tab || 'sound');
     if ($('#tabOptions').ariaSelected === 'true') ui.run(() => options.read());
@@ -1750,6 +1852,13 @@ document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () 
   if (t.dataset.tab === 'options') ui.run(() => options.read());       // (the keyboard's menu may have moved them)
 }));
 $('#connect').addEventListener('click', connect);
+$('#liveFull').addEventListener('click', () => $('#live').requestFullscreen?.());
+$('#liveSave').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.download = `${dev.name}-screen.png`;
+  a.href = $('#live').toDataURL('image/png');
+  a.click();
+});
 $('#connect2').addEventListener('click', connect);
 $('#playHere').addEventListener('click', playHere);
 // the computer keys play notes (on the FM-1 or here): A W S E D F T G Y H U J K O L P ; ' from C, Z and X the octave

@@ -4,7 +4,8 @@
 reconstruye con la franja (SysEx 44..46 + banda) tiene que ser la del aparato, y llegar antes que en pixeles.
 
     python3 tools/banda/probar.py SIMULADOR BANDA SERVIDOR_DIR [pantalla|pixeles|franja]
-(SIMULADOR y BANDA, de build.py; SERVIDOR_DIR, obs-animatek/pantalla-smk37)"""
+(SIMULADOR y BANDA, de build.py, los dos del mismo aparato; con los del FM-1, FM1B_BOARD=fm1 delante; SERVIDOR_DIR, obs-animatek/pantalla-smk37)"""
+import os
 import sys
 import tempfile
 import subprocess
@@ -15,7 +16,9 @@ sys.path[:0] = [str(AQUI.parent.parent / "base" / "tools"), sys.argv[3]]
 import servidor as V                                                    # noqa: E402
 from fm1_mirror import Screen                                           # noqa: E402
 
-B_SEL, B_GLO, B_HOME, B_ARP, B_SEQ, B_PLAY = 1, 5, 6, 8, 9, 10
+B_SEL, B_LFO, B_EDIT, B_GLO, B_HOME, B_ARP, B_SEQ, B_PLAY = 1, 3, 4, 5, 6, 8, 9, 10
+if os.environ.get('FM1B_BOARD') == 'fm1':              # los mismos sitios, con sus botones
+    B_ARP, B_SEQ = B_LFO, B_EDIT
 Y, H = 32, 80
 
 

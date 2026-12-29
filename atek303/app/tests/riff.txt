@@ -32,7 +32,10 @@ expect inmark 1
 # editado a mano: sigue con su generador
 turn K1 100
 wait 300
-tap ENV
+press SEQ
+wait 600
+release SEQ
+wait 60
 wait 200
 expect algo 7
 turn K1 -30
