@@ -7,18 +7,17 @@ plataforma con un motor que ya es nuestro. Licencia GPL-3.0-or-later, como el AT
 ## Estado (2026-12-27): la 1.7, preparada y sin publicar
 
 Lo nuevo del SMK-37 que le vale al FM-1, y la primera versión pública para el SMK-37 PRO: las dos salen en la misma
-release, con un paquete por aparato. Instalada en el FM-1 real el 29/12: arranca, suena y sin errores; Javier la está probando. Esa instalación es anterior a los LFO, TURING y los pasos en el FM-1, que
-solo están probados en el simulador y el emulador.
+release, con un paquete por aparato. Instalada en el FM-1 real el 29/12: arranca, suena y sin errores; Javier la está probando. Desde las 13:23 lleva
+además los LFO, TURING, los pasos, las escalas, EUCLID, RATE y SWING, con el reparto nuevo de botones: arranca sin errores; falta que Javier los pruebe.
 
 - **DENSITY ya no cambia las notas**: bajarla quita pasos, que esperan con su nota, acento y slide; al subirla vuelven los
-  mismos. RANGE, ACCENTS y SLIDES cambian solo lo suyo y respetan lo puesto a mano. EUCLID (SEQ dos veces) sí se rehace
-  desde la semilla: ahí DENSITY son los golpes. Prueba `app/tests/density.txt`.
+  mismos. RANGE, ACCENTS y SLIDES cambian solo lo suyo y respetan lo puesto a mano. Prueba `app/tests/density.txt`.
 - **OPTIONS > SOUND MODEL**: A CLASSIC (el de siempre) y B CIRCUIT. **SLIDE TIME**: AUTO (120 ms en A, 23 en B), 23, 60,
   120 o 220 ms. El registro pasa a OPT5; los OPT4, OPT3 y OPT2 se pasan solos. Prueba `app/tests/model.txt`.
 - **Efectos**: CRUSH en DRIVE, PHASER en CHORUS, delay de hasta 1,2 s y la reverb ROOM de Fune en vez de la placa, con SIZE
   en el sitio de PRE-DELAY. Los presets cargan igual, pero la reverb y el delay no suenan idénticos a la 1.6.1. Prueba
   `app/tests/fx17.txt`.
-- **EUCLID** (SEQ dos veces seguidas) y la **pantalla en el navegador** por USB (issue #2).
+- **EUCLID** (en EDIT) y la **pantalla en el navegador** por USB (issue #2).
 - **LOW CUT**, la novena página: quita graves después de DRIVE y antes de los demás efectos (OFF, 60, 90, 130, 190, 280, 400 y
   600 Hz, 12 dB por octava). Se guarda con el preset, en bits que estaban libres: los de antes lo llevan en OFF, y en OFF el
   sonido sale bit a bit igual. Prueba `app/tests/lowcut.txt`.
