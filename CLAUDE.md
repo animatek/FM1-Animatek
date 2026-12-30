@@ -23,7 +23,11 @@ Empieza por `README.md`; lo que se sabe está en `docs/` (01 cómo funciona, 02 
 
 ## Changelog
 
-Cada cambio, una línea en `CHANGELOG.md` (español, por fecha, lo más reciente arriba) y una
-entrada en el changelog compartido con
+Cada cambio que note quien usa el programa, **una frase** en `CHANGELOG.md` (dos como mucho), en el mismo commit y bajo
+su fecha: qué cambia para esa persona. Con el número del issue y el crédito a quien ayude de fuera. Sin nombres de
+funciones, sin pruebas, sin «Claude» ni «a petición de Javier»: el porqué, cómo se comprobó y lo que quede sin probar van en
+el mensaje del commit. Documentación, tests y limpieza interna no se apuntan. Lo anterior a 2027: `docs/CHANGELOG-2026.md`.
+
+Al terminar, una línea en el registro común con
 `cambios apuntar "FM1-Animatek" "<qué cambió, verificación, commit>" -a claude`
 (nunca editando `/mnt/SPEED/CODE/CHANGELOG.md` a mano: es un enlace a Obsidian).
