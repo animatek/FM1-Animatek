@@ -31,6 +31,15 @@ de actualización. Muchos firmwares se compilan para los dos.
 Cambiar de firmware **borra o pisa los datos del anterior** (los formatos no son compatibles
 entre firmwares): copia antes con la herramienta de cada uno.
 
+**Los sonidos de fábrica no vienen en el firmware.** Los 128 sonidos oficiales (cuatro bancos, 16 KB)
+viven en la zona de datos (en el FM-1 de Javier, la lista de nombres está en `0xE9000–0xFBFFF`) y el
+`.fwsc` oficial los trae aparte, cifrados (entrada `USR`, tipo 50). Instalar el `FM-1.fwsc` con M-Flasher, el
+Hub o un instalador web escribe **solo el firmware**: los bancos se quedan como los dejó el firmware anterior.
+Con eso, la V16 los rehace en blanco (1–32 vacíos, 33–128 «PIANO 3», visto el 03/12/2026) y la V15 no
+los lee. Los vuelve a escribir el actualizador oficial: <https://open.m-vave.com/fm1-workbench> → «Flash back to
+stock V15», o «Restore factory voices» si el FM-1 ya lleva la V15 (código en `terceros/fm1_open/sdk/WebUpdate.js`,
+`restoreFactory`: comandos SysEx 33 y 34, solo con la V15). El arranque (`0x0000–0x3FFF`) no tiene nada que ver.
+
 ## El paquete `.fwsc` y cómo se instala
 
 - Un firmware se reparte como **`.fwsc`**: la app más el *loader* de actualización, con una

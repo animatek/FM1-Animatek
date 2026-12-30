@@ -3,31 +3,38 @@
 
 Uso: usbmidi.py captura.pcap > captura.txt
 Cada línea: tiempo, sentido (PC>SMK o SMK>PC), cable y los bytes MIDI.
-Los SysEx salen ya juntos. Necesita tshark.
+Los SysEx salen ya juntos. Lee el pcap directamente (cabecera usbmon de 48 bytes):
+tshark cambia de campo según haya visto o no la conexión inicial del aparato.
 """
-import subprocess, sys
+import struct, sys
 
-out = subprocess.run(["tshark", "-r", sys.argv[1], "-T", "fields",
-                      "-e", "frame.time_relative", "-e", "usb.endpoint_address",
-                      "-e", "usb.urb_type", "-e", "usb.capdata"],
-                     capture_output=True, text=True, check=True).stdout
 NB = {0x4: 3, 0x5: 1, 0x6: 2, 0x7: 3}   # CIN de SysEx: bytes útiles del paquete
 buf = {}
-for line in out.splitlines():
-    p = line.split("\t")
-    if len(p) < 4 or not p[3]:
-        continue
-    t, ep, urb, d = float(p[0]), p[1], p[2], bytes.fromhex(p[3])
-    # Lo que sale del PC tiene los datos al enviarse ('S'); lo que entra, al completarse ('C')
-    if (ep == "0x04" and urb != "'S'") or (ep == "0x84" and urb != "'C'"):
-        continue
-    dirn = "PC>SMK" if ep == "0x04" else "SMK>PC"
-    for i in range(0, len(d) - 3, 4):
-        cin, cable = d[i] & 0xF, d[i] >> 4
-        if cin in NB:
-            buf.setdefault((dirn, cable), bytearray()).extend(d[i + 1:i + 1 + NB[cin]])
-            if cin != 0x4:
-                m = bytes(buf.pop((dirn, cable)))
-                print(f"{t:8.3f} {dirn} c{cable} {m.hex(' ')}")
-        elif cin in (0x8, 0x9, 0xA, 0xB, 0xE):
-            print(f"{t:8.3f} {dirn} c{cable} {d[i + 1:i + 4].hex(' ')}")
+t0 = None
+with open(sys.argv[1], "rb") as f:
+    f.read(24)
+    while True:
+        rec = f.read(16)
+        if len(rec) < 16:
+            break
+        sec, usec, incl, _orig = struct.unpack("<IIII", rec)
+        pkt = f.read(incl)
+        if len(pkt) < 48:
+            continue
+        t = sec + usec / 1e6
+        t0 = t if t0 is None else t0
+        tipo, ep = chr(pkt[8]), pkt[10]
+        data = pkt[48:]
+        # Lo que sale del PC tiene los datos al enviarse ('S'); lo que entra, al completarse ('C')
+        if not data or not ((ep == 0x04 and tipo == "S") or (ep == 0x84 and tipo == "C")):
+            continue
+        dirn = "PC>SMK" if ep == 0x04 else "SMK>PC"
+        for i in range(0, len(data) - 3, 4):
+            cin, cable = data[i] & 0xF, data[i] >> 4
+            if cin in NB:
+                buf.setdefault((dirn, cable), bytearray()).extend(data[i + 1:i + 1 + NB[cin]])
+                if cin != 0x4:
+                    m = bytes(buf.pop((dirn, cable)))
+                    print(f"{t - t0:8.3f} {dirn} c{cable} {m.hex(' ')}")
+            elif cin in (0x8, 0x9, 0xA, 0xB, 0xE):
+                print(f"{t - t0:8.3f} {dirn} c{cable} {data[i + 1:i + 4].hex(' ')}")

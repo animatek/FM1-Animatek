@@ -145,3 +145,76 @@ que mandar los mensajes de uno en uno**: tres seguidos en el mismo envío de `am
 teclado no contesta a ninguno. No manda Save. Probado el 11/12/2026 en el preset 1: 48
 escrituras confirmadas y la relectura igual a lo enviado; tarda unos 20 s. Los pads se
 encienden con los colores nuevos al momento (visto por Javier).
+
+## Firmwares de la comunidad en el SMK-37 (11/12/2026)
+
+El SMK-37 lleva **el mismo chip que el FM-1** (JieLi AC791N), el mismo cargador y la misma clave:
+solo cambia el cableado del panel y el mapa de la flash. Por eso un firmware del FM-1 corre en él
+cambiando su «capa de placa». Pero **un `.fwsc` del FM-1 no vale**: cada paquete lleva la identidad
+de su modelo (`SMK-37 Pro_9xx`, `SMK-37 Elite_…`, `MKE-P37_…`) y los instaladores rechazan el de otro.
+Para el Pro de Javier, solo paquetes Pro (también sirven para el Donner Starrykey 37 Play).
+
+Fuentes: la sección <https://thefirmwarehub.com/smk37/> (40 firmwares) y el instalador de genkigenki
+<https://genkigenki.github.io/smk37/>.
+
+### Descargados
+
+En `firmwares/SMK37 PRO/descargas/` (fuera de Git): **37 paquetes Pro**, la última release de cada
+uno, todos con identidad `SMK-37 Pro_` comprobada dentro del paquete. De las releases de GitHub de
+sus autores y, los ports de genkigenki, de su instalador. Entre ellos OberVave 3.8, Snoop37 (SLOOP),
+B3 ORGAN, Frodhes, DUELL, FRASIL, Skiff, SMKSYNTH, Melodee, AMB-1, X0X, fm1-dock 1.1.2 y
+`repair-0.1.1` (la reparación de genkigenki). OpenVALive es otro formato (369 KB, sin identidad
+legible): se instala con su `FLASH-SMK37.bat`, no lo tocamos.
+
+No están, porque son **solo Elite**: InfeKt, AISLING, OrGigs (su paquete Pro sí está), P-Vox,
+Mewcoder, Mini Maestro. **Felucca SMK** no publica paquete: su instalador lo monta con el firmware
+016 del propio teclado. **SHRUB** tiene beta para el SMK-37 (<https://shrub.audio/editor/installSMK>),
+pero solo publica el paquete Elite (`SHRUB-SMK-Elite.fwsc`); el Pro (`SHRUB-SMK-Pro.fwsc`, identidad
+`SMK-37 Pro_901`) todavía no está en su web.
+
+### Probar sin el teclado
+
+El emulador web ya corre el SMK-37 con su panel: <https://joakimeriksson.github.io/fm1-emu/smk37/>
+(los ports de genkigenki y el 016 de M-VAVE si le das `SMK-37 Pro_016.fwsc`). Primero ahí.
+
+### Antes de instalar nada en el teclado de verdad
+
+La flash del SMK-37 guarda cosas **únicas de cada unidad** que no se pueden volver a bajar:
+la calibración de teclas, pads y ruedas (`trimdat`, en `0xC1000`, el texto en `0xC1224`), el
+emparejamiento Bluetooth (`0xC0000`) y la clave del chip (`0xFF000`). Si se pierde la calibración,
+se pierde para siempre. Por eso:
+
+1. **Copia completa de la flash, dos veces y comparadas**, por el camino del kit de genkigenki
+   (`terceros/smk37/fm1-to-smk37/docs/02-update-and-recovery.md`, sección 3): empezar una
+   instalación, mandar `F0 22 24 35 7D F7` al cargador, el chip arranca en su ROM (`WL82 UBOOT1.00`,
+   disco USB) y se lee 1 MiB con `jl-uboot-tool`. Comprobar `trimdat` en `0xC1224`.
+2. **Vuelta atrás**: M-UPGRADE en la VM con `firmwares/SMK37 PRO/SMK-37 Pro_016.fwsc`. Rescate:
+   OCTAVE− al encender.
+3. Lo decide Javier, como con el FM-1. Sin copia no se flashea.
+
+### El ATEK303 en el SMK-37: dos caminos
+
+**1. Por fm1-dock (sin compilar nada nuestro).** fm1-dock 1.1.2 publica paquete para el SMK-37
+(`fm1-dock-1.1.2-smk37.fwsc`, ya descargado) y su panel le llega a cada módulo como si fuera un
+FM-1; lo que el FM-1 no tiene (teclas de fuera, pads, faders, ruedas) le llega como MIDI. Nuestro
+`firmwares/propios/dock-animatek/atek303.dock` es del 14/11 (anterior a la 1.6): **sin probar** que
+cargue en el dock 1.1.2, y sin pads como pasos.
+
+**2. Port nativo (el bueno).** El ATEK303 está sobre **fm1-base**, y fm1-base ya tiene la placa
+SMK-37 en la rama `smk37-inhouse` (clonada en `terceros/smk37/fm1-base-smk37`, d5d27c6 del 29/11):
+`board = "smk37"` y `model = "pro"` en `fm1.toml` (o `FM1B_BOARD=smk37 FM1B_MODEL=pro`) y sale
+`atek303-smk37.fwsc` con la identidad `SMK-37 Pro_` y la misma app; la build del FM-1 no cambia ni
+un byte. El panel del FM-1 se queda igual (las 27 teclas del medio, los 14 botones, K5 = MASTER), y
+con `PLAT_SMK37` la app puede usar los 16 pads (`plat_pads`, `plat_pad_rgb`), los faders, las ruedas
+y los cuatro botones extra. Para un 303, **los 16 pads como los 16 pasos del patrón** (con su color:
+nota, acento, slide, silencio, como la carretera del editor) y los faders para CUTOFF, RESO, ENV MOD y
+DECAY. Lo que haría falta:
+
+- Mover el submódulo `atek303/base` de `e07ebca` (main) a `smk37-inhouse` y comprobar que la build
+  del FM-1 sale idéntica.
+- El mapa de la flash por placa (`APP_STORE_MAP`): los presets y los OPTIONS cambian de sitio.
+- Los pads, faders y ruedas, detrás de `PLAT_SMK37`; el simulador ya los tiene (`template/tests/smk37.txt`).
+- Estado de esa capa en fm1-base: **«blind»**, escrita del análisis de genkigenki y sin confirmar en
+  un teclado. El Pro de Javier sería de los primeros en probarla.
+
+Compilar es ejecutar código de terceros (la imagen de build de fm1-base): lo aprueba Javier.

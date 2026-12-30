@@ -13,7 +13,9 @@ Empieza por `README.md`; lo que se sabe está en `docs/` (01 cómo funciona, 02 
   `herramientas/clonar-terceros.sh`. No se copia código ajeno a nuestras carpetas sin
   respetar su licencia: casi todo es GPL-3.0; fm1-base es MPL-2.0; los motores de Felucca
   MIT; los ports de Mutable MIT. Un firmware nuestro que tome código GPL será GPL.
-- **Nunca en Git**: `*.fwsc`, `*.fm1save`, `*.bin`, las descargas y las copias de la flash.
+- **Nunca en Git**: `*.fwsc`, `*.fm1save`, `*.bin`, las descargas y las copias de la flash. Una excepción,
+  decidida por Javier el 2026-11-08: el `.fwsc` de nuestra release en `gh-pages` (`atek303/firmware/`), porque el
+  instalador web lo necesita en el mismo sitio. Nunca en `main` ni de terceros.
   El `FM-1.fwsc` oficial es de M-VAVE.
 - **El FM-1 real no se flashea sin copia completa de la flash** (doble lectura, ver
   `docs/03-rescate.md`) y sin que Javier lo pida. Probar siempre antes en el emulador.

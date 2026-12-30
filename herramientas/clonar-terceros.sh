@@ -22,6 +22,10 @@ clonar BlackKittenDevices/kitten-rack terceros/kitten-rack        # un modular c
 clonar TexasRADIO/bb1-firmware   terceros/bb1-firmware            # lleva un bajo derivado de Open303
 clonar npi3pak/fm1-gator         terceros/fm1-gator               # Plaits de Mutable entero
 clonar isod89/sloop-fm1          terceros/sloop-fm1               # el más popular
+# El SMK-37: el kit de port de genkigenki y la placa SMK-37 de fm1-base (rama aparte, todavía)
+mkdir -p terceros/smk37
+clonar genkigenki/fm1-to-smk37   terceros/smk37/fm1-to-smk37
+clonar charlesvestal/fm1-base    terceros/smk37/fm1-base-smk37 -b smk37-inhouse
 # Ingeniería inversa
 clonar AL-255/FM-1-RE            terceros/FM-1-RE
 # Rescate de un FM-1 bloqueado
